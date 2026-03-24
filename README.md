@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/splunk-ninja.png" alt="Splunk Ninja" width="600">
+</p>
+
 # Splunk Ninja
 ![Splunk Ninja](./assets/splunk-ninja.png)
 
