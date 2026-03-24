@@ -1,0 +1,164 @@
+{
+    "dataSources": {
+        "ds_hostTable": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal\n| stats count, avg(spent) as avg_time, sum(bytes) as total_bytes by host\n| sort - count",
+                "queryParameters": {
+                    "earliest": "-24h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Host Stats"
+        },
+        "ds_hostDetail": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal host=$selected_host|s$\n| timechart span=1h count by sourcetype limit=5",
+                "queryParameters": {
+                    "earliest": "-24h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Host Detail"
+        },
+        "ds_stList": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal | stats count by sourcetype | fields sourcetype",
+                "queryParameters": {
+                    "earliest": "-24h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Sourcetype List"
+        }
+    },
+    "visualizations": {
+        "viz_hostTable": {
+            "type": "splunk.table",
+            "dataSources": { "primary": "ds_hostTable" },
+            "title": "Host Summary (click a row to drill down)",
+            "options": {
+                "count": 20,
+                "drilldown": "row",
+                "columnFormat": {
+                    "count": {
+                        "data": "> table | seriesByName(\"count\") | formatByType(countFormatConfig)"
+                    },
+                    "total_bytes": {
+                        "data": "> table | seriesByName(\"total_bytes\") | formatByType(bytesFormatConfig)"
+                    }
+                }
+            },
+            "context": {
+                "countFormatConfig": {
+                    "number": {
+                        "thousandSeparated": true
+                    }
+                },
+                "bytesFormatConfig": {
+                    "number": {
+                        "thousandSeparated": true,
+                        "unitPosition": "after",
+                        "unit": "B"
+                    }
+                }
+            },
+            "eventHandlers": [
+                {
+                    "type": "drilldown.setToken",
+                    "options": {
+                        "events": ["any"],
+                        "key": "row.host.value",
+                        "token": "selected_host"
+                    }
+                }
+            ]
+        },
+        "viz_hostChart": {
+            "type": "splunk.column",
+            "dataSources": { "primary": "ds_hostDetail" },
+            "title": "Events by Sourcetype for $selected_host$",
+            "options": {
+                "seriesColors": ["#5C33FF", "#FF5733", "#33FF57", "#FFD700", "#00CED1"],
+                "stackMode": "stacked",
+                "legendDisplay": "bottom"
+            }
+        },
+        "viz_instructions": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "Click a row in the table to see detailed breakdown by sourcetype for that host."
+            }
+        }
+    },
+    "inputs": {
+        "input_sourcetype": {
+            "type": "input.dropdown",
+            "options": {
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "st_tok",
+                "defaultValue": "*"
+            },
+            "dataSources": {
+                "primary": "ds_stList"
+            },
+            "title": "Filter Sourcetype",
+            "context": {
+                "formattedConfig": {
+                    "number": { "prefix": "" }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "statics": [["All"], ["*"]],
+                "label": ">primary | seriesByName(\"sourcetype\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "value": ">primary | seriesByName(\"sourcetype\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+            }
+        }
+    },
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "latest": "$global_time.latest$",
+                        "earliest": "$global_time.earliest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_1", "label": "Drilldown" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_1": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_instructions",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 1440, "h": 60 }
+                    },
+                    {
+                        "item": "viz_hostTable",
+                        "type": "block",
+                        "position": { "x": 0, "y": 60, "w": 720, "h": 500 }
+                    },
+                    {
+                        "item": "viz_hostChart",
+                        "type": "block",
+                        "position": { "x": 720, "y": 60, "w": 720, "h": 500 }
+                    }
+                ]
+            }
+        },
+        "globalInputs": ["input_sourcetype"]
+    },
+    "title": "Table Drilldown Dashboard",
+    "description": "Click table rows to update the chart via token drilldown"
+}

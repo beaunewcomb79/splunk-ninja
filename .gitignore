@@ -1,0 +1,34 @@
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Claude Code local settings (may contain user-specific hooks/permissions)
+.claude/settings.local.json
+
+# Firecrawl cache (scraped web content, not project source)
+.firecrawl/
+
+# Node/npm
+node_modules/
+package-lock.json
+.npm/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Splunk local artifacts (deployed copies live on the Splunk server, not in git)
+# The source-of-truth files are in apps/*/dashboards/*.json and *.xml

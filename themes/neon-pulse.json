@@ -1,0 +1,50 @@
+{
+    "name": "Neon Pulse",
+    "description": "Bright neon accents on dark backgrounds \u2014 cyberpunk, high-energy ops",
+    "seriesColors": [
+        "#00FF87",
+        "#FF00FF",
+        "#00E5FF",
+        "#FFE600",
+        "#FF3D71",
+        "#B0FF57",
+        "#39FF14",
+        "#FF6EC7",
+        "#00BFFF",
+        "#FFAA00",
+        "#FF1493",
+        "#7FFF00",
+        "#00FFFF",
+        "#FF4500",
+        "#ADFF2F",
+        "#DA70D6"
+    ],
+    "status": {
+        "critical": "#FF3D71",
+        "warning": "#FFE600",
+        "healthy": "#00FF87"
+    },
+    "trend": {
+        "positive": "#00FF87",
+        "negative": "#FF3D71"
+    },
+    "backgrounds": {
+        "panel": "#0A0A1A",
+        "header": "#050510",
+        "border": "#1A1A3E",
+        "accent": "#00E5FF"
+    },
+    "text": {
+        "primary": "#E0E0FF",
+        "secondary": "#6E6E9E"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#00E5FF",
+        "sparklineColor": "#00FF87",
+        "linkColor": "#00E5FF",
+        "axisLabelColor": "#6E6E9E",
+        "gridColor": "#1A1A3E",
+        "tableHeaderBackground": "#050510",
+        "tableRowAlternate": "#0A0A1A"
+    }
+}

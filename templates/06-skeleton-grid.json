@@ -1,0 +1,47 @@
+{
+    "dataSources": {},
+    "visualizations": {
+        "viz_placeholder": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "## Dashboard Title\nAdd visualizations to get started."
+            }
+        }
+    },
+    "inputs": {},
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "latest": "$global_time.latest$",
+                        "earliest": "$global_time.earliest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_1", "label": "Overview" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_1": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_placeholder",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 1440, "h": 200 }
+                    }
+                ]
+            }
+        },
+        "globalInputs": []
+    },
+    "title": "New Dashboard",
+    "description": ""
+}

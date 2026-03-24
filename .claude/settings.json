@@ -1,0 +1,10 @@
+{
+    "permissions": {
+        "allow": [
+            "Bash(python3 scripts/validate-dashboard.py*)",
+            "Bash(./scripts/deploy-dashboard.sh*)",
+            "Bash(chmod +x scripts/*)",
+            "Bash(mkdir -p apps/*)"
+        ]
+    }
+}

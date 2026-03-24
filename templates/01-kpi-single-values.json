@@ -1,0 +1,170 @@
+{
+    "dataSources": {
+        "ds_base": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal sourcetype=splunkd\n| timechart span=5m count as events, avg(spent) as avg_time",
+                "queryParameters": {
+                    "earliest": "-24h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Base Timechart"
+        },
+        "ds_totalEvents": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| stats sum(events) as total"
+            },
+            "name": "Total Events"
+        },
+        "ds_avgTime": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| stats avg(avg_time) as average"
+            },
+            "name": "Average Time"
+        },
+        "ds_peakEvents": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| stats max(events) as peak"
+            },
+            "name": "Peak Events"
+        },
+        "ds_sparkline": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| fields _time events"
+            },
+            "name": "Sparkline Data"
+        }
+    },
+    "visualizations": {
+        "viz_totalEvents": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_sparkline" },
+            "title": "Total Events",
+            "options": {
+                "unit": "events",
+                "unitPosition": "after",
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "backgroundColor": "> majorValue | rangeValue(backgroundColorEditorConfig)"
+            },
+            "context": {
+                "backgroundColorEditorConfig": [
+                    { "value": "#D41F1F", "to": 1000 },
+                    { "value": "#CBA700", "from": 1000, "to": 5000 },
+                    { "value": "#118832", "from": 5000 }
+                ]
+            }
+        },
+        "viz_avgTime": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_avgTime" },
+            "title": "Avg Response Time",
+            "options": {
+                "unit": "ms",
+                "unitPosition": "after",
+                "numberPrecision": 2,
+                "trendDisplay": "off",
+                "sparklineDisplay": "off",
+                "majorColor": "> majorValue | rangeValue(majorColorEditorConfig)"
+            },
+            "context": {
+                "majorColorEditorConfig": [
+                    { "value": "#118832", "to": 100 },
+                    { "value": "#CBA700", "from": 100, "to": 500 },
+                    { "value": "#D41F1F", "from": 500 }
+                ]
+            }
+        },
+        "viz_peakEvents": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_peakEvents" },
+            "title": "Peak Events (5m)",
+            "options": {
+                "unit": "events",
+                "unitPosition": "after",
+                "numberPrecision": 0,
+                "trendDisplay": "off",
+                "sparklineDisplay": "off"
+            }
+        },
+        "viz_trend": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_sparkline" },
+            "title": "Event Trend",
+            "options": {
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "sparklineStrokeColor": "> trendColor"
+            },
+            "context": {
+                "trendColorEditorConfig": [
+                    { "value": "#9E2520", "to": 0 },
+                    { "value": "#1C6B2D", "from": 0 }
+                ]
+            }
+        }
+    },
+    "inputs": {},
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "latest": "$global_time.latest$",
+                        "earliest": "$global_time.earliest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_1", "label": "KPIs" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_1": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_totalEvents",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 360, "h": 250 }
+                    },
+                    {
+                        "item": "viz_avgTime",
+                        "type": "block",
+                        "position": { "x": 360, "y": 0, "w": 360, "h": 250 }
+                    },
+                    {
+                        "item": "viz_peakEvents",
+                        "type": "block",
+                        "position": { "x": 720, "y": 0, "w": 360, "h": 250 }
+                    },
+                    {
+                        "item": "viz_trend",
+                        "type": "block",
+                        "position": { "x": 1080, "y": 0, "w": 360, "h": 250 }
+                    }
+                ]
+            }
+        },
+        "globalInputs": []
+    },
+    "title": "KPI Dashboard",
+    "description": "Single value KPIs with conditional coloring, trends, and sparklines"
+}

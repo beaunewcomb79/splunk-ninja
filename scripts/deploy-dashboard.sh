@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+#
+# Deploy a Dashboard Studio JSON file to Splunk via REST API.
+#
+# Usage:
+#   ./deploy-dashboard.sh <dashboard.json> <dashboard_name> [theme]
+#
+# Arguments:
+#   dashboard.json   - Path to the Dashboard Studio JSON definition
+#   dashboard_name   - Name/ID for the dashboard in Splunk (no spaces)
+#   theme            - Optional: "dark" (default) or "light"
+#
+# Environment variables:
+#   SPLUNK_HOST  - Splunk host (default: localhost)
+#   SPLUNK_PORT  - Splunk management port (default: 8089)
+#   SPLUNK_USER  - Splunk username (default: admin)
+#   SPLUNK_PASS  - Splunk password (required, or will prompt)
+#   SPLUNK_APP   - Target app (default: search)
+#
+
+set -euo pipefail
+
+# --- Arguments ---
+if [[ $# -lt 2 ]]; then
+    echo "Usage: $0 <dashboard.json> <dashboard_name> [theme]"
+    echo ""
+    echo "Example: $0 templates/01-kpi-single-values.json my_kpi_dashboard dark"
+    exit 1
+fi
+
+JSON_FILE="$1"
+DASH_NAME="$2"
+THEME="${3:-dark}"
+
+# --- Config ---
+SPLUNK_HOST="${SPLUNK_HOST:-localhost}"
+SPLUNK_PORT="${SPLUNK_PORT:-8089}"
+SPLUNK_USER="${SPLUNK_USER:-admin}"
+SPLUNK_APP="${SPLUNK_APP:-search}"
+
+if [[ -z "${SPLUNK_PASS:-}" ]]; then
+    echo -n "Splunk password for ${SPLUNK_USER}: "
+    read -rs SPLUNK_PASS
+    echo
+fi
+
+# --- Validate input ---
+if [[ ! -f "$JSON_FILE" ]]; then
+    echo "Error: File not found: $JSON_FILE"
+    exit 1
+fi
+
+# Validate JSON
+if ! python3 -c "import json; json.load(open('$JSON_FILE'))" 2>/dev/null; then
+    echo "Error: Invalid JSON in $JSON_FILE"
+    exit 1
+fi
+
+# --- Read JSON and extract title ---
+JSON_CONTENT=$(cat "$JSON_FILE")
+TITLE=$(python3 -c "import json; print(json.load(open('$JSON_FILE')).get('title', '$DASH_NAME'))")
+DESC=$(python3 -c "import json; print(json.load(open('$JSON_FILE')).get('description', ''))")
+
+# --- Build XML envelope ---
+XML_CONTENT="<dashboard version=\"2\" theme=\"${THEME}\">
+    <label>${TITLE}</label>
+    <description>${DESC}</description>
+    <definition><![CDATA[
+${JSON_CONTENT}
+    ]]></definition>
+</dashboard>"
+
+BASE_URL="https://${SPLUNK_HOST}:${SPLUNK_PORT}"
+ENDPOINT="/servicesNS/nobody/${SPLUNK_APP}/data/ui/views"
+
+# --- Check if dashboard already exists ---
+HTTP_CODE=$(curl -sk -o /dev/null -w "%{http_code}" \
+    -u "${SPLUNK_USER}:${SPLUNK_PASS}" \
+    "${BASE_URL}${ENDPOINT}/${DASH_NAME}")
+
+if [[ "$HTTP_CODE" == "200" ]]; then
+    echo "Updating existing dashboard: ${DASH_NAME}"
+    RESPONSE=$(curl -sk -w "\n%{http_code}" \
+        -u "${SPLUNK_USER}:${SPLUNK_PASS}" \
+        "${BASE_URL}${ENDPOINT}/${DASH_NAME}" \
+        --data-urlencode "eai:data=${XML_CONTENT}")
+else
+    echo "Creating new dashboard: ${DASH_NAME}"
+    RESPONSE=$(curl -sk -w "\n%{http_code}" \
+        -u "${SPLUNK_USER}:${SPLUNK_PASS}" \
+        "${BASE_URL}${ENDPOINT}" \
+        -d "name=${DASH_NAME}" \
+        --data-urlencode "eai:data=${XML_CONTENT}")
+fi
+
+# Extract HTTP code (last line)
+RESP_CODE=$(echo "$RESPONSE" | tail -1)
+RESP_BODY=$(echo "$RESPONSE" | sed '$d')
+
+if [[ "$RESP_CODE" == "200" || "$RESP_CODE" == "201" ]]; then
+    echo "Success! Dashboard deployed."
+    echo ""
+    echo "View at: http://${SPLUNK_HOST}:8000/app/${SPLUNK_APP}/${DASH_NAME}"
+else
+    echo "Error (HTTP ${RESP_CODE}):"
+    echo "$RESP_BODY"
+    exit 1
+fi

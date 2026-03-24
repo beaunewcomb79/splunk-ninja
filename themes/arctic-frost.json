@@ -1,0 +1,50 @@
+{
+    "name": "Arctic Frost",
+    "description": "Light blues, whites, and silver \u2014 clean, minimal, and crisp",
+    "seriesColors": [
+        "#3A86FF",
+        "#8ECAE6",
+        "#219EBC",
+        "#023047",
+        "#FFB703",
+        "#CAF0F8",
+        "#4895EF",
+        "#56CFE1",
+        "#0077B6",
+        "#003459",
+        "#FB8500",
+        "#ADE8F4",
+        "#4361EE",
+        "#90E0EF",
+        "#0096C7",
+        "#FFDDD2"
+    ],
+    "status": {
+        "critical": "#D00000",
+        "warning": "#FFB703",
+        "healthy": "#219EBC"
+    },
+    "trend": {
+        "positive": "#219EBC",
+        "negative": "#D00000"
+    },
+    "backgrounds": {
+        "panel": "#162029",
+        "header": "#0B1520",
+        "border": "#2A4A5E",
+        "accent": "#3A86FF"
+    },
+    "text": {
+        "primary": "#E0F0FF",
+        "secondary": "#7BAAC4"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#3A86FF",
+        "sparklineColor": "#8ECAE6",
+        "linkColor": "#3A86FF",
+        "axisLabelColor": "#7BAAC4",
+        "gridColor": "#2A4A5E",
+        "tableHeaderBackground": "#0B1520",
+        "tableRowAlternate": "#162029"
+    }
+}

@@ -1,0 +1,623 @@
+{
+    "dataSources": {
+        "ds_userList": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_audit | stats count by user | fields user",
+                "queryParameters": {
+                    "earliest": "-7d@d",
+                    "latest": "now"
+                }
+            },
+            "name": "User List for Dropdown"
+        },
+        "ds_actionList": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_audit | stats count by action | sort - count | head 20 | fields action",
+                "queryParameters": {
+                    "earliest": "-7d@d",
+                    "latest": "now"
+                }
+            },
+            "name": "Action List for Dropdown"
+        },
+        "ds_baseAudit": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_audit | where (user=\"$user_tok$\" OR \"$user_tok$\"=\"*\") | where (action=\"$action_tok$\" OR \"$action_tok$\"=\"*\")",
+                "queryParameters": {
+                    "earliest": "$global_time.earliest$",
+                    "latest": "$global_time.latest$"
+                }
+            },
+            "name": "Base Audit Events"
+        },
+        "ds_kpiTotal": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_baseAudit",
+                "query": "| timechart span=1h count | fields _time count"
+            },
+            "name": "KPI Total Events (with sparkline)"
+        },
+        "ds_kpiUniqueUsers": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_baseAudit",
+                "query": "| timechart span=1h dc(user) as unique_users | fields _time unique_users"
+            },
+            "name": "KPI Unique Users (with sparkline)"
+        },
+        "ds_kpiLoginAttempts": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_baseAudit",
+                "query": "| where action=\"login attempt\" | timechart span=1h count | fields _time count"
+            },
+            "name": "KPI Login Attempts (with sparkline)"
+        },
+        "ds_kpiFailedActions": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_baseAudit",
+                "query": "| where like(info, \"%failed%\") OR like(action, \"%fail%\") | timechart span=1h count | fields _time count"
+            },
+            "name": "KPI Failed Actions (with sparkline)"
+        },
+        "ds_overviewTimechart": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_baseAudit",
+                "query": "| timechart span=1h limit=5 useother=false count by action"
+            },
+            "name": "Overview Activity by Top 5 Actions"
+        },
+        "ds_overviewPie": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_baseAudit",
+                "query": "| stats count by user | sort - count"
+            },
+            "name": "Overview Events by User"
+        },
+        "ds_userActivityTable": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_audit | where (user=\"$user_tok$\" OR \"$user_tok$\"=\"*\") | where (action=\"$action_tok$\" OR \"$action_tok$\"=\"*\") | sort - _time | head 200 | table _time user action app info",
+                "queryParameters": {
+                    "earliest": "$global_time.earliest$",
+                    "latest": "$global_time.latest$"
+                }
+            },
+            "name": "Recent User Actions"
+        },
+        "ds_userActivityColumn": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_audit | where (user=\"$user_tok$\" OR \"$user_tok$\"=\"*\") | where (action=\"$action_tok$\" OR \"$action_tok$\"=\"*\") | timechart span=4h limit=10 useother=false count by user",
+                "queryParameters": {
+                    "earliest": "$global_time.earliest$",
+                    "latest": "$global_time.latest$"
+                }
+            },
+            "name": "Actions by User Over Time"
+        },
+        "ds_searchAuditBase": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_audit action=search | where (user=\"$user_tok$\" OR \"$user_tok$\"=\"*\")",
+                "queryParameters": {
+                    "earliest": "$global_time.earliest$",
+                    "latest": "$global_time.latest$"
+                }
+            },
+            "name": "Search Audit Base"
+        },
+        "ds_kpiTotalSearches": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_searchAuditBase",
+                "query": "| timechart span=1h count | fields _time count"
+            },
+            "name": "KPI Total Searches"
+        },
+        "ds_kpiScheduledSearches": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_searchAuditBase",
+                "query": "| where search_type=\"scheduled\" OR mode=\"scheduled\" | timechart span=1h count | fields _time count"
+            },
+            "name": "KPI Scheduled Searches"
+        },
+        "ds_searchTable": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_searchAuditBase",
+                "query": "| sort - _time | head 200 | eval search_short=substr(search, 1, 100) | table _time user app savedsearch_name search_short elapsed_ms"
+            },
+            "name": "Search Audit Details Table"
+        },
+        "ds_searchVolumeTimechart": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_searchAuditBase",
+                "query": "| timechart span=1h count"
+            },
+            "name": "Search Volume Over Time"
+        },
+        "ds_configBase": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_audit | where like(action, \"edit_%\") | where (user=\"$user_tok$\" OR \"$user_tok$\"=\"*\")",
+                "queryParameters": {
+                    "earliest": "$global_time.earliest$",
+                    "latest": "$global_time.latest$"
+                }
+            },
+            "name": "Config Changes Base"
+        },
+        "ds_kpiConfigChanges": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_configBase",
+                "query": "| timechart span=1h count | fields _time count"
+            },
+            "name": "KPI Total Config Modifications"
+        },
+        "ds_configTable": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_configBase",
+                "query": "| sort - _time | head 500 | table _time user action info"
+            },
+            "name": "Config Changes Table"
+        }
+    },
+    "visualizations": {
+        "viz_kpiTotal": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_kpiTotal" },
+            "title": "Total Audit Events",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "sparklineStrokeColor": "#00FF87",
+                "majorColor": "#E0E0FF",
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "backgroundColor": "#0A0A1A",
+                "underLabel": "audit events"
+            },
+            "context": {
+                "trendColorEditorConfig": [
+                    { "value": "#FF3D71", "to": 0 },
+                    { "value": "#00FF87", "from": 0 }
+                ]
+            }
+        },
+        "viz_kpiUniqueUsers": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_kpiUniqueUsers" },
+            "title": "Unique Users",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "sparklineStrokeColor": "#FF00FF",
+                "majorColor": "#E0E0FF",
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "backgroundColor": "#0A0A1A",
+                "underLabel": "distinct users"
+            },
+            "context": {
+                "trendColorEditorConfig": [
+                    { "value": "#FF3D71", "to": 0 },
+                    { "value": "#00FF87", "from": 0 }
+                ]
+            }
+        },
+        "viz_kpiLoginAttempts": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_kpiLoginAttempts" },
+            "title": "Login Attempts",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "sparklineStrokeColor": "#FFE600",
+                "majorColor": "> majorValue | rangeValue(loginMajorColorConfig)",
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "backgroundColor": "#0A0A1A",
+                "underLabel": "login attempts"
+            },
+            "context": {
+                "loginMajorColorConfig": [
+                    { "value": "#00FF87", "to": 100 },
+                    { "value": "#FFE600", "from": 100, "to": 500 },
+                    { "value": "#FF3D71", "from": 500 }
+                ],
+                "trendColorEditorConfig": [
+                    { "value": "#00FF87", "to": 0 },
+                    { "value": "#FF3D71", "from": 0 }
+                ]
+            }
+        },
+        "viz_kpiFailedActions": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_kpiFailedActions" },
+            "title": "Failed Actions",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "sparklineStrokeColor": "#FF3D71",
+                "majorColor": "> majorValue | rangeValue(failedMajorColorConfig)",
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "backgroundColor": "#0A0A1A",
+                "underLabel": "failed actions"
+            },
+            "context": {
+                "failedMajorColorConfig": [
+                    { "value": "#00FF87", "to": 10 },
+                    { "value": "#FFE600", "from": 10, "to": 100 },
+                    { "value": "#FF3D71", "from": 100 }
+                ],
+                "trendColorEditorConfig": [
+                    { "value": "#00FF87", "to": 0 },
+                    { "value": "#FF3D71", "from": 0 }
+                ]
+            }
+        },
+        "viz_overviewTimechart": {
+            "type": "splunk.line",
+            "dataSources": { "primary": "ds_overviewTimechart" },
+            "title": "Audit Activity Over Time — Top 5 Actions",
+            "options": {
+                "seriesColors": ["#00FF87", "#FF00FF", "#00E5FF", "#FFE600", "#FF3D71"],
+                "legendDisplay": "bottom",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleVisibility": "show",
+                "yAxisTitleText": "Event Count",
+                "stackMode": "none"
+            }
+        },
+        "viz_overviewPie": {
+            "type": "splunk.pie",
+            "dataSources": { "primary": "ds_overviewPie" },
+            "title": "Events by User",
+            "options": {
+                "labelDisplay": "valuesAndPercentage",
+                "showDonutHole": true,
+                "seriesColors": ["#00FF87", "#FF00FF", "#00E5FF", "#FFE600", "#FF3D71", "#B0FF57"],
+                "collapseThreshold": 2,
+                "collapseLabel": "Other Users"
+            }
+        },
+        "viz_userActivityTable": {
+            "type": "splunk.table",
+            "dataSources": { "primary": "ds_userActivityTable" },
+            "title": "Recent User Actions (Last 200 Events) — Click Row to Filter",
+            "options": {
+                "count": 25,
+                "showRowNumbers": true,
+                "drilldown": "row",
+                "tableFormat": {
+                    "headerBackgroundColor": "#050510",
+                    "headerColor": "#E0E0FF"
+                }
+            },
+            "eventHandlers": [
+                {
+                    "type": "drilldown.setToken",
+                    "options": {
+                        "key": "row.user.value",
+                        "token": "selected_user"
+                    }
+                }
+            ]
+        },
+        "viz_userActivityColumn": {
+            "type": "splunk.column",
+            "dataSources": { "primary": "ds_userActivityColumn" },
+            "title": "Actions by User Over Time (4h Buckets) — Stacked",
+            "options": {
+                "seriesColors": ["#00FF87", "#FF00FF", "#00E5FF", "#FFE600", "#FF3D71", "#B0FF57"],
+                "stackMode": "stacked",
+                "legendDisplay": "bottom",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleVisibility": "show",
+                "yAxisTitleText": "Event Count"
+            }
+        },
+        "viz_kpiTotalSearches": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_kpiTotalSearches" },
+            "title": "Total Searches",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "sparklineStrokeColor": "#00E5FF",
+                "majorColor": "#E0E0FF",
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "backgroundColor": "#0A0A1A",
+                "underLabel": "searches run"
+            },
+            "context": {
+                "trendColorEditorConfig": [
+                    { "value": "#FF3D71", "to": 0 },
+                    { "value": "#00FF87", "from": 0 }
+                ]
+            }
+        },
+        "viz_kpiScheduledSearches": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_kpiScheduledSearches" },
+            "title": "Scheduled Searches",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "sparklineStrokeColor": "#FF00FF",
+                "majorColor": "#E0E0FF",
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "backgroundColor": "#0A0A1A",
+                "underLabel": "scheduled runs"
+            },
+            "context": {
+                "trendColorEditorConfig": [
+                    { "value": "#FF3D71", "to": 0 },
+                    { "value": "#00FF87", "from": 0 }
+                ]
+            }
+        },
+        "viz_searchTable": {
+            "type": "splunk.table",
+            "dataSources": { "primary": "ds_searchTable" },
+            "title": "Search Audit Details",
+            "options": {
+                "count": 25,
+                "showRowNumbers": true,
+                "drilldown": "none",
+                "tableFormat": {
+                    "headerBackgroundColor": "#050510",
+                    "headerColor": "#E0E0FF"
+                }
+            }
+        },
+        "viz_searchVolumeTimechart": {
+            "type": "splunk.line",
+            "dataSources": { "primary": "ds_searchVolumeTimechart" },
+            "title": "Search Volume Over Time",
+            "options": {
+                "seriesColors": ["#00E5FF"],
+                "legendDisplay": "off",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleVisibility": "show",
+                "yAxisTitleText": "Search Count",
+                "stackMode": "none"
+            }
+        },
+        "viz_kpiConfigChanges": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_kpiConfigChanges" },
+            "title": "Total Config Modifications",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "sparklineStrokeColor": "#FFE600",
+                "majorColor": "> majorValue | rangeValue(configMajorColorConfig)",
+                "trendColor": "> trendValue | rangeValue(trendColorEditorConfig)",
+                "backgroundColor": "#0A0A1A",
+                "underLabel": "config edits"
+            },
+            "context": {
+                "configMajorColorConfig": [
+                    { "value": "#00FF87", "to": 10 },
+                    { "value": "#FFE600", "from": 10, "to": 50 },
+                    { "value": "#FF3D71", "from": 50 }
+                ],
+                "trendColorEditorConfig": [
+                    { "value": "#00FF87", "to": 0 },
+                    { "value": "#FF3D71", "from": 0 }
+                ]
+            }
+        },
+        "viz_configTable": {
+            "type": "splunk.table",
+            "dataSources": { "primary": "ds_configTable" },
+            "title": "Configuration Change Events (edit_* actions)",
+            "options": {
+                "count": 25,
+                "showRowNumbers": true,
+                "drilldown": "none",
+                "tableFormat": {
+                    "headerBackgroundColor": "#050510",
+                    "headerColor": "#E0E0FF"
+                }
+            }
+        }
+    },
+    "inputs": {
+        "input_time": {
+            "type": "input.timerange",
+            "options": {
+                "token": "global_time",
+                "defaultValue": "-7d@d,now"
+            },
+            "title": "Time Range"
+        },
+        "input_user": {
+            "type": "input.dropdown",
+            "options": {
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "user_tok",
+                "defaultValue": "*"
+            },
+            "dataSources": {
+                "primary": "ds_userList"
+            },
+            "title": "User",
+            "context": {
+                "formattedConfig": {
+                    "number": { "prefix": "" }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "statics": [["All", "*"]],
+                "label": ">primary | seriesByName(\"user\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "value": ">primary | seriesByName(\"user\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+            }
+        },
+        "input_action": {
+            "type": "input.dropdown",
+            "options": {
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "action_tok",
+                "defaultValue": "*"
+            },
+            "dataSources": {
+                "primary": "ds_actionList"
+            },
+            "title": "Action Type",
+            "context": {
+                "formattedConfig": {
+                    "number": { "prefix": "" }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "statics": [["All", "*"]],
+                "label": ">primary | seriesByName(\"action\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "value": ">primary | seriesByName(\"action\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+            }
+        }
+    },
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "latest": "$global_time.latest$",
+                        "earliest": "$global_time.earliest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_overview", "label": "Overview" },
+                { "layoutId": "layout_user_activity", "label": "User Activity" },
+                { "layoutId": "layout_search_audit", "label": "Search Audit" },
+                { "layoutId": "layout_config_changes", "label": "Config Changes" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_overview": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_kpiTotal",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 360, "h": 200 }
+                    },
+                    {
+                        "item": "viz_kpiUniqueUsers",
+                        "type": "block",
+                        "position": { "x": 360, "y": 0, "w": 360, "h": 200 }
+                    },
+                    {
+                        "item": "viz_kpiLoginAttempts",
+                        "type": "block",
+                        "position": { "x": 720, "y": 0, "w": 360, "h": 200 }
+                    },
+                    {
+                        "item": "viz_kpiFailedActions",
+                        "type": "block",
+                        "position": { "x": 1080, "y": 0, "w": 360, "h": 200 }
+                    },
+                    {
+                        "item": "viz_overviewTimechart",
+                        "type": "block",
+                        "position": { "x": 0, "y": 200, "w": 900, "h": 400 }
+                    },
+                    {
+                        "item": "viz_overviewPie",
+                        "type": "block",
+                        "position": { "x": 900, "y": 200, "w": 540, "h": 400 }
+                    }
+                ]
+            },
+            "layout_user_activity": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_userActivityTable",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 1440, "h": 400 }
+                    },
+                    {
+                        "item": "viz_userActivityColumn",
+                        "type": "block",
+                        "position": { "x": 0, "y": 400, "w": 1440, "h": 400 }
+                    }
+                ]
+            },
+            "layout_search_audit": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_kpiTotalSearches",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 600, "h": 200 }
+                    },
+                    {
+                        "item": "viz_kpiScheduledSearches",
+                        "type": "block",
+                        "position": { "x": 600, "y": 0, "w": 600, "h": 200 }
+                    },
+                    {
+                        "item": "viz_searchVolumeTimechart",
+                        "type": "block",
+                        "position": { "x": 1200, "y": 0, "w": 240, "h": 200 }
+                    },
+                    {
+                        "item": "viz_searchTable",
+                        "type": "block",
+                        "position": { "x": 0, "y": 200, "w": 1440, "h": 500 }
+                    }
+                ]
+            },
+            "layout_config_changes": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_kpiConfigChanges",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 360, "h": 200 }
+                    },
+                    {
+                        "item": "viz_configTable",
+                        "type": "block",
+                        "position": { "x": 0, "y": 200, "w": 1440, "h": 500 }
+                    }
+                ]
+            }
+        },
+        "globalInputs": ["input_time", "input_user", "input_action"]
+    },
+    "title": "Audit Trail Dashboard",
+    "description": "Comprehensive audit trail monitoring for user activity, search history, configuration changes, and login attempts from the _audit index"
+}

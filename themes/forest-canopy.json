@@ -1,0 +1,50 @@
+{
+    "name": "Forest Canopy",
+    "description": "Deep greens and earth tones \u2014 natural, grounded, and easy on the eyes",
+    "seriesColors": [
+        "#2D6A4F",
+        "#52B788",
+        "#95D5B2",
+        "#D8A47F",
+        "#8B5E3C",
+        "#B7E4C7",
+        "#40916C",
+        "#74C69D",
+        "#A7D7C5",
+        "#C68B59",
+        "#6B4423",
+        "#D4EDDA",
+        "#1B4332",
+        "#80ED99",
+        "#AAB396",
+        "#BC6C25"
+    ],
+    "status": {
+        "critical": "#BC4749",
+        "warning": "#D8A47F",
+        "healthy": "#2D6A4F"
+    },
+    "trend": {
+        "positive": "#2D6A4F",
+        "negative": "#BC4749"
+    },
+    "backgrounds": {
+        "panel": "#1B2A21",
+        "header": "#0F1A14",
+        "border": "#3A5A40",
+        "accent": "#52B788"
+    },
+    "text": {
+        "primary": "#E8F0E8",
+        "secondary": "#8FA98F"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#52B788",
+        "sparklineColor": "#52B788",
+        "linkColor": "#2D6A4F",
+        "axisLabelColor": "#8FA98F",
+        "gridColor": "#3A5A40",
+        "tableHeaderBackground": "#0F1A14",
+        "tableRowAlternate": "#1B2A21"
+    }
+}

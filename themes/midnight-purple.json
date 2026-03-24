@@ -1,0 +1,50 @@
+{
+    "name": "Midnight Purple",
+    "description": "Purple and violet spectrum \u2014 modern, sleek, and distinctive",
+    "seriesColors": [
+        "#7B2FBE",
+        "#A855F7",
+        "#C084FC",
+        "#3B82F6",
+        "#EC4899",
+        "#E0C3FC",
+        "#6D28D9",
+        "#818CF8",
+        "#D946EF",
+        "#2563EB",
+        "#F472B6",
+        "#A78BFA",
+        "#7C3AED",
+        "#60A5FA",
+        "#DB2777",
+        "#C4B5FD"
+    ],
+    "status": {
+        "critical": "#EF4444",
+        "warning": "#F59E0B",
+        "healthy": "#8B5CF6"
+    },
+    "trend": {
+        "positive": "#8B5CF6",
+        "negative": "#EF4444"
+    },
+    "backgrounds": {
+        "panel": "#1E1433",
+        "header": "#110B20",
+        "border": "#3B2666",
+        "accent": "#7B2FBE"
+    },
+    "text": {
+        "primary": "#F0E6FF",
+        "secondary": "#9B8ABF"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#7B2FBE",
+        "sparklineColor": "#A855F7",
+        "linkColor": "#7B2FBE",
+        "axisLabelColor": "#9B8ABF",
+        "gridColor": "#3B2666",
+        "tableHeaderBackground": "#110B20",
+        "tableRowAlternate": "#1E1433"
+    }
+}

@@ -1,0 +1,50 @@
+{
+    "name": "Sunset Fire",
+    "description": "Warm oranges, reds, and golds \u2014 energetic and attention-grabbing",
+    "seriesColors": [
+        "#FF6B35",
+        "#F7931E",
+        "#FFD166",
+        "#EF476F",
+        "#C1292E",
+        "#FCECC9",
+        "#FF8C42",
+        "#E8751A",
+        "#FFB347",
+        "#D63384",
+        "#A71D31",
+        "#F9DC5C",
+        "#FF6F61",
+        "#CC5500",
+        "#FFA07A",
+        "#B5179E"
+    ],
+    "status": {
+        "critical": "#C1292E",
+        "warning": "#F7931E",
+        "healthy": "#06D6A0"
+    },
+    "trend": {
+        "positive": "#06D6A0",
+        "negative": "#C1292E"
+    },
+    "backgrounds": {
+        "panel": "#2B1B17",
+        "header": "#1A0F0A",
+        "border": "#5C3A2E",
+        "accent": "#FF6B35"
+    },
+    "text": {
+        "primary": "#FFF0E0",
+        "secondary": "#C9A88C"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#FF6B35",
+        "sparklineColor": "#F7931E",
+        "linkColor": "#FF6B35",
+        "axisLabelColor": "#C9A88C",
+        "gridColor": "#5C3A2E",
+        "tableHeaderBackground": "#1A0F0A",
+        "tableRowAlternate": "#2B1B17"
+    }
+}

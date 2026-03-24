@@ -1,0 +1,66 @@
+{
+    "name": "Splunk Slate",
+    "description": "32-color gray and blue palette — muted status indicators, light gray text, professional and understated",
+    "seriesColors": [
+        "#4A6FA5",
+        "#6B8FBF",
+        "#8FAFD0",
+        "#3D5A80",
+        "#7F8C8D",
+        "#A3BFD9",
+        "#577590",
+        "#98C1D9",
+        "#2C3E50",
+        "#5B7FA5",
+        "#7D9FBF",
+        "#9FC0D5",
+        "#34495E",
+        "#6E8898",
+        "#85A0B5",
+        "#B0C4D8",
+        "#3A5068",
+        "#5C7A94",
+        "#7B99B0",
+        "#9DB8CC",
+        "#445E75",
+        "#6889A0",
+        "#89A8BE",
+        "#A8C5D9",
+        "#304D64",
+        "#526E85",
+        "#7490A5",
+        "#95B1C5",
+        "#283848",
+        "#4B6578",
+        "#6D8A9E",
+        "#8EABB8"
+    ],
+    "status": {
+        "critical": "#8B3A3A",
+        "warning": "#A67C52",
+        "healthy": "#3A7D5C"
+    },
+    "trend": {
+        "positive": "#3A7D5C",
+        "negative": "#8B3A3A"
+    },
+    "backgrounds": {
+        "panel": "#1A2332",
+        "header": "#121A24",
+        "border": "#2D3E4F",
+        "accent": "#4A6FA5"
+    },
+    "text": {
+        "primary": "#D0D8E0",
+        "secondary": "#8898A5"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#4A6FA5",
+        "sparklineColor": "#6B8FBF",
+        "linkColor": "#4A6FA5",
+        "axisLabelColor": "#8898A5",
+        "gridColor": "#2D3E4F",
+        "tableHeaderBackground": "#121A24",
+        "tableRowAlternate": "#1A2332"
+    }
+}

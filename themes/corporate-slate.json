@@ -1,0 +1,50 @@
+{
+    "name": "Corporate Slate",
+    "description": "Neutral grays and muted blues \u2014 conservative, boardroom-ready",
+    "seriesColors": [
+        "#4A6FA5",
+        "#6B8FBF",
+        "#8FAFD0",
+        "#2C3E50",
+        "#7F8C8D",
+        "#BDC3C7",
+        "#5B7FA5",
+        "#7D9FBF",
+        "#9FC0D5",
+        "#34495E",
+        "#95A5A6",
+        "#D5DBDB",
+        "#3D5A80",
+        "#A3BFD9",
+        "#577590",
+        "#98C1D9"
+    ],
+    "status": {
+        "critical": "#C0392B",
+        "warning": "#E67E22",
+        "healthy": "#27AE60"
+    },
+    "trend": {
+        "positive": "#27AE60",
+        "negative": "#C0392B"
+    },
+    "backgrounds": {
+        "panel": "#1C2833",
+        "header": "#141D26",
+        "border": "#34495E",
+        "accent": "#4A6FA5"
+    },
+    "text": {
+        "primary": "#ECF0F1",
+        "secondary": "#95A5A6"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#4A6FA5",
+        "sparklineColor": "#6B8FBF",
+        "linkColor": "#4A6FA5",
+        "axisLabelColor": "#95A5A6",
+        "gridColor": "#34495E",
+        "tableHeaderBackground": "#141D26",
+        "tableRowAlternate": "#1C2833"
+    }
+}

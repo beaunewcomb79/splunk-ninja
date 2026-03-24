@@ -1,0 +1,221 @@
+{
+    "dataSources": {
+        "ds_totalEvents": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal\n| timechart span=5m count",
+                "queryParameters": {
+                    "earliest": "-4h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Total Events Sparkline"
+        },
+        "ds_errorCount": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal log_level=ERROR\n| timechart span=5m count",
+                "queryParameters": {
+                    "earliest": "-4h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Error Count Sparkline"
+        },
+        "ds_warnCount": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal log_level=WARN\n| timechart span=5m count",
+                "queryParameters": {
+                    "earliest": "-4h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Warning Count Sparkline"
+        },
+        "ds_topSources": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal\n| top limit=5 sourcetype",
+                "queryParameters": {
+                    "earliest": "-4h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Top Sourcetypes"
+        }
+    },
+    "visualizations": {
+        "viz_bgHeader": {
+            "type": "splunk.rectangle",
+            "options": {
+                "fillColor": "#0d1117",
+                "strokeColor": "transparent"
+            }
+        },
+        "viz_bgKpis": {
+            "type": "splunk.rectangle",
+            "options": {
+                "fillColor": "#161b22",
+                "strokeColor": "#30363d",
+                "strokeWidth": 1,
+                "rx": 8,
+                "ry": 8
+            }
+        },
+        "viz_bgChart": {
+            "type": "splunk.rectangle",
+            "options": {
+                "fillColor": "#161b22",
+                "strokeColor": "#30363d",
+                "strokeWidth": 1,
+                "rx": 8,
+                "ry": 8
+            }
+        },
+        "viz_title": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "# Executive Summary\nSystem health at a glance",
+                "textColor": "#e6edf3"
+            }
+        },
+        "viz_totalEvents": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_totalEvents" },
+            "title": "Total Events",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineStrokeColor": "> trendColor",
+                "underLabel": "Last 4 hours"
+            },
+            "context": {
+                "trendColorConfig": [
+                    { "value": "#9E2520", "to": 0 },
+                    { "value": "#1C6B2D", "from": 0 }
+                ]
+            }
+        },
+        "viz_errorCount": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_errorCount" },
+            "title": "Errors",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "backgroundColor": "> majorValue | rangeValue(bgConfig)",
+                "underLabel": "Last 4 hours"
+            },
+            "context": {
+                "bgConfig": [
+                    { "value": "#118832", "to": 10 },
+                    { "value": "#CBA700", "from": 10, "to": 50 },
+                    { "value": "#D41F1F", "from": 50 }
+                ]
+            }
+        },
+        "viz_warnCount": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_warnCount" },
+            "title": "Warnings",
+            "options": {
+                "numberPrecision": 0,
+                "trendDisplay": "percent",
+                "sparklineDisplay": "below",
+                "showSparklineAreaGraph": true,
+                "underLabel": "Last 4 hours"
+            }
+        },
+        "viz_topSources": {
+            "type": "splunk.pie",
+            "dataSources": { "primary": "ds_topSources" },
+            "title": "Top Sourcetypes",
+            "options": {
+                "showDonutHole": true,
+                "labelDisplay": "valuesAndPercentage"
+            }
+        }
+    },
+    "inputs": {},
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "latest": "$global_time.latest$",
+                        "earliest": "$global_time.earliest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_1", "label": "Executive Summary" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_1": {
+                "type": "absolute",
+                "options": {
+                    "width": 1920,
+                    "height": 1080,
+                    "display": "fit-to-width",
+                    "backgroundColor": "#0d1117"
+                },
+                "structure": [
+                    {
+                        "item": "viz_bgHeader",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 1920, "h": 120 }
+                    },
+                    {
+                        "item": "viz_title",
+                        "type": "block",
+                        "position": { "x": 40, "y": 20, "w": 600, "h": 80 }
+                    },
+                    {
+                        "item": "viz_bgKpis",
+                        "type": "block",
+                        "position": { "x": 30, "y": 140, "w": 1860, "h": 320 }
+                    },
+                    {
+                        "item": "viz_totalEvents",
+                        "type": "block",
+                        "position": { "x": 60, "y": 160, "w": 580, "h": 270 }
+                    },
+                    {
+                        "item": "viz_errorCount",
+                        "type": "block",
+                        "position": { "x": 670, "y": 160, "w": 580, "h": 270 }
+                    },
+                    {
+                        "item": "viz_warnCount",
+                        "type": "block",
+                        "position": { "x": 1280, "y": 160, "w": 580, "h": 270 }
+                    },
+                    {
+                        "item": "viz_bgChart",
+                        "type": "block",
+                        "position": { "x": 30, "y": 480, "w": 1860, "h": 570 }
+                    },
+                    {
+                        "item": "viz_topSources",
+                        "type": "block",
+                        "position": { "x": 60, "y": 500, "w": 1800, "h": 530 }
+                    }
+                ]
+            }
+        },
+        "globalInputs": []
+    },
+    "title": "Executive Summary",
+    "description": "Pixel-perfect absolute layout dashboard with styled sections"
+}

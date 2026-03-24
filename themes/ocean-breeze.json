@@ -1,0 +1,50 @@
+{
+    "name": "Ocean Breeze",
+    "description": "Cool blues and teals for a calm, professional look",
+    "seriesColors": [
+        "#0A6EBD",
+        "#45CFDD",
+        "#6C48C5",
+        "#1DB954",
+        "#FF6B35",
+        "#A8DADC",
+        "#1E90FF",
+        "#20B2AA",
+        "#9370DB",
+        "#32CD32",
+        "#FF8C00",
+        "#87CEEB",
+        "#4169E1",
+        "#48D1CC",
+        "#8A2BE2",
+        "#3CB371"
+    ],
+    "status": {
+        "critical": "#E63946",
+        "warning": "#F4A261",
+        "healthy": "#2A9D8F"
+    },
+    "trend": {
+        "positive": "#2A9D8F",
+        "negative": "#E63946"
+    },
+    "backgrounds": {
+        "panel": "#1A1F2E",
+        "header": "#0F1923",
+        "border": "#264653",
+        "accent": "#0A6EBD"
+    },
+    "text": {
+        "primary": "#E6EDF3",
+        "secondary": "#8B949E"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#0A6EBD",
+        "sparklineColor": "#45CFDD",
+        "linkColor": "#0A6EBD",
+        "axisLabelColor": "#8B949E",
+        "gridColor": "#264653",
+        "tableHeaderBackground": "#0F1923",
+        "tableRowAlternate": "#1A1F2E"
+    }
+}

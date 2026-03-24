@@ -1,0 +1,148 @@
+{
+    "dataSources": {
+        "ds_base": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal\n| timechart span=1h count by sourcetype limit=5",
+                "queryParameters": {
+                    "earliest": "-24h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Events by Sourcetype"
+        },
+        "ds_hostList": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal | stats count by host | fields host",
+                "queryParameters": {
+                    "earliest": "-24h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Host List"
+        },
+        "ds_byHost": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=_internal host=$host_tok|s$\n| timechart span=1h count by log_level",
+                "queryParameters": {
+                    "earliest": "-24h@h",
+                    "latest": "now"
+                }
+            },
+            "name": "Events by Log Level"
+        },
+        "ds_areaTotal": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| addtotals fieldname=total"
+            },
+            "name": "Total Timechart"
+        }
+    },
+    "visualizations": {
+        "viz_lineChart": {
+            "type": "splunk.line",
+            "dataSources": { "primary": "ds_base" },
+            "title": "Events by Sourcetype Over Time",
+            "options": {
+                "seriesColors": ["#5C33FF", "#FF5733", "#33FF57", "#FFD700", "#00CED1"],
+                "legendDisplay": "right",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleVisibility": "show",
+                "yAxisTitleText": "Event Count"
+            }
+        },
+        "viz_areaChart": {
+            "type": "splunk.area",
+            "dataSources": { "primary": "ds_base" },
+            "title": "Events Area Chart (Stacked)",
+            "options": {
+                "seriesColors": ["#5C33FF", "#FF5733", "#33FF57", "#FFD700", "#00CED1"],
+                "stackMode": "stacked",
+                "legendDisplay": "bottom",
+                "areaOpacity": 0.4
+            }
+        },
+        "viz_hostLine": {
+            "type": "splunk.line",
+            "dataSources": { "primary": "ds_byHost" },
+            "title": "Events by Log Level (Filtered by Host)",
+            "options": {
+                "seriesColors": ["#118832", "#CBA700", "#D41F1F"],
+                "legendDisplay": "right",
+                "yAxisTitleText": "Count"
+            }
+        }
+    },
+    "inputs": {
+        "input_host": {
+            "type": "input.dropdown",
+            "options": {
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "host_tok",
+                "defaultValue": "*"
+            },
+            "dataSources": {
+                "primary": "ds_hostList"
+            },
+            "title": "Select Host",
+            "context": {
+                "formattedConfig": {
+                    "number": { "prefix": "" }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "statics": [["All"], ["*"]],
+                "label": ">primary | seriesByName(\"host\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "value": ">primary | seriesByName(\"host\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+            }
+        }
+    },
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "latest": "$global_time.latest$",
+                        "earliest": "$global_time.earliest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_1", "label": "Monitoring" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_1": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_lineChart",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 1440, "h": 400 }
+                    },
+                    {
+                        "item": "viz_areaChart",
+                        "type": "block",
+                        "position": { "x": 0, "y": 400, "w": 720, "h": 400 }
+                    },
+                    {
+                        "item": "viz_hostLine",
+                        "type": "block",
+                        "position": { "x": 720, "y": 400, "w": 720, "h": 400 }
+                    }
+                ]
+            }
+        },
+        "globalInputs": ["input_host"]
+    },
+    "title": "Time Series Monitoring",
+    "description": "Line and area charts with host filtering"
+}
