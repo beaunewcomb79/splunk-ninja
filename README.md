@@ -1,4 +1,5 @@
 # Splunk Ninja
+![Splunk Ninja](./assets/splunk-ninja.png)
 
 An AI-powered Splunk development toolkit built on [Claude Code](https://claude.ai/claude-code). Splunk Ninja uses specialized agents to build, validate, and deploy Splunk configurations from natural language descriptions.
 
