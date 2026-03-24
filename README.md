@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/splunk-ninja.png" alt="Splunk Ninja" width="600">
+  <img src="assets/splunk-ninja-banner.png" alt="Splunk Ninja" width="600">
 </p>
 
 # Splunk Ninja
