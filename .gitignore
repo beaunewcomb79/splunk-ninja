@@ -3,6 +3,7 @@
 .env.*
 *.pem
 *.key
+.mcp.json
 
 # Claude Code local settings (may contain user-specific hooks/permissions)
 .claude/settings.local.json
@@ -29,6 +30,9 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Live Splunk instance metadata cache — regenerated via /sys:meta:all, not committed
+instance/
 
 # Splunk local artifacts (deployed copies live on the Splunk server, not in git)
 # The source-of-truth files are in apps/*/dashboards/*.json and *.xml

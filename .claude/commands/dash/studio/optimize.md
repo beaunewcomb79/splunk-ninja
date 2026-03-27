@@ -9,12 +9,12 @@ Extract from the arguments:
 
 If no file path is provided, list available dashboards in `apps/**/dashboards/*.json` (organized by app subdirectory) and ask which to optimize.
 
-The optimized output preserves the same app directory as the input. For example, `apps/search/dashboards/my-dashboard.json` optimizes to `apps/search/dashboards/my-dashboard-optimized.json`.
+App is inferred from the file path (`apps/<app>/dashboards/`). The optimized output preserves the same app directory as the input. For example, `apps/search/dashboards/my_dashboard.json` optimizes to `apps/search/dashboards/my_dashboard_optimized.json`.
 
 Examples:
-- `/optimize-studio-dashboard apps/search/dashboards/splunk-health-monitor.json`
-- `/optimize-studio-dashboard apps/my_app/dashboards/my-dashboard.json --in-place`
-- `/optimize-studio-dashboard apps/search/dashboards/my-dashboard.json --name my-dashboard-v2`
+- `/dashboard:optimize apps/search/dashboards/splunk_health_monitor.json`
+- `/dashboard:optimize apps/my_app/dashboards/my_dashboard.json --in-place`
+- `/dashboard:optimize apps/search/dashboards/my_dashboard.json --name my_dashboard_v2`
 
 ## Steps
 
@@ -34,7 +34,7 @@ If it has errors, tell the user the file has pre-existing issues and ask whether
 
 - If `--in-place`: output overwrites the original `.json` and `.xml` files
 - If `--name <name>`: output to `apps/<app>/dashboards/<name>.json` and `apps/<app>/dashboards/<name>.xml` (same app dir as input)
-- Default: append `-optimized` to the original filename (e.g., `splunk-health-monitor-optimized.json`)
+- Default: append `_optimized` to the original filename (e.g., `splunk_health_monitor_optimized.json`)
 
 ### Step 4: Launch the Dashboard Optimizer Agent
 
@@ -82,4 +82,4 @@ Once validation passes, present:
 - **ID rename map** (if IDs were renamed)
 - Validation result
 - Output files and deploy command
-- Offer to deploy: `./scripts/deploy-dashboard.sh <output_json> <dashboard_name>`
+- Offer to deploy: `/dashboard:deploy <output_json>`

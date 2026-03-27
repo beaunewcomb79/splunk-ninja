@@ -70,6 +70,18 @@ This allows the global time picker to control all searches.
 
 ### Common Mistakes to Avoid
 
+**Always escape `&` as `&amp;` in XML envelope `<label>` and `<description>` tags** — the title and description live outside the CDATA block and must be valid XML. An unescaped `&` causes Splunk to silently fail to parse the entire file, resulting in a 404 when the dashboard is clicked. The JSON inside `<![CDATA[...]]>` does not need escaping.
+
+```xml
+<!-- WRONG — invalid XML, Splunk returns 404 -->
+<label>Errors & Latency Monitor</label>
+
+<!-- CORRECT -->
+<label>Errors &amp; Latency Monitor</label>
+```
+
+When building the XML envelope programmatically, always apply `title.replace('&', '&amp;')` to the label and description before inserting them.
+
 **Never use `viz.tab` as a visualization type** — tabs are defined in `layout.tabs`, not as visualizations:
 ```json
 // WRONG — viz.tab does not exist

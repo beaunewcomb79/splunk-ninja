@@ -5,25 +5,30 @@ Fix a Splunk Dashboard Studio dashboard: $ARGUMENTS
 Extract from the arguments:
 - **Problem description** (required): What's wrong — error messages, broken panels, visual issues, etc.
 - **File path** (optional): Path to the dashboard JSON file. If not provided, look for recently modified dashboards in `apps/**/dashboards/*.json`.
-- **--app** (optional): Splunk app context (for redeployment after fix)
 
 If no problem description is provided, ask the user what's wrong.
 
 Examples:
-- `/fix-studio-dashboard All panels show "Error in where command" in apps/search/dashboards/my-dashboard.json`
-- `/fix-studio-dashboard the pie chart on the Searches tab is empty`
-- `/fix-studio-dashboard --app search KPI panels show no data`
+- `/dashboard:fix All panels show "Error in where command" in apps/search/dashboards/my_dashboard.json`
+- `/dashboard:fix the pie chart on the Searches tab is empty`
+- `/dashboard:fix apps/search/dashboards/my_dashboard.json KPI panels show no data`
+
+## App Resolution
+
+If a file path is provided, infer app from `apps/<app>/dashboards/` automatically.
+
+If no file path is provided:
+1. List all `apps/**/dashboards/*.json` files
+2. If only one exists, use it
+3. If multiple exist, ask the user which one to fix
+
+App context (for redeployment) is always derived from the file path.
 
 ## Steps
 
 ### Step 1: Find the Dashboard
 
-If a file path was provided, use it. Otherwise:
-1. List all `apps/**/dashboards/*.json` files
-2. If only one exists, use it
-3. If multiple exist, ask the user which one to fix
-
-Read the dashboard JSON file completely.
+Per App Resolution above — identify the file and read it completely.
 
 ### Step 2: Understand the Problem
 
@@ -32,7 +37,7 @@ Based on the user's description, categorize the issue:
 **SPL/Data errors** (panels show errors or no data):
 - Read the error message carefully — it tells you exactly what's wrong
 - Extract the failing SPL queries from the JSON
-- Test them via `mcp__splunk-remote__splunk_run_query` to reproduce the error
+- Test them via `mcp__splunk__splunk_run_query` to reproduce the error
 - Check token substitution: try the query with hardcoded values replacing tokens
 
 **Structural errors** (layout broken, panels missing, tabs not rendering):

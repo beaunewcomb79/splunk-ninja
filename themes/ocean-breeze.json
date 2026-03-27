@@ -1,6 +1,7 @@
 {
     "name": "Ocean Breeze",
     "description": "Cool blues and teals for a calm, professional look",
+
     "seriesColors": [
         "#0A6EBD",
         "#45CFDD",
@@ -17,34 +18,125 @@
         "#4169E1",
         "#48D1CC",
         "#8A2BE2",
-        "#3CB371"
+        "#3CB371",
+        "#2196F3",
+        "#5DD9E8",
+        "#7B68EE",
+        "#26D96A",
+        "#00B4D8",
+        "#B0E0E6",
+        "#5E9BDB",
+        "#38C8C0",
+        "#A78BFA",
+        "#4DD882",
+        "#64B5F6",
+        "#00CED1",
+        "#7C4DFF",
+        "#56E39F",
+        "#29ABE2",
+        "#B2EBF2"
     ],
+
     "status": {
         "critical": "#E63946",
         "warning": "#F4A261",
-        "healthy": "#2A9D8F"
+        "healthy": "#2A9D8F",
+        "info": "#1E90FF",
+        "unknown": "#6B7280"
     },
+
     "trend": {
         "positive": "#2A9D8F",
-        "negative": "#E63946"
+        "negative": "#E63946",
+        "neutral": "#8B949E"
     },
+
     "backgrounds": {
+        "dashboard": "#090F18",
         "panel": "#1A1F2E",
         "header": "#0F1923",
         "border": "#264653",
-        "accent": "#0A6EBD"
+        "accent": "#0A6EBD",
+        "input": "#1F2738"
     },
+
     "text": {
         "primary": "#E6EDF3",
-        "secondary": "#8B949E"
+        "secondary": "#8B949E",
+        "muted": "#4A5568",
+        "link": "#0A6EBD"
     },
+
     "vizDefaults": {
         "gaugeColor": "#0A6EBD",
+        "gaugeTrackColor": "#264653",
         "sparklineColor": "#45CFDD",
+        "sparklineAreaColor": "#45CFDD22",
+        "trendPositive": "#2A9D8F",
+        "trendNegative": "#E63946",
         "linkColor": "#0A6EBD",
         "axisLabelColor": "#8B949E",
+        "axisLineColor": "#2D5470",
         "gridColor": "#264653",
+        "plotBackground": "transparent",
         "tableHeaderBackground": "#0F1923",
-        "tableRowAlternate": "#1A1F2E"
+        "tableHeaderText": "#E6EDF3",
+        "tableRowBackground": "#1A1F2E",
+        "tableRowAlternate": "#1F2738",
+        "tableRowHover": "#253650",
+        "tableBorderColor": "#264653",
+        "annotationColor": "#8B949E"
+    },
+
+    "layout": {
+        "background": "#090F18",
+        "tabActive": "#0A6EBD",
+        "tabInactive": "#1A1F2E",
+        "tabText": "#E6EDF3",
+        "tabBorder": "#264653",
+        "titleColor": "#E6EDF3",
+        "descriptionColor": "#8B949E"
+    },
+
+    "shapes": {
+        "fill": "#1A1F2E",
+        "stroke": "#264653",
+        "text": "#E6EDF3"
+    },
+
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#E63946",
+            "ERROR": "#E63946",
+            "WARN": "#F4A261",
+            "WARNING": "#F4A261",
+            "INFO": "#2A9D8F",
+            "DEBUG": "#0A6EBD",
+            "TRACE": "#8B949E"
+        },
+        "httpStatus": {
+            "2xx": "#2A9D8F",
+            "3xx": "#1E90FF",
+            "4xx": "#F4A261",
+            "5xx": "#E63946"
+        },
+        "booleans": {
+            "true": "#2A9D8F",
+            "false": "#E63946",
+            "success": "#2A9D8F",
+            "failure": "#E63946",
+            "ok": "#2A9D8F",
+            "error": "#E63946"
+        }
+    },
+
+    "thresholds": {
+        "errorCount": { "warn": 10, "critical": 50 },
+        "errorRatePercent": { "warn": 5, "critical": 20 },
+        "latencyMs": { "warn": 500, "critical": 2000 },
+        "cpuPercent": { "warn": 70, "critical": 90 },
+        "diskPercent": { "warn": 80, "critical": 95 },
+        "memoryPercent": { "warn": 75, "critical": 90 },
+        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
     }
 }

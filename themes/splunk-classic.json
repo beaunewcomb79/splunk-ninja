@@ -1,6 +1,7 @@
 {
     "name": "Splunk Classic",
-    "description": "Default Splunk palette \u2014 familiar colors from the standard dashboard templates",
+    "description": "Default Splunk palette — familiar colors from the standard dashboard templates",
+
     "seriesColors": [
         "#5C33FF",
         "#FF5733",
@@ -17,34 +18,125 @@
         "#3498DB",
         "#E67E22",
         "#27AE60",
-        "#8E44AD"
+        "#8E44AD",
+        "#7B52FF",
+        "#FF7A5C",
+        "#5AE87A",
+        "#FFE566",
+        "#26D4D4",
+        "#FF8CC7",
+        "#B07CC6",
+        "#EF6C5E",
+        "#54D98C",
+        "#F5B535",
+        "#2EBEAA",
+        "#EE4595",
+        "#5BB8E8",
+        "#EE9542",
+        "#3DC178",
+        "#A359C2"
     ],
+
     "status": {
         "critical": "#D41F1F",
         "warning": "#CBA700",
-        "healthy": "#118832"
+        "healthy": "#118832",
+        "info": "#3498DB",
+        "unknown": "#6B7280"
     },
+
     "trend": {
         "positive": "#1C6B2D",
-        "negative": "#9E2520"
+        "negative": "#9E2520",
+        "neutral": "#8B949E"
     },
+
     "backgrounds": {
+        "dashboard": "#0D1117",
         "panel": "#171D21",
         "header": "#0D1117",
         "border": "#30363D",
-        "accent": "#5C33FF"
+        "accent": "#5C33FF",
+        "input": "#1C2329"
     },
+
     "text": {
         "primary": "#FFFFFF",
-        "secondary": "#8B949E"
+        "secondary": "#8B949E",
+        "muted": "#484F58",
+        "link": "#5C33FF"
     },
+
     "vizDefaults": {
         "gaugeColor": "#5C33FF",
+        "gaugeTrackColor": "#30363D",
         "sparklineColor": "#5C33FF",
+        "sparklineAreaColor": "#5C33FF22",
+        "trendPositive": "#1C6B2D",
+        "trendNegative": "#9E2520",
         "linkColor": "#5C33FF",
         "axisLabelColor": "#8B949E",
-        "gridColor": "#30363D",
+        "axisLineColor": "#30363D",
+        "gridColor": "#1E2530",
+        "plotBackground": "transparent",
         "tableHeaderBackground": "#0D1117",
-        "tableRowAlternate": "#171D21"
+        "tableHeaderText": "#FFFFFF",
+        "tableRowBackground": "#171D21",
+        "tableRowAlternate": "#1C2329",
+        "tableRowHover": "#243040",
+        "tableBorderColor": "#30363D",
+        "annotationColor": "#8B949E"
+    },
+
+    "layout": {
+        "background": "#0D1117",
+        "tabActive": "#5C33FF",
+        "tabInactive": "#171D21",
+        "tabText": "#FFFFFF",
+        "tabBorder": "#30363D",
+        "titleColor": "#FFFFFF",
+        "descriptionColor": "#8B949E"
+    },
+
+    "shapes": {
+        "fill": "#171D21",
+        "stroke": "#30363D",
+        "text": "#FFFFFF"
+    },
+
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#D41F1F",
+            "ERROR": "#D41F1F",
+            "WARN": "#CBA700",
+            "WARNING": "#CBA700",
+            "INFO": "#118832",
+            "DEBUG": "#5C33FF",
+            "TRACE": "#8B949E"
+        },
+        "httpStatus": {
+            "2xx": "#118832",
+            "3xx": "#3498DB",
+            "4xx": "#CBA700",
+            "5xx": "#D41F1F"
+        },
+        "booleans": {
+            "true": "#118832",
+            "false": "#D41F1F",
+            "success": "#118832",
+            "failure": "#D41F1F",
+            "ok": "#118832",
+            "error": "#D41F1F"
+        }
+    },
+
+    "thresholds": {
+        "errorCount": { "warn": 10, "critical": 50 },
+        "errorRatePercent": { "warn": 5, "critical": 20 },
+        "latencyMs": { "warn": 500, "critical": 2000 },
+        "cpuPercent": { "warn": 70, "critical": 90 },
+        "diskPercent": { "warn": 80, "critical": 95 },
+        "memoryPercent": { "warn": 75, "critical": 90 },
+        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
     }
 }

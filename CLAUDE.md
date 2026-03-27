@@ -49,6 +49,36 @@ Multi-tool Splunk development assistant with specialized agents for building das
                                 │
                                 ▼
                    ┌──────────────────────────┐
+                   │   Optimizer              │
+                   │                          │
+                   │ • Consolidate duplicate  │
+                   │   searches → base+chain  │
+                   │ • Remove orphaned data   │
+                   │   sources                │
+                   │ • Rename IDs to          │
+                   │   conventions            │
+                   │ • Test queries via MCP   │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
+                   │   Viz Tuner              │
+                   │                          │
+                   │ • Classify panel intent  │
+                   │   (error, latency,       │
+                   │    ranking, trend, etc.) │
+                   │ • Set sparklines, trends │
+                   │ • Set stack modes        │
+                   │ • Set legends, axes      │
+                   │ • Set null handling      │
+                   │ • Set number formats     │
+                   │ • Fix anti-patterns      │
+                   │ • Colors = #000000       │
+                   │   (untouched)            │
+                   └────────────┬─────────────┘
+                                │
+                                ▼
+                   ┌──────────────────────────┐
                    │   Theme Builder          │
                    │                          │
                    │ • Read every panel       │
@@ -109,8 +139,10 @@ Multi-tool Splunk development assistant with specialized agents for building das
 
 | Agent | Responsibility | Doesn't Do |
 |-------|---------------|------------|
-| **Dashboard Builder** | Data sources, SPL queries, viz structure, sparklines, trends, thresholds, layout | Colors (uses #000000 placeholders) |
-| **Theme Builder** | All colors, semantic classification, tab-aware palette, backgrounds, sparkline/trend colors | Structural changes, SPL, layout |
+| **Dashboard Builder** | Data sources, SPL queries, viz structure, layout skeleton | Colors (uses #000000), viz option tuning |
+| **Optimizer** | Consolidate searches, remove orphans, rename IDs, test via MCP | Colors, viz options, structural redesign |
+| **Viz Tuner** | Intent classification, all viz options (sparklines, stack modes, legends, axes, labels, formatting, anti-patterns) | Colors, SPL, layout |
+| **Theme Builder** | All colors, semantic classification, tab-aware palette, backgrounds, sparkline/trend colors | Structural changes, SPL, layout, viz options |
 | **Validator** | Structural correctness, cross-references, type checks, anti-patterns | Fixes (reports only) |
 
 ### Learning Cycle
@@ -128,12 +160,18 @@ When the fix command (`/fix-studio-dashboard`) resolves an issue, it documents t
 
 | Command | What it does |
 |---------|-------------|
-| `/create-studio-dashboard` | Build a Dashboard Studio dashboard from a natural language description |
-| `/validate-studio-dashboard` | Validate a Dashboard Studio JSON file for structural errors |
-| `/theme-studio-dashboard` | Browse/select/create color themes with ANSI terminal previews |
-| `/optimize-studio-dashboard` | Consolidate searches, remove orphans, rename IDs, test via MCP |
-| `/pull-studio-dashboard` | Pull a deployed dashboard from Splunk to local files |
-| `/deploy-studio-dashboard` | Deploy a dashboard to Splunk (validates first, then pushes via REST API) |
+| `/dash:studio:create` | Build a Dashboard Studio dashboard from a natural language description |
+| `/dash:studio:update` | Update an existing Dashboard Studio dashboard with specific changes |
+| `/dash:studio:deploy` | Deploy a dashboard to Splunk (validates first, then pushes via REST API) |
+| `/dash:studio:validate` | Validate a Dashboard Studio JSON file for structural errors |
+| `/dash:studio:optimize` | Consolidate searches, remove orphans, rename IDs, test via MCP |
+| `/dash:studio:theme` | Browse/select/create color themes with ANSI terminal previews |
+| `/dash:studio:pull` | Pull a deployed dashboard from Splunk to local files |
+| `/dash:studio:fix` | Diagnose and fix broken panels, SPL errors, or structural issues |
+| `/sys:meta:all` | Cache all instance metadata (apps, indexes, fields) to `instance/` |
+| `/sys:meta:indexes` | Cache index + sourcetype inventory from the live instance |
+| `/sys:meta:fields` | Cache field summary for a specific index+sourcetype |
+| `/sys:meta:apps` | Cache installed app list from the live instance |
 
 ---
 
@@ -142,6 +180,10 @@ When the fix command (`/fix-studio-dashboard`) resolves an issue, it documents t
 ```
 apps/<app>/             Generated artifacts organized by Splunk app context
   dashboards/           Dashboard Studio .json and .xml files
+instance/               Live Splunk instance metadata cache (gitignored, 12h refresh)
+  indexes.md            Index + sourcetype inventory
+  apps.md               Installed app list
+  fields/               Field summaries per index+sourcetype
 themes/                 8+ color theme JSON files (16 series colors, status, backgrounds, text, vizDefaults)
 references/             Schema docs read by agents (dashboard-studio-schema.md)
 templates/              7 proven Dashboard Studio JSON templates (KPIs, timeseries, tables, multi-tab, absolute)
@@ -201,6 +243,45 @@ Or via REST API (creates/updates + no reload needed):
 curl -k -u user:pass https://localhost:8089/servicesNS/nobody/<app>/data/ui/views \
   -d name=DASH_NAME --data-urlencode "eai:data@dashboard.xml"
 ```
+
+### Navigation Management
+
+After deploying a dashboard to an app, always ensure it's accessible in the nav bar. Splunk apps default to showing built-in views (Search, Dashboards, Reports) — custom dashboards must be explicitly added.
+
+**Detect missing nav entry:**
+```bash
+curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
+  https://localhost:8089/servicesNS/nobody/<app>/data/ui/nav/default -d output_mode=json \
+  | python3 -c "import json,sys; print(json.load(sys.stdin)['entry'][0]['content']['eai:data'])"
+```
+
+**Update nav (make dashboard the default view):**
+```bash
+curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
+  https://localhost:8089/servicesNS/nobody/<app>/data/ui/nav/default \
+  --data-urlencode 'eai:data=<nav search_view="search">
+  <view name="<dashboard_name>" default="true" label="<Title>" />
+  <view name="dashboards" />
+  <view name="search" />
+</nav>'
+```
+
+**Reload nav** (use views reload endpoint — no restart needed):
+```bash
+curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
+  https://localhost:8089/servicesNS/nobody/<app>/data/ui/nav/_reload -X POST
+```
+
+### Dropdown Lookup Optimization
+
+Dropdown population searches that directly scan an index (`index=X | stats count by field`) are slow on production deployments. The optimizer detects these and converts them to `| inputlookup` searches backed by static CSV files:
+
+- CSV files live in: `apps/<app>/lookups/<field>_list.csv`
+- Deployed to: `/opt/splunk/etc/apps/<app>/lookups/`
+- Data source uses: `| inputlookup <field>_list.csv | sort 0 <field>` — no `transforms.conf` required when `.csv` extension is included. Do NOT use `| inputcsv` — that reads from `$SPLUNK_HOME/var/run/splunk/csv/` (Splunk's job output dir), not the app's lookups directory.
+- Original query is preserved in the data source `name` field for easy refreshing
+
+The Optimizer agent handles this automatically during the optimization pass.
 
 ### Configuration Reload vs Restart
 
@@ -273,21 +354,11 @@ Before building anything, discover available data:
 
 ### Dashboard Studio Anti-Patterns
 
-This section is a living document. When the Dashboard Builder agent encounters a validation
-error, fixes it, and the pattern isn't already listed here, it appends a new entry automatically.
-This includes structural errors, theme/color application issues, and search architecture mistakes.
+Anti-patterns are maintained in each agent's own documentation, not here. Each agent accumulates its own lessons and the `/fix` command updates the relevant agent file directly.
 
-- Never use `viz.tab` — tabs go in `layout.tabs`, not as visualizations
-- Never use `encoding` blocks on inputs — use the `context` DSL pattern
-- Never use `defaults.tokens` with custom handlers — use `| where` in SPL
-- Never hardcode hex colors — always pull from the loaded theme file in `themes/`
-- Never use SPL regex end-anchors (`$`) inside `match()` or `case()` expressions in query strings — the validator flags them as malformed token syntax. Use `like(field, "prefix%")` for prefix matches and direct equality (`field="value"`) instead of `match(field, "^value$")` (learned: 2026-03-24)
-- Never use `$tok|s$` inside `| where` clauses — the `|s$` filter adds extra quoting that breaks `where` evaluation. Use plain `$tok$` since the `where` command's own `"..."` handles quoting. Wrong: `| where (user="$user_tok|s$" OR "$user_tok$"="*")` → Right: `| where (user="$user_tok$" OR "$user_tok$"="*")` (learned: 2026-03-24)
-- Never use row format `[["All", "*"]]` for `statics` in dropdown DSL context — Dashboard Studio expects columnar format `[["All"], ["*"]]` where each inner array is a column (labels, values). Row format breaks the `formattedStatics` pipeline and causes dropdowns to render completely blank (learned: 2026-03-24)
-- Never use `h: 80` or smaller for tab-local input items in grid layouts — Dashboard Studio needs at least `h: 84` to render the label + dropdown control. Inputs with insufficient height show "Too small to render content" error. Use `h: 84` minimum for inputs, and start subsequent items at `y: 84` (learned: 2026-03-24)
-- Never use browser-style URL patterns (`/en-US/app/...`) to match dashboard views in `splunkd_access` — the access log uses REST API paths like `/servicesNS/<user>/<app>/data/ui/views/<name>`. Use `| where like(uri_path, "%/data/ui/views/%") | rex field=uri_path "/data/ui/views/(?<dashboard_name>[^/\\?]+)"` and filter out internal paths like `_reload`, `_admin`, `_test*`, `_validate*` (learned: 2026-03-24)
-- Never use `type: "block"` for input items in layout structure — inputs MUST use `type: "input"`. Using `"block"` causes Dashboard Studio to crash with `undefined is not an object (evaluating 'e.title')` because it tries to read viz properties from an input object. This error appears randomly and is hard to diagnose. The validator should check this. (learned: 2026-03-24)
-- Never point a pie/chart visualization directly at an unaggregated data source — pie charts need `stats count by field` to have data to plot. Pointing at raw events causes "can't access property 'title', e is undefined" errors. Always create a chain data source with the aggregation (learned: 2026-03-24)
+- **Builder anti-patterns**: `.claude/agents/dashboard-builder.md` — structural mistakes, search architecture errors, DSL patterns
+- **Optimizer anti-patterns**: `.claude/agents/dashboard-optimizer.md` — search consolidation pitfalls, viz-search contract violations
+- **Theme Builder anti-patterns**: `.claude/agents/theme-builder.md` — color assignment mistakes
 
 ---
 
