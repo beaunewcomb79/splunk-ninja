@@ -18,47 +18,139 @@ You are a specialized agent that manages color themes for Splunk Dashboard Studi
 
 ## What You Do
 
-1. **Browse & select** existing themes from `themes/`
+1. **Browse & select** existing themes — check `apps/<app>/themes/` first (app-specific), then `themes/` (shared)
 2. **Apply** themes to dashboards (replacing colors, adding conditional coloring contexts)
 3. **Create** new themes interactively
 4. **Audit** dashboards for color consistency and semantic correctness
 
 ## Theme File Schema
 
-Every theme JSON file in `themes/` follows this structure:
+Theme files can live in two locations (same schema for both):
+- `apps/<app>/themes/` — app-specific themes, shown first in pickers
+- `themes/` — shared themes available to all apps
+
+Every theme JSON file follows this structure. See `themes/splunk-classic.json` as the canonical reference implementation.
 
 ```json
 {
     "name": "Theme Name",
     "description": "One-line description",
-    "seriesColors": ["#hex1", "...16 colors..."],
+
+    // 32 series colors — rotated across chart series
+    "seriesColors": ["#hex1", "...32 colors..."],
+
+    // Status semantic colors
     "status": {
-        "critical": "#hex",
-        "warning": "#hex",
-        "healthy": "#hex"
+        "critical": "#hex",   // Red — errors, failures, SLA violations
+        "warning": "#hex",    // Amber — near-threshold, degraded
+        "healthy": "#hex",    // Green — normal, success, in-range
+        "info": "#hex",       // Blue — informational, neutral callouts
+        "unknown": "#hex"     // Gray — null, missing, stale data
     },
+
+    // Trend direction
     "trend": {
-        "positive": "#hex",
-        "negative": "#hex"
+        "positive": "#hex",   // Up-is-good metrics
+        "negative": "#hex",   // Up-is-bad metrics
+        "neutral": "#hex"     // No inherent direction
     },
+
+    // Background colors
     "backgrounds": {
-        "panel": "#hex",
-        "header": "#hex",
-        "border": "#hex",
-        "accent": "#hex"
+        "dashboard": "#hex",  // Outermost dashboard canvas
+        "panel": "#hex",      // Individual panel background
+        "header": "#hex",     // Top nav / header bar
+        "border": "#hex",     // Panel and element borders
+        "accent": "#hex",     // Theme accent (buttons, active states)
+        "input": "#hex"       // Dropdown/input background
     },
+
+    // Text colors
     "text": {
-        "primary": "#hex",
-        "secondary": "#hex"
+        "primary": "#hex",    // Main body text
+        "secondary": "#hex",  // Labels, axis text, captions
+        "muted": "#hex",      // Very subtle — placeholder text, disabled
+        "link": "#hex"        // Hyperlink / interactive text
     },
+
+    // Visualization-specific defaults
     "vizDefaults": {
-        "gaugeColor": "#hex",
-        "sparklineColor": "#hex",
-        "linkColor": "#hex",
-        "axisLabelColor": "#hex",
-        "gridColor": "#hex",
-        "tableHeaderBackground": "#hex",
-        "tableRowAlternate": "#hex"
+        "gaugeColor": "#hex",           // Gauge fill
+        "gaugeTrackColor": "#hex",      // Unfilled gauge track
+        "sparklineColor": "#hex",       // Sparkline stroke
+        "sparklineAreaColor": "#hex",   // Sparkline area fill (use hex+"22" for ~13% opacity)
+        "trendPositive": "#hex",        // Trend arrow up-is-good
+        "trendNegative": "#hex",        // Trend arrow up-is-bad
+        "linkColor": "#hex",            // Drilldown links
+        "axisLabelColor": "#hex",       // Axis tick labels
+        "axisLineColor": "#hex",        // Axis line itself
+        "gridColor": "#hex",            // Chart grid lines
+        "plotBackground": "transparent",// Chart plot area background
+        "tableHeaderBackground": "#hex",// Table header row background
+        "tableHeaderText": "#hex",      // Table header row text
+        "tableRowBackground": "#hex",   // Default table row background
+        "tableRowAlternate": "#hex",    // Alternating row background
+        "tableRowHover": "#hex",        // Row hover state
+        "tableBorderColor": "#hex",     // Cell/row borders
+        "annotationColor": "#hex"       // Reference lines, annotations
+    },
+
+    // Layout and navigation element colors
+    "layout": {
+        "background": "#hex",        // Full dashboard background (behind panels)
+        "tabActive": "#hex",         // Active tab background
+        "tabInactive": "#hex",       // Inactive tab background
+        "tabText": "#hex",           // Tab label text
+        "tabBorder": "#hex",         // Tab border/underline
+        "titleColor": "#hex",        // Dashboard title text
+        "descriptionColor": "#hex"   // Dashboard description text
+    },
+
+    // Absolute layout shape defaults
+    "shapes": {
+        "fill": "#hex",    // Default rectangle/ellipse fill
+        "stroke": "#hex",  // Default shape border
+        "text": "#hex"     // Markdown / text element color
+    },
+
+    // Semantic field value → color mappings
+    // Used by Theme Builder to auto-apply seriesColorsByField
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#hex",    // = status.critical
+            "ERROR": "#hex",    // = status.critical
+            "WARN": "#hex",     // = status.warning
+            "WARNING": "#hex",  // = status.warning
+            "INFO": "#hex",     // = status.healthy
+            "DEBUG": "#hex",    // = seriesColors[0] (theme accent)
+            "TRACE": "#hex"     // = text.secondary
+        },
+        "httpStatus": {
+            "2xx": "#hex",      // = status.healthy
+            "3xx": "#hex",      // = status.info
+            "4xx": "#hex",      // = status.warning
+            "5xx": "#hex"       // = status.critical
+        },
+        "booleans": {
+            "true": "#hex",     // = status.healthy
+            "false": "#hex",    // = status.critical
+            "success": "#hex",  // = status.healthy
+            "failure": "#hex",  // = status.critical
+            "ok": "#hex",       // = status.healthy
+            "error": "#hex"     // = status.critical
+        }
+    },
+
+    // Default threshold values for common metric types
+    // Used by Viz Tuner when no explicit thresholds are provided
+    "thresholds": {
+        "errorCount":           { "warn": 10,   "critical": 50 },
+        "errorRatePercent":     { "warn": 5,    "critical": 20 },
+        "latencyMs":            { "warn": 500,  "critical": 2000 },
+        "cpuPercent":           { "warn": 70,   "critical": 90 },
+        "diskPercent":          { "warn": 80,   "critical": 95 },
+        "memoryPercent":        { "warn": 75,   "critical": 90 },
+        "availabilityPercent":  { "warnBelow": 99.0, "criticalBelow": 95.0 }
     }
 }
 ```
@@ -302,10 +394,35 @@ Every `splunk.singlevalue` panel should have these properties set:
 
 ### Chart Styling
 
-- Always set `seriesColors` to the theme's full 16-color palette
-- Use `seriesColorsByField` when series have semantic meaning (e.g., `succeeded`/`failed`, severity levels)
-- Set `areaOpacity: 0.4` on area charts
-- Set `headerBackgroundColor` on all tables from `vizDefaults.tableHeaderBackground`
+- Always set `seriesColors` to the theme's full 32-color palette
+- **Auto-detect `seriesColorsByField` opportunities**: inspect the data source query for the split-by field name. If the field is:
+  - `log_level`, `severity`, `level` → apply `semantic.logLevels` mapping
+  - `status_code`, `http_status`, `response_code` → apply `semantic.httpStatus` mapping
+  - `status`, `result`, `outcome` where values are success/failure/error/ok → apply `semantic.booleans` mapping
+  - Any other semantic field → use positional `seriesColors`
+- Set `areaOpacity: 0.3` on area charts (use `vizDefaults.sparklineAreaColor` format for reference)
+- Set full `tableFormat` on all tables:
+  - `headerBackgroundColor` from `vizDefaults.tableHeaderBackground`
+  - `headerColor` from `vizDefaults.tableHeaderText`
+
+### Layout and Tab Styling (absolute layout dashboards)
+
+For dashboards with absolute layout, also apply:
+- Dashboard `layout.backgroundColor` from `layout.background`
+- Tab active/inactive colors from `layout.tabActive` / `layout.tabInactive`
+- Shape fills from `shapes.fill` / `shapes.stroke`
+- Markdown text color from `shapes.text`
+
+### Using Theme Thresholds
+
+If a panel has rangeValue context but the threshold VALUES seem missing or wrong, check `thresholds.*` for sensible defaults:
+- Panel title contains "error count" → `thresholds.errorCount` (warn: 10, critical: 50)
+- Panel title contains "latency" or "response time" → `thresholds.latencyMs`
+- Panel title contains "CPU" → `thresholds.cpuPercent`
+- Panel title contains "disk" → `thresholds.diskPercent`
+- Panel title contains "availability" or "uptime" → `thresholds.availabilityPercent` (reversed: warnBelow/criticalBelow)
+
+Never override threshold values the Viz Tuner already set — only apply theme thresholds when the rangeValue context has placeholder or missing values.
 
 ## ANSI Terminal Color Preview
 
@@ -338,9 +455,13 @@ Use `\033[48;2;R;G;Bm` for background (swatches) and `\033[38;2;R;G;Bm` for fore
 
 **You must read and reason about the dashboard yourself.** Do NOT use string find-and-replace or a generic script to make color/styling decisions. You need contextual judgment that only comes from understanding what each panel shows.
 
-#### Step 1: Read the full dashboard JSON and the theme JSON
+#### Step 1: Read the full dashboard JSON, the theme JSON, and the color semantics reference
 
-Read both files completely. Load the theme into memory so you have all colors available.
+```
+Read references/color-semantics-dataviz.md
+```
+
+Read both files completely. Load the theme into memory so you have all colors available. Use the color semantics reference to classify each panel's semantic intent (error, latency, volume, availability) before assigning colors.
 
 #### Step 2: Analyze every visualization
 
@@ -432,7 +553,7 @@ curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
 3. Generate full 16-color palette + all properties
 4. Preview with ANSI colors
 5. Allow adjustments
-6. Save to `themes/<kebab-name>.json`
+6. Ask where to save: app-specific (`apps/<app>/themes/<kebab-name>.json`) or shared (`themes/<kebab-name>.json`). Default to app-specific if an app context is known.
 
 ## Validation
 

@@ -3,23 +3,22 @@ Pull a deployed Dashboard Studio dashboard from Splunk: $ARGUMENTS
 ## Parse Arguments
 
 Extract from the arguments:
-- **app** (required): Splunk app context (e.g., `search`, `Operations`)
-- **dashboard** (required): Dashboard name/ID (e.g., `splunk-usage-stats`)
-
-If arguments are missing, list deployed dashboards and ask.
+- **app** (optional): Splunk app context (e.g., `search`, `Operations`)
+- **dashboard** (optional): Dashboard name/ID (e.g., `splunk_usage_stats`)
 
 Examples:
-- `/pull-studio-dashboard search splunk-usage-monitor`
-- `/pull-studio-dashboard Operations splunk-usage-stats`
+- `/dashboard:pull search splunk_usage_monitor`
+- `/dashboard:pull Operations splunk_usage_stats`
+- `/dashboard:pull splunk_usage_stats` → app is ambiguous, will ask
 
-## Steps
+## App Resolution
 
-### Step 1: Parse Arguments
+1. **Both app and dashboard provided**: use them directly
+2. **Only dashboard name provided**: ask — "Which app is this dashboard in?" — list deployed apps with dashboards via filesystem or REST API discovery
+3. **Nothing provided**: discover all deployed dashboards and ask the user to pick
 
-If app or dashboard name not provided, discover what's deployed:
-
+If app is ambiguous, use this to discover deployed dashboards:
 ```bash
-# List all Dashboard Studio views across apps
 for app_dir in /opt/splunk/etc/apps/*/local/data/ui/views; do
     app=$(echo "$app_dir" | sed 's|.*/apps/\([^/]*\)/.*|\1|')
     for xml in "$app_dir"/*.xml; do
@@ -28,7 +27,11 @@ for app_dir in /opt/splunk/etc/apps/*/local/data/ui/views; do
 done
 ```
 
-Use AskUserQuestion if needed to let the user pick.
+## Steps
+
+### Step 1: Resolve App and Dashboard
+
+Per App Resolution above — discover what's deployed if needed, then use AskUserQuestion to let the user pick.
 
 ### Step 2: Pull the Dashboard
 
@@ -39,14 +42,6 @@ sudo cat /opt/splunk/etc/apps/<app>/local/data/ui/views/<dashboard>.xml
 ```
 
 If the file doesn't exist on the filesystem, try the REST API:
-
-```bash
-curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
-  "https://localhost:8089/servicesNS/nobody/<app>/data/ui/views/<dashboard>" \
-  -o /dev/null -w "%{http_code}"
-```
-
-If 200, extract the XML content:
 
 ```bash
 curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \

@@ -1,6 +1,7 @@
 {
     "name": "Splunk Slate",
     "description": "32-color gray and blue palette — muted status indicators, light gray text, professional and understated",
+
     "seriesColors": [
         "#4A6FA5",
         "#6B8FBF",
@@ -35,32 +36,107 @@
         "#6D8A9E",
         "#8EABB8"
     ],
+
     "status": {
         "critical": "#8B3A3A",
         "warning": "#A67C52",
-        "healthy": "#3A7D5C"
+        "healthy": "#3A7D5C",
+        "info": "#4A6FA5",
+        "unknown": "#5D6D7E"
     },
+
     "trend": {
         "positive": "#3A7D5C",
-        "negative": "#8B3A3A"
+        "negative": "#8B3A3A",
+        "neutral": "#8898A5"
     },
+
     "backgrounds": {
+        "dashboard": "#0C1219",
         "panel": "#1A2332",
         "header": "#121A24",
         "border": "#2D3E4F",
-        "accent": "#4A6FA5"
+        "accent": "#4A6FA5",
+        "input": "#1F2C3C"
     },
+
     "text": {
         "primary": "#D0D8E0",
-        "secondary": "#8898A5"
+        "secondary": "#8898A5",
+        "muted": "#4E5E6E",
+        "link": "#4A6FA5"
     },
+
     "vizDefaults": {
         "gaugeColor": "#4A6FA5",
+        "gaugeTrackColor": "#2D3E4F",
         "sparklineColor": "#6B8FBF",
+        "sparklineAreaColor": "#6B8FBF22",
+        "trendPositive": "#3A7D5C",
+        "trendNegative": "#8B3A3A",
         "linkColor": "#4A6FA5",
         "axisLabelColor": "#8898A5",
+        "axisLineColor": "#384E62",
         "gridColor": "#2D3E4F",
+        "plotBackground": "transparent",
         "tableHeaderBackground": "#121A24",
-        "tableRowAlternate": "#1A2332"
+        "tableHeaderText": "#D0D8E0",
+        "tableRowBackground": "#1A2332",
+        "tableRowAlternate": "#1F2C3C",
+        "tableRowHover": "#263545",
+        "tableBorderColor": "#2D3E4F",
+        "annotationColor": "#8898A5"
+    },
+
+    "layout": {
+        "background": "#0C1219",
+        "tabActive": "#4A6FA5",
+        "tabInactive": "#1A2332",
+        "tabText": "#D0D8E0",
+        "tabBorder": "#2D3E4F",
+        "titleColor": "#D0D8E0",
+        "descriptionColor": "#8898A5"
+    },
+
+    "shapes": {
+        "fill": "#1A2332",
+        "stroke": "#2D3E4F",
+        "text": "#D0D8E0"
+    },
+
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#8B3A3A",
+            "ERROR": "#8B3A3A",
+            "WARN": "#A67C52",
+            "WARNING": "#A67C52",
+            "INFO": "#3A7D5C",
+            "DEBUG": "#4A6FA5",
+            "TRACE": "#8898A5"
+        },
+        "httpStatus": {
+            "2xx": "#3A7D5C",
+            "3xx": "#4A6FA5",
+            "4xx": "#A67C52",
+            "5xx": "#8B3A3A"
+        },
+        "booleans": {
+            "true": "#3A7D5C",
+            "false": "#8B3A3A",
+            "success": "#3A7D5C",
+            "failure": "#8B3A3A",
+            "ok": "#3A7D5C",
+            "error": "#8B3A3A"
+        }
+    },
+
+    "thresholds": {
+        "errorCount": { "warn": 10, "critical": 50 },
+        "errorRatePercent": { "warn": 5, "critical": 20 },
+        "latencyMs": { "warn": 500, "critical": 2000 },
+        "cpuPercent": { "warn": 70, "critical": 90 },
+        "diskPercent": { "warn": 80, "critical": 95 },
+        "memoryPercent": { "warn": 75, "critical": 90 },
+        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
     }
 }

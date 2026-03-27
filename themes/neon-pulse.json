@@ -1,6 +1,7 @@
 {
     "name": "Neon Pulse",
-    "description": "Bright neon accents on dark backgrounds \u2014 cyberpunk, high-energy ops",
+    "description": "Bright neon accents on dark backgrounds — cyberpunk, high-energy ops",
+
     "seriesColors": [
         "#00FF87",
         "#FF00FF",
@@ -17,34 +18,125 @@
         "#00FFFF",
         "#FF4500",
         "#ADFF2F",
-        "#DA70D6"
+        "#DA70D6",
+        "#33FFB0",
+        "#FF55FF",
+        "#33EEFF",
+        "#FFEE44",
+        "#FF6090",
+        "#CCFF70",
+        "#55FF44",
+        "#FF88D4",
+        "#22CCFF",
+        "#FFBB33",
+        "#FF44AA",
+        "#99FF22",
+        "#33FFFF",
+        "#FF6622",
+        "#CCFF55",
+        "#EE88F0"
     ],
+
     "status": {
         "critical": "#FF3D71",
         "warning": "#FFE600",
-        "healthy": "#00FF87"
+        "healthy": "#00FF87",
+        "info": "#00E5FF",
+        "unknown": "#4A4A6A"
     },
+
     "trend": {
         "positive": "#00FF87",
-        "negative": "#FF3D71"
+        "negative": "#FF3D71",
+        "neutral": "#6E6E9E"
     },
+
     "backgrounds": {
+        "dashboard": "#020208",
         "panel": "#0A0A1A",
         "header": "#050510",
         "border": "#1A1A3E",
-        "accent": "#00E5FF"
+        "accent": "#00E5FF",
+        "input": "#0F0F22"
     },
+
     "text": {
         "primary": "#E0E0FF",
-        "secondary": "#6E6E9E"
+        "secondary": "#6E6E9E",
+        "muted": "#383858",
+        "link": "#00E5FF"
     },
+
     "vizDefaults": {
         "gaugeColor": "#00E5FF",
+        "gaugeTrackColor": "#1A1A3E",
         "sparklineColor": "#00FF87",
+        "sparklineAreaColor": "#00FF8722",
+        "trendPositive": "#00FF87",
+        "trendNegative": "#FF3D71",
         "linkColor": "#00E5FF",
         "axisLabelColor": "#6E6E9E",
+        "axisLineColor": "#252550",
         "gridColor": "#1A1A3E",
+        "plotBackground": "transparent",
         "tableHeaderBackground": "#050510",
-        "tableRowAlternate": "#0A0A1A"
+        "tableHeaderText": "#E0E0FF",
+        "tableRowBackground": "#0A0A1A",
+        "tableRowAlternate": "#0F0F22",
+        "tableRowHover": "#16162E",
+        "tableBorderColor": "#1A1A3E",
+        "annotationColor": "#6E6E9E"
+    },
+
+    "layout": {
+        "background": "#020208",
+        "tabActive": "#00E5FF",
+        "tabInactive": "#0A0A1A",
+        "tabText": "#E0E0FF",
+        "tabBorder": "#1A1A3E",
+        "titleColor": "#E0E0FF",
+        "descriptionColor": "#6E6E9E"
+    },
+
+    "shapes": {
+        "fill": "#0A0A1A",
+        "stroke": "#1A1A3E",
+        "text": "#E0E0FF"
+    },
+
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#FF3D71",
+            "ERROR": "#FF3D71",
+            "WARN": "#FFE600",
+            "WARNING": "#FFE600",
+            "INFO": "#00FF87",
+            "DEBUG": "#00E5FF",
+            "TRACE": "#6E6E9E"
+        },
+        "httpStatus": {
+            "2xx": "#00FF87",
+            "3xx": "#00E5FF",
+            "4xx": "#FFE600",
+            "5xx": "#FF3D71"
+        },
+        "booleans": {
+            "true": "#00FF87",
+            "false": "#FF3D71",
+            "success": "#00FF87",
+            "failure": "#FF3D71",
+            "ok": "#00FF87",
+            "error": "#FF3D71"
+        }
+    },
+
+    "thresholds": {
+        "errorCount": { "warn": 10, "critical": 50 },
+        "errorRatePercent": { "warn": 5, "critical": 20 },
+        "latencyMs": { "warn": 500, "critical": 2000 },
+        "cpuPercent": { "warn": 70, "critical": 90 },
+        "diskPercent": { "warn": 80, "critical": 95 },
+        "memoryPercent": { "warn": 75, "critical": 90 },
+        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
     }
 }

@@ -1,6 +1,7 @@
 {
     "name": "Forest Canopy",
-    "description": "Deep greens and earth tones \u2014 natural, grounded, and easy on the eyes",
+    "description": "Deep greens and earth tones — natural, grounded, and easy on the eyes",
+
     "seriesColors": [
         "#2D6A4F",
         "#52B788",
@@ -17,34 +18,125 @@
         "#1B4332",
         "#80ED99",
         "#AAB396",
-        "#BC6C25"
+        "#BC6C25",
+        "#3B8A65",
+        "#68C99E",
+        "#AEEACB",
+        "#E4B896",
+        "#9E7050",
+        "#C8EDD8",
+        "#4DA07A",
+        "#86D4AF",
+        "#B8E4D2",
+        "#D9A070",
+        "#7A5530",
+        "#E0F5E8",
+        "#22543E",
+        "#90F0AE",
+        "#BAC4A8",
+        "#CA7830"
     ],
+
     "status": {
         "critical": "#BC4749",
         "warning": "#D8A47F",
-        "healthy": "#2D6A4F"
+        "healthy": "#2D6A4F",
+        "info": "#40916C",
+        "unknown": "#78807A"
     },
+
     "trend": {
         "positive": "#2D6A4F",
-        "negative": "#BC4749"
+        "negative": "#BC4749",
+        "neutral": "#8FA98F"
     },
+
     "backgrounds": {
+        "dashboard": "#080F0A",
         "panel": "#1B2A21",
         "header": "#0F1A14",
         "border": "#3A5A40",
-        "accent": "#52B788"
+        "accent": "#52B788",
+        "input": "#223229"
     },
+
     "text": {
         "primary": "#E8F0E8",
-        "secondary": "#8FA98F"
+        "secondary": "#8FA98F",
+        "muted": "#4A6450",
+        "link": "#52B788"
     },
+
     "vizDefaults": {
         "gaugeColor": "#52B788",
+        "gaugeTrackColor": "#3A5A40",
         "sparklineColor": "#52B788",
+        "sparklineAreaColor": "#52B78822",
+        "trendPositive": "#2D6A4F",
+        "trendNegative": "#BC4749",
         "linkColor": "#2D6A4F",
         "axisLabelColor": "#8FA98F",
+        "axisLineColor": "#476A4D",
         "gridColor": "#3A5A40",
+        "plotBackground": "transparent",
         "tableHeaderBackground": "#0F1A14",
-        "tableRowAlternate": "#1B2A21"
+        "tableHeaderText": "#E8F0E8",
+        "tableRowBackground": "#1B2A21",
+        "tableRowAlternate": "#223229",
+        "tableRowHover": "#293E30",
+        "tableBorderColor": "#3A5A40",
+        "annotationColor": "#8FA98F"
+    },
+
+    "layout": {
+        "background": "#080F0A",
+        "tabActive": "#52B788",
+        "tabInactive": "#1B2A21",
+        "tabText": "#E8F0E8",
+        "tabBorder": "#3A5A40",
+        "titleColor": "#E8F0E8",
+        "descriptionColor": "#8FA98F"
+    },
+
+    "shapes": {
+        "fill": "#1B2A21",
+        "stroke": "#3A5A40",
+        "text": "#E8F0E8"
+    },
+
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#BC4749",
+            "ERROR": "#BC4749",
+            "WARN": "#D8A47F",
+            "WARNING": "#D8A47F",
+            "INFO": "#2D6A4F",
+            "DEBUG": "#52B788",
+            "TRACE": "#8FA98F"
+        },
+        "httpStatus": {
+            "2xx": "#2D6A4F",
+            "3xx": "#40916C",
+            "4xx": "#D8A47F",
+            "5xx": "#BC4749"
+        },
+        "booleans": {
+            "true": "#2D6A4F",
+            "false": "#BC4749",
+            "success": "#2D6A4F",
+            "failure": "#BC4749",
+            "ok": "#2D6A4F",
+            "error": "#BC4749"
+        }
+    },
+
+    "thresholds": {
+        "errorCount": { "warn": 10, "critical": 50 },
+        "errorRatePercent": { "warn": 5, "critical": 20 },
+        "latencyMs": { "warn": 500, "critical": 2000 },
+        "cpuPercent": { "warn": 70, "critical": 90 },
+        "diskPercent": { "warn": 80, "critical": 95 },
+        "memoryPercent": { "warn": 75, "critical": 90 },
+        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
     }
 }
