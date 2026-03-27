@@ -1,7 +1,10 @@
 {
     "name": "Forest Canopy",
-    "description": "Deep greens and earth tones — natural, grounded, and easy on the eyes",
-
+    "description": "Deep greens and earth tones \u2014 natural, grounded, and easy on the eyes",
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels \u2014 set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container."
+    ],
     "seriesColors": [
         "#2D6A4F",
         "#52B788",
@@ -36,7 +39,6 @@
         "#BAC4A8",
         "#CA7830"
     ],
-
     "status": {
         "critical": "#BC4749",
         "warning": "#D8A47F",
@@ -44,13 +46,11 @@
         "info": "#40916C",
         "unknown": "#78807A"
     },
-
     "trend": {
         "positive": "#2D6A4F",
         "negative": "#BC4749",
         "neutral": "#8FA98F"
     },
-
     "backgrounds": {
         "dashboard": "#080F0A",
         "panel": "#1B2A21",
@@ -59,14 +59,12 @@
         "accent": "#52B788",
         "input": "#223229"
     },
-
     "text": {
         "primary": "#E8F0E8",
         "secondary": "#8FA98F",
         "muted": "#4A6450",
         "link": "#52B788"
     },
-
     "vizDefaults": {
         "gaugeColor": "#52B788",
         "gaugeTrackColor": "#3A5A40",
@@ -87,7 +85,6 @@
         "tableBorderColor": "#3A5A40",
         "annotationColor": "#8FA98F"
     },
-
     "layout": {
         "background": "#080F0A",
         "tabActive": "#52B788",
@@ -97,13 +94,12 @@
         "titleColor": "#E8F0E8",
         "descriptionColor": "#8FA98F"
     },
-
     "shapes": {
         "fill": "#1B2A21",
         "stroke": "#3A5A40",
-        "text": "#E8F0E8"
+        "text": "#E8F0E8",
+        "cardRadius": 8
     },
-
     "semantic": {
         "logLevels": {
             "FATAL": "#BC4749",
@@ -129,14 +125,34 @@
             "error": "#BC4749"
         }
     },
-
     "thresholds": {
-        "errorCount": { "warn": 10, "critical": 50 },
-        "errorRatePercent": { "warn": 5, "critical": 20 },
-        "latencyMs": { "warn": 500, "critical": 2000 },
-        "cpuPercent": { "warn": 70, "critical": 90 },
-        "diskPercent": { "warn": 80, "critical": 95 },
-        "memoryPercent": { "warn": 75, "critical": 90 },
-        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
     }
 }

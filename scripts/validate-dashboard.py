@@ -400,9 +400,19 @@ def validate_dashboard(filepath):
                     warnings.append("defaults.dataSources.ds.search missing global_time token binding — time picker may not work")
 
     # ── Token syntax check ──
+    # Note: regex runs on the full serialized JSON, so a bare $ in SPL (e.g. in a
+    # match() regex anchor like "^foo$") can cross-match with a nearby $token$ and
+    # produce a false positive. Skip tokens longer than 64 chars — they're always
+    # cross-field matches, not real tokens.
     json_str = json.dumps(data)
     tokens = re.findall(r'\$([^$]+)\$', json_str)
     for token in tokens:
+        if len(token) > 64:
+            continue  # cross-field match, not a real token
+        # Skip cross-boundary matches from SPL where clauses — they contain
+        # quotes, spaces, OR/AND operators, or = which are clearly not tokens
+        if re.search(r'[" =]', token) or ' OR ' in token or ' AND ' in token:
+            continue
         clean = re.sub(r'\|[shun]$', '', token)
         if clean in ("global_time.earliest", "global_time.latest",
                       "local_time.earliest", "local_time.latest"):

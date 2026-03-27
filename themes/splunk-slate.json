@@ -1,7 +1,10 @@
 {
     "name": "Splunk Slate",
-    "description": "32-color gray and blue palette — muted status indicators, light gray text, professional and understated",
-
+    "description": "32-color gray and blue palette \u2014 muted status indicators, light gray text, professional and understated",
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels \u2014 set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container."
+    ],
     "seriesColors": [
         "#4A6FA5",
         "#6B8FBF",
@@ -36,7 +39,6 @@
         "#6D8A9E",
         "#8EABB8"
     ],
-
     "status": {
         "critical": "#8B3A3A",
         "warning": "#A67C52",
@@ -44,13 +46,11 @@
         "info": "#4A6FA5",
         "unknown": "#5D6D7E"
     },
-
     "trend": {
         "positive": "#3A7D5C",
         "negative": "#8B3A3A",
         "neutral": "#8898A5"
     },
-
     "backgrounds": {
         "dashboard": "#0C1219",
         "panel": "#1A2332",
@@ -59,14 +59,12 @@
         "accent": "#4A6FA5",
         "input": "#1F2C3C"
     },
-
     "text": {
         "primary": "#D0D8E0",
         "secondary": "#8898A5",
         "muted": "#4E5E6E",
         "link": "#4A6FA5"
     },
-
     "vizDefaults": {
         "gaugeColor": "#4A6FA5",
         "gaugeTrackColor": "#2D3E4F",
@@ -87,7 +85,6 @@
         "tableBorderColor": "#2D3E4F",
         "annotationColor": "#8898A5"
     },
-
     "layout": {
         "background": "#0C1219",
         "tabActive": "#4A6FA5",
@@ -97,13 +94,12 @@
         "titleColor": "#D0D8E0",
         "descriptionColor": "#8898A5"
     },
-
     "shapes": {
         "fill": "#1A2332",
         "stroke": "#2D3E4F",
-        "text": "#D0D8E0"
+        "text": "#D0D8E0",
+        "cardRadius": 8
     },
-
     "semantic": {
         "logLevels": {
             "FATAL": "#8B3A3A",
@@ -129,14 +125,34 @@
             "error": "#8B3A3A"
         }
     },
-
     "thresholds": {
-        "errorCount": { "warn": 10, "critical": 50 },
-        "errorRatePercent": { "warn": 5, "critical": 20 },
-        "latencyMs": { "warn": 500, "critical": 2000 },
-        "cpuPercent": { "warn": 70, "critical": 90 },
-        "diskPercent": { "warn": 80, "critical": 95 },
-        "memoryPercent": { "warn": 75, "critical": 90 },
-        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
     }
 }

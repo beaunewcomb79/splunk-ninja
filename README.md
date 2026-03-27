@@ -31,6 +31,10 @@ Splunk Ninja uses a pipeline of specialized agents, each with a focused responsi
 
 The core construction agent. Takes a natural language description (or a plan file) and produces a complete Dashboard Studio JSON + XML deployment envelope.
 
+<p align="center">
+  <img src="assets/v14.png" alt="Dashboard Example" width="800">
+</p>
+
 **What it does:**
 - Reads the full Dashboard Studio schema reference at startup
 - Discovers available data on your Splunk instance via MCP (indexes, sourcetypes, fields, saved searches)

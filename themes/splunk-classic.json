@@ -1,7 +1,20 @@
 {
     "name": "Splunk Classic",
-    "description": "Default Splunk palette — familiar colors from the standard dashboard templates",
-
+    "description": "Default Splunk palette \u2014 familiar colors from the standard dashboard templates",
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels \u2014 set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container.",
+        "NEUMORPHIC DEPTH \u2014 Card stratification: KPI section cards (viz_*_bg_kpi rectangles) use backgrounds.input (#1C2329) as fillColor \u2014 slightly lighter than the canvas, making them appear raised. Chart and table section cards (viz_*_bg_charts, viz_*_bg_table, viz_*_bg_pie, viz_*_bg_area, viz_*_bg_detail, viz_*_bg_saved) use backgrounds.panel (#171D21) \u2014 slightly darker, visually receding behind KPI rows. Canvas is backgrounds.dashboard (#0D1117). This three-tier hierarchy (canvas \u2192 content cards \u2192 KPI cards) creates neumorphic depth without shadows.",
+        "AURORA ACCENT GLOW \u2014 KPI section card rectangles (viz_*_bg_kpi) use backgrounds.accent (#5C33FF) as strokeColor instead of shapes.stroke. All other section cards use shapes.stroke (#30363D). The accent-lit KPI border creates an aurora luminous crown that spotlights the most critical metrics.",
+        "AURORA STATUS OVERRIDE \u2014 On tabs semantically focused on failures or security (e.g., Authentication, Errors, Security tabs), override the KPI card strokeColor with status.critical (#D41F1F) instead of backgrounds.accent. A red aurora border communicates the section\u2019s health state at a glance without needing to read any numbers.",
+        "GOSSAMER BORDERS \u2014 All section card rectangles (viz_*_bg_*) use exactly strokeWidth: 1. Never 2 or higher. The hair-thin edge is what creates neumorphic depth \u2014 it suggests a surface boundary rather than declaring a wall.",
+        "AURORA TABLE HEADERS \u2014 Table headerBackgroundColor uses backgrounds.accent (#5C33FF), not the default dark vizDefaults.tableHeaderBackground. Set headerColor to text.primary (#FFFFFF). The vivid accent header bar creates an aurora crown on each table that anchors it visually within its card.",
+        "DEEP SPARKLINE GLOW \u2014 For single value panels with sparklines enabled, set sparklineAreaColor using the panel\u2019s majorColor hex + '44' opacity suffix (e.g., #5C33FF44) instead of '22'. The doubled opacity creates a deeper, aurora-luminous halo beneath the trend line.",
+        "ETHEREAL AREA TRANSLUCENCY \u2014 All splunk.area charts use areaOpacity: 0.15 (not the standard 0.3). At this opacity, stacked color bands blend like aurora light layers \u2014 depth through luminous overlap rather than solid fill.",
+        "SOFT INPUT CONTAINERS \u2014 Input row card rectangles (viz_*_bg_inputs) use rx: 12 and ry: 12 (larger than content cards\u2019 cardRadius: 8), fillColor: backgrounds.input (#1C2329), strokeColor: transparent. The borderless, softer-rounded form signals interactive affordance in neumorphic language \u2014 a distinct shape vocabulary from content cards.",
+        "AURORA HEADER STRIP \u2014 Full-width header strip rectangles at the top of each tab (viz_*_bg_header) use fillColor: backgrounds.accent (#5C33FF), strokeColor: transparent, rx: 0, ry: 0 (square edges). A flush accent band grounds each tab with an aurora color identity before the rounded cards begin below.",
+        "SECTION HEADING ECHO \u2014 Markdown elements used as section titles or group labels (splunk.markdown) set textColor to backgrounds.accent (#5C33FF), not text.secondary. The accent color thread through headings creates an aurora echo connecting sections to the theme\u2019s luminous identity."
+    ],
     "seriesColors": [
         "#5C33FF",
         "#FF5733",
@@ -36,7 +49,6 @@
         "#3DC178",
         "#A359C2"
     ],
-
     "status": {
         "critical": "#D41F1F",
         "warning": "#CBA700",
@@ -44,13 +56,11 @@
         "info": "#3498DB",
         "unknown": "#6B7280"
     },
-
     "trend": {
         "positive": "#1C6B2D",
         "negative": "#9E2520",
         "neutral": "#8B949E"
     },
-
     "backgrounds": {
         "dashboard": "#0D1117",
         "panel": "#171D21",
@@ -59,14 +69,12 @@
         "accent": "#5C33FF",
         "input": "#1C2329"
     },
-
     "text": {
         "primary": "#FFFFFF",
         "secondary": "#8B949E",
         "muted": "#484F58",
         "link": "#5C33FF"
     },
-
     "vizDefaults": {
         "gaugeColor": "#5C33FF",
         "gaugeTrackColor": "#30363D",
@@ -87,7 +95,6 @@
         "tableBorderColor": "#30363D",
         "annotationColor": "#8B949E"
     },
-
     "layout": {
         "background": "#0D1117",
         "tabActive": "#5C33FF",
@@ -97,13 +104,12 @@
         "titleColor": "#FFFFFF",
         "descriptionColor": "#8B949E"
     },
-
     "shapes": {
         "fill": "#171D21",
         "stroke": "#30363D",
-        "text": "#FFFFFF"
+        "text": "#FFFFFF",
+        "cardRadius": 8
     },
-
     "semantic": {
         "logLevels": {
             "FATAL": "#D41F1F",
@@ -129,14 +135,34 @@
             "error": "#D41F1F"
         }
     },
-
     "thresholds": {
-        "errorCount": { "warn": 10, "critical": 50 },
-        "errorRatePercent": { "warn": 5, "critical": 20 },
-        "latencyMs": { "warn": 500, "critical": 2000 },
-        "cpuPercent": { "warn": 70, "critical": 90 },
-        "diskPercent": { "warn": 80, "critical": 95 },
-        "memoryPercent": { "warn": 75, "critical": 90 },
-        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
     }
 }

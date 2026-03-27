@@ -38,6 +38,12 @@ SPLUNK_PORT="${SPLUNK_PORT:-8089}"
 SPLUNK_USER="${SPLUNK_USER:-admin}"
 SPLUNK_APP="${SPLUNK_APP:-search}"
 
+# Derive app lookups dir from JSON file path (apps/<app>/dashboards/<name>.json)
+# Extract the <app> segment if the path matches the expected structure
+JSON_DIR=$(dirname "$JSON_FILE")
+APP_DIR=$(dirname "$JSON_DIR")
+LOOKUPS_SRC="${APP_DIR}/lookups"
+
 if [[ -z "${SPLUNK_PASS:-}" ]]; then
     echo -n "Splunk password for ${SPLUNK_USER}: "
     read -rs SPLUNK_PASS
@@ -72,6 +78,22 @@ ${JSON_CONTENT}
 
 BASE_URL="https://${SPLUNK_HOST}:${SPLUNK_PORT}"
 ENDPOINT="/servicesNS/nobody/${SPLUNK_APP}/data/ui/views"
+
+# --- Deploy lookups (if any) ---
+if [[ -d "$LOOKUPS_SRC" ]] && compgen -G "${LOOKUPS_SRC}/*.csv" > /dev/null 2>&1; then
+    SPLUNK_LOOKUPS_DIR="/opt/splunk/etc/apps/${SPLUNK_APP}/lookups"
+    echo "Deploying lookups from ${LOOKUPS_SRC}/ ..."
+    sudo mkdir -p "$SPLUNK_LOOKUPS_DIR"
+    for csv in "${LOOKUPS_SRC}"/*.csv; do
+        sudo cp "$csv" "$SPLUNK_LOOKUPS_DIR/"
+        sudo chmod g+r "${SPLUNK_LOOKUPS_DIR}/$(basename "$csv")"
+        echo "  Copied: $(basename "$csv")"
+    done
+    # Reload lookup table files
+    curl -sk -u "${SPLUNK_USER}:${SPLUNK_PASS}" \
+        "${BASE_URL}/servicesNS/admin/${SPLUNK_APP}/data/lookup-table-files/_reload" -X POST > /dev/null
+    echo "  Lookups reloaded."
+fi
 
 # --- Check if dashboard already exists ---
 HTTP_CODE=$(curl -sk -o /dev/null -w "%{http_code}" \

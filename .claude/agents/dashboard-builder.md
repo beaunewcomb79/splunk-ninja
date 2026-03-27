@@ -93,9 +93,10 @@ The theme JSON provides these color palettes — use them everywhere you set col
 | `seriesColors` | `options.seriesColors` on `splunk.line`, `splunk.area`, `splunk.column`, `splunk.bar`, `splunk.pie` |
 | `status.critical` / `status.warning` / `status.healthy` | All `context.*ColorEditorConfig` ranges for KPI threshold coloring |
 | `trend.positive` / `trend.negative` | `context.trendColorEditorConfig` on single value trend arrows |
-| `backgrounds.panel` | `splunk.rectangle` `fillColor`, absolute layout panel backgrounds |
-| `backgrounds.header` | Absolute layout `options.backgroundColor`, header rectangles |
-| `backgrounds.border` | `splunk.rectangle` `strokeColor` |
+| `backgrounds.panel` | Container rectangle `fillColor` (the card behind panel groups) |
+| `backgrounds.dashboard` | Absolute layout canvas `options.backgroundColor`, header rectangles |
+| `backgrounds.border` | Container rectangle `strokeColor` |
+| `shapes.cardRadius` | Container rectangle `rx` and `ry` (rounded corners) |
 | `backgrounds.accent` | Highlight elements, active borders |
 | `text.primary` | `splunk.markdown` `textColor` |
 | `text.secondary` | Subtitle/description markdown elements |
@@ -385,6 +386,37 @@ Build sections in this order:
    }
    ```
 5. **layout** — Tabs in `layout.tabs`, definitions in `layout.layoutDefinitions`, global inputs in `layout.globalInputs`. Never use `viz.tab`. **Input order**: Time range picker FIRST, then filter dropdowns (e.g., `["input_time", "input_user", "input_app"]`). Users expect to set the time window before narrowing with filters.
+
+   **Absolute layout — container rectangle pattern (REQUIRED):**
+
+   For every logical group of panels in an absolute layout tab (KPI row, chart section, table section), place a `splunk.rectangle` *behind* the panels in the z-order (i.e., earlier in the `structure` array). This creates the card-style visual container with rounded corners that the panels sit on top of.
+
+   Naming: `viz_<tab>_bg_<group>` (e.g., `viz_overview_bg_kpi`, `viz_overview_bg_charts`).
+
+   Position the rectangle to encompass its panels with a 10px inset margin:
+   - Rectangle starts 10px before the leftmost panel, 10px above the topmost panel
+   - Rectangle ends 10px after the rightmost panel, 10px below the bottommost panel
+
+   Use these placeholder colors — the Theme Builder will apply real values:
+   ```json
+   {
+       "type": "splunk.rectangle",
+       "options": {
+           "fillColor": "#000000",
+           "strokeColor": "#000000",
+           "strokeWidth": 1,
+           "rx": 8,
+           "ry": 8
+       }
+   }
+   ```
+
+   All visualization panels that sit inside a container rectangle must have transparent backgrounds. On `splunk.singlevalue`, `splunk.area`, `splunk.column`, `splunk.bar`, `splunk.pie`, and `splunk.table`, set:
+   ```json
+   "backgroundColor": "transparent"
+   ```
+
+   The dashboard canvas background (`layout.layoutDefinitions.<id>.options.backgroundColor`) should also be set to `#000000` placeholder — the Theme Builder applies `backgrounds.dashboard`.
 6. **title** and **description**
 
 ### Step 6: Save Both Output Files
@@ -509,6 +541,8 @@ Before presenting as complete:
 - [ ] No `viz.tab`, no `encoding` blocks, no custom token handlers
 - [ ] No `$tok|s$` inside `| where` clauses — use plain `$tok$` in `where`, reserve `|s$` for `search` commands
 - [ ] Tab-local inputs have `h: 80` minimum (not 60) — subsequent items start at `y: 80`
+- [ ] Absolute layout: each logical panel group has a `viz_<tab>_bg_<group>` container rectangle placed before its panels in the structure array
+- [ ] Absolute layout: all visualization panels have `"backgroundColor": "transparent"` set explicitly
 - [ ] Validation passes with no errors
 - [ ] JSON is valid (no trailing commas, proper quoting)
 - [ ] XML envelope saved alongside JSON

@@ -36,3 +36,8 @@ instance/
 
 # Splunk local artifacts (deployed copies live on the Splunk server, not in git)
 # The source-of-truth files are in apps/*/dashboards/*.json and *.xml
+
+# Exclude all apps/ except splunk_ninja
+apps/*
+!apps/splunk_ninja/
+!apps/splunk_ninja/**
