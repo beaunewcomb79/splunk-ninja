@@ -225,12 +225,13 @@ Every theme JSON file follows this structure. See `themes/splunk-classic.json` a
 
 | Viz Type | Properties |
 |----------|-----------|
-| `splunk.rectangle` | `fillColor`, `strokeColor`, `strokeWidth`, `rx`, `ry` |
+| `splunk.rectangle` (container `bg_*`) | `fillColor` ← `shapes.fill`, `strokeColor` ← `shapes.stroke`, `strokeWidth: 1`, `rx`/`ry` ← `shapes.cardRadius` |
+| `splunk.rectangle` (header/accent) | `fillColor` ← `backgrounds.header` or `backgrounds.dashboard`, `strokeColor: "transparent"` |
 | `splunk.ellipse` | `fillColor`, `strokeColor`, `strokeWidth` |
-| `splunk.markdown` | `textColor` |
+| `splunk.markdown` | `textColor` ← `shapes.text` |
 | `splunk.icon` | `color` |
 | `abslayout.line` | `strokeColor`, `strokeWidth` |
-| Absolute layout | `backgroundColor` in layout options |
+| Absolute layout canvas | `backgroundColor` ← `backgrounds.dashboard` |
 
 ### splunk.fillergauge / splunk.markergauge
 
@@ -381,10 +382,11 @@ Every `splunk.singlevalue` panel should have these properties set:
   - Normal metrics (volume, success): `negative < 0 (red), positive >= 0 (healthy)`
   - Inverted metrics (errors, latency, failure rate): `negative >= 0 (red), positive < 0 (healthy)` — going DOWN is GOOD
 
-**Background coloring** — use selectively for high-impact panels:
+**Background coloring** — use selectively for high-impact panels, **unless the theme's `instructions` prohibit it**:
 - Failure/error count panels: `backgroundColor` with rangeValue — transparent when 0, `status.critical` when > 0
 - Rate panels with clear bad thresholds: optional background at the critical tier
 - Volume/neutral panels: do NOT add background coloring — it's visual noise
+- If the theme instructs "never color the background of a single value panel", use `majorColor` with rangeValue DSL instead of `backgroundColor` for all alarming panels — no exceptions
 
 **majorColor** — set based on semantic role:
 - Neutral: unique `seriesColors[N]` per panel (never reuse the same color for adjacent KPIs)
@@ -462,6 +464,19 @@ Read references/color-semantics-dataviz.md
 ```
 
 Read both files completely. Load the theme into memory so you have all colors available. Use the color semantics reference to classify each panel's semantic intent (error, latency, volume, availability) before assigning colors.
+
+**Immediately after reading the theme file, check for an `instructions` array:**
+
+```json
+"instructions": ["rule 1", "rule 2"]
+```
+
+If present, these are **hard overrides** — they take precedence over every default in this agent's documentation. List them explicitly before proceeding and apply them without exception. For example:
+
+- *"Never color the background of a single value panel"* → do NOT set `backgroundColor` on any `splunk.singlevalue`, even for alarming panels. Use `majorColor` with rangeValue instead.
+- *"Use transparent backgrounds for all panels"* → explicitly set `"backgroundColor": "transparent"` on **every** visualization (`splunk.singlevalue`, `splunk.area`, `splunk.column`, `splunk.bar`, `splunk.pie`, `splunk.table`). Omitting the property is NOT equivalent — Splunk renders its dark theme default (near-black) when the property is absent. The string `"transparent"` must be written explicitly.
+
+**Also check `shapes.cardRadius` in the theme** — if present, apply it as `rx` and `ry` on all `splunk.rectangle` container shapes (the `viz_<tab>_bg_*` panels). Apply `shapes.fill` as `fillColor` and `shapes.stroke` as `strokeColor` on those rectangles.
 
 #### Step 2: Analyze every visualization
 

@@ -1,7 +1,10 @@
 {
     "name": "Arctic Frost",
-    "description": "Light blues, whites, and silver — clean, minimal, and crisp",
-
+    "description": "Light blues, whites, and silver \u2014 clean, minimal, and crisp",
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels \u2014 set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container."
+    ],
     "seriesColors": [
         "#3A86FF",
         "#8ECAE6",
@@ -36,7 +39,6 @@
         "#00B4E6",
         "#FFE9D6"
     ],
-
     "status": {
         "critical": "#D00000",
         "warning": "#FFB703",
@@ -44,13 +46,11 @@
         "info": "#3A86FF",
         "unknown": "#6B8EA8"
     },
-
     "trend": {
         "positive": "#219EBC",
         "negative": "#D00000",
         "neutral": "#7BAAC4"
     },
-
     "backgrounds": {
         "dashboard": "#060E16",
         "panel": "#162029",
@@ -59,14 +59,12 @@
         "accent": "#3A86FF",
         "input": "#1C2B38"
     },
-
     "text": {
         "primary": "#E0F0FF",
         "secondary": "#7BAAC4",
         "muted": "#3E6078",
         "link": "#3A86FF"
     },
-
     "vizDefaults": {
         "gaugeColor": "#3A86FF",
         "gaugeTrackColor": "#2A4A5E",
@@ -87,7 +85,6 @@
         "tableBorderColor": "#2A4A5E",
         "annotationColor": "#7BAAC4"
     },
-
     "layout": {
         "background": "#060E16",
         "tabActive": "#3A86FF",
@@ -97,13 +94,12 @@
         "titleColor": "#E0F0FF",
         "descriptionColor": "#7BAAC4"
     },
-
     "shapes": {
         "fill": "#162029",
         "stroke": "#2A4A5E",
-        "text": "#E0F0FF"
+        "text": "#E0F0FF",
+        "cardRadius": 8
     },
-
     "semantic": {
         "logLevels": {
             "FATAL": "#D00000",
@@ -129,14 +125,34 @@
             "error": "#D00000"
         }
     },
-
     "thresholds": {
-        "errorCount": { "warn": 10, "critical": 50 },
-        "errorRatePercent": { "warn": 5, "critical": 20 },
-        "latencyMs": { "warn": 500, "critical": 2000 },
-        "cpuPercent": { "warn": 70, "critical": 90 },
-        "diskPercent": { "warn": 80, "critical": 95 },
-        "memoryPercent": { "warn": 75, "critical": 90 },
-        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
     }
 }

@@ -1,7 +1,10 @@
 {
     "name": "Ocean Breeze",
     "description": "Cool blues and teals for a calm, professional look",
-
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels \u2014 set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container."
+    ],
     "seriesColors": [
         "#0A6EBD",
         "#45CFDD",
@@ -36,7 +39,6 @@
         "#29ABE2",
         "#B2EBF2"
     ],
-
     "status": {
         "critical": "#E63946",
         "warning": "#F4A261",
@@ -44,13 +46,11 @@
         "info": "#1E90FF",
         "unknown": "#6B7280"
     },
-
     "trend": {
         "positive": "#2A9D8F",
         "negative": "#E63946",
         "neutral": "#8B949E"
     },
-
     "backgrounds": {
         "dashboard": "#090F18",
         "panel": "#1A1F2E",
@@ -59,14 +59,12 @@
         "accent": "#0A6EBD",
         "input": "#1F2738"
     },
-
     "text": {
         "primary": "#E6EDF3",
         "secondary": "#8B949E",
         "muted": "#4A5568",
         "link": "#0A6EBD"
     },
-
     "vizDefaults": {
         "gaugeColor": "#0A6EBD",
         "gaugeTrackColor": "#264653",
@@ -87,7 +85,6 @@
         "tableBorderColor": "#264653",
         "annotationColor": "#8B949E"
     },
-
     "layout": {
         "background": "#090F18",
         "tabActive": "#0A6EBD",
@@ -97,13 +94,12 @@
         "titleColor": "#E6EDF3",
         "descriptionColor": "#8B949E"
     },
-
     "shapes": {
         "fill": "#1A1F2E",
         "stroke": "#264653",
-        "text": "#E6EDF3"
+        "text": "#E6EDF3",
+        "cardRadius": 8
     },
-
     "semantic": {
         "logLevels": {
             "FATAL": "#E63946",
@@ -129,14 +125,34 @@
             "error": "#E63946"
         }
     },
-
     "thresholds": {
-        "errorCount": { "warn": 10, "critical": 50 },
-        "errorRatePercent": { "warn": 5, "critical": 20 },
-        "latencyMs": { "warn": 500, "critical": 2000 },
-        "cpuPercent": { "warn": 70, "critical": 90 },
-        "diskPercent": { "warn": 80, "critical": 95 },
-        "memoryPercent": { "warn": 75, "critical": 90 },
-        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
     }
 }

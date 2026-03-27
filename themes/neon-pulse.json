@@ -1,7 +1,10 @@
 {
     "name": "Neon Pulse",
-    "description": "Bright neon accents on dark backgrounds — cyberpunk, high-energy ops",
-
+    "description": "Bright neon accents on dark backgrounds \u2014 cyberpunk, high-energy ops",
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels \u2014 set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container."
+    ],
     "seriesColors": [
         "#00FF87",
         "#FF00FF",
@@ -36,7 +39,6 @@
         "#CCFF55",
         "#EE88F0"
     ],
-
     "status": {
         "critical": "#FF3D71",
         "warning": "#FFE600",
@@ -44,13 +46,11 @@
         "info": "#00E5FF",
         "unknown": "#4A4A6A"
     },
-
     "trend": {
         "positive": "#00FF87",
         "negative": "#FF3D71",
         "neutral": "#6E6E9E"
     },
-
     "backgrounds": {
         "dashboard": "#020208",
         "panel": "#0A0A1A",
@@ -59,14 +59,12 @@
         "accent": "#00E5FF",
         "input": "#0F0F22"
     },
-
     "text": {
         "primary": "#E0E0FF",
         "secondary": "#6E6E9E",
         "muted": "#383858",
         "link": "#00E5FF"
     },
-
     "vizDefaults": {
         "gaugeColor": "#00E5FF",
         "gaugeTrackColor": "#1A1A3E",
@@ -87,7 +85,6 @@
         "tableBorderColor": "#1A1A3E",
         "annotationColor": "#6E6E9E"
     },
-
     "layout": {
         "background": "#020208",
         "tabActive": "#00E5FF",
@@ -97,13 +94,12 @@
         "titleColor": "#E0E0FF",
         "descriptionColor": "#6E6E9E"
     },
-
     "shapes": {
         "fill": "#0A0A1A",
         "stroke": "#1A1A3E",
-        "text": "#E0E0FF"
+        "text": "#E0E0FF",
+        "cardRadius": 8
     },
-
     "semantic": {
         "logLevels": {
             "FATAL": "#FF3D71",
@@ -129,14 +125,34 @@
             "error": "#FF3D71"
         }
     },
-
     "thresholds": {
-        "errorCount": { "warn": 10, "critical": 50 },
-        "errorRatePercent": { "warn": 5, "critical": 20 },
-        "latencyMs": { "warn": 500, "critical": 2000 },
-        "cpuPercent": { "warn": 70, "critical": 90 },
-        "diskPercent": { "warn": 80, "critical": 95 },
-        "memoryPercent": { "warn": 75, "critical": 90 },
-        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
     }
 }

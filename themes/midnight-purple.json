@@ -1,7 +1,10 @@
 {
     "name": "Midnight Purple",
-    "description": "Purple and violet spectrum — modern, sleek, and distinctive",
-
+    "description": "Purple and violet spectrum \u2014 modern, sleek, and distinctive",
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels \u2014 set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container."
+    ],
     "seriesColors": [
         "#7B2FBE",
         "#A855F7",
@@ -36,7 +39,6 @@
         "#F9A8D4",
         "#BFDBFE"
     ],
-
     "status": {
         "critical": "#EF4444",
         "warning": "#F59E0B",
@@ -44,13 +46,11 @@
         "info": "#3B82F6",
         "unknown": "#6B7280"
     },
-
     "trend": {
         "positive": "#8B5CF6",
         "negative": "#EF4444",
         "neutral": "#9B8ABF"
     },
-
     "backgrounds": {
         "dashboard": "#090614",
         "panel": "#1E1433",
@@ -59,14 +59,12 @@
         "accent": "#7B2FBE",
         "input": "#261A3D"
     },
-
     "text": {
         "primary": "#F0E6FF",
         "secondary": "#9B8ABF",
         "muted": "#584870",
         "link": "#7B2FBE"
     },
-
     "vizDefaults": {
         "gaugeColor": "#7B2FBE",
         "gaugeTrackColor": "#3B2666",
@@ -87,7 +85,6 @@
         "tableBorderColor": "#3B2666",
         "annotationColor": "#9B8ABF"
     },
-
     "layout": {
         "background": "#090614",
         "tabActive": "#7B2FBE",
@@ -97,13 +94,12 @@
         "titleColor": "#F0E6FF",
         "descriptionColor": "#9B8ABF"
     },
-
     "shapes": {
         "fill": "#1E1433",
         "stroke": "#3B2666",
-        "text": "#F0E6FF"
+        "text": "#F0E6FF",
+        "cardRadius": 8
     },
-
     "semantic": {
         "logLevels": {
             "FATAL": "#EF4444",
@@ -129,14 +125,34 @@
             "error": "#EF4444"
         }
     },
-
     "thresholds": {
-        "errorCount": { "warn": 10, "critical": 50 },
-        "errorRatePercent": { "warn": 5, "critical": 20 },
-        "latencyMs": { "warn": 500, "critical": 2000 },
-        "cpuPercent": { "warn": 70, "critical": 90 },
-        "diskPercent": { "warn": 80, "critical": 95 },
-        "memoryPercent": { "warn": 75, "critical": 90 },
-        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
     }
 }

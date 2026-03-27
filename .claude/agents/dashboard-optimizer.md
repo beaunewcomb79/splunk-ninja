@@ -147,12 +147,13 @@ For every `ds.search` referenced by a dropdown `input.dropdown` or `input.multis
 
 **For each slow dropdown search:**
 
-1. Run it via MCP to get current values
-2. Save results as a CSV lookup:
+1. Run it via MCP to get current values — use `mcp__splunk__splunk_run_query` with the original query
+2. Write a **populated** CSV lookup with the actual results:
    - Path: `apps/<APP>/lookups/<field_name>_list.csv`
-   - Header row: the field name (e.g., `component`)
-   - One value per row (deduped, sorted)
-3. Copy to Splunk:
+   - Header row: the field name (e.g., `user`)
+   - One value per row (deduped, sorted alphabetically)
+   - If the query returns no results (empty index, restricted permissions, etc.), write a minimal CSV with just the header row and a comment row explaining it's empty — never silently create a useless stub
+3. Copy to Splunk immediately so the dropdown works on first load:
    ```bash
    sudo mkdir -p /opt/splunk/etc/apps/<APP>/lookups
    sudo cp apps/<APP>/lookups/<field_name>_list.csv /opt/splunk/etc/apps/<APP>/lookups/
@@ -163,9 +164,9 @@ For every `ds.search` referenced by a dropdown `input.dropdown` or `input.multis
    {
        "type": "ds.search",
        "options": {
-           "query": "| inputcsv <field_name>_list.csv | sort 0 <field_name>"
+           "query": "| inputlookup <field_name>_list.csv | sort 0 <field_name>"
        },
-       "name": "..._list (from csv — refresh: index=X | stats count by field | fields field)"
+       "name": "..._list (from csv — refresh: <original_query>)"
    }
    ```
    Use `| inputlookup filename.csv` (not `| inputcsv`). When you include the `.csv` extension, `inputlookup` reads directly from the app's `lookups/` directory with no `transforms.conf` required. `| inputcsv` reads from Splunk's job output directory (`$SPLUNK_HOME/var/run/splunk/csv/`) and will fail.
