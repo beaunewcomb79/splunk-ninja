@@ -1,6 +1,7 @@
 {
     "name": "Corporate Slate",
-    "description": "Neutral grays and muted blues \u2014 conservative, boardroom-ready",
+    "description": "Neutral grays and muted blues — conservative, boardroom-ready",
+
     "seriesColors": [
         "#4A6FA5",
         "#6B8FBF",
@@ -17,34 +18,125 @@
         "#3D5A80",
         "#A3BFD9",
         "#577590",
-        "#98C1D9"
+        "#98C1D9",
+        "#C5D8EA",
+        "#4E7EA8",
+        "#B8CBDB",
+        "#6690B5",
+        "#3A6690",
+        "#8BA8C5",
+        "#D0DCE8",
+        "#527AA5",
+        "#2A4F70",
+        "#7A9EBF",
+        "#A8C0D6",
+        "#E2EAF0",
+        "#405E78",
+        "#6E94B0",
+        "#5C84A8",
+        "#92B4CC"
     ],
+
     "status": {
         "critical": "#C0392B",
         "warning": "#E67E22",
-        "healthy": "#27AE60"
+        "healthy": "#27AE60",
+        "info": "#2980B9",
+        "unknown": "#7F8C8D"
     },
+
     "trend": {
         "positive": "#27AE60",
-        "negative": "#C0392B"
+        "negative": "#C0392B",
+        "neutral": "#95A5A6"
     },
+
     "backgrounds": {
+        "dashboard": "#0E1620",
         "panel": "#1C2833",
         "header": "#141D26",
         "border": "#34495E",
-        "accent": "#4A6FA5"
+        "accent": "#4A6FA5",
+        "input": "#222F3E"
     },
+
     "text": {
         "primary": "#ECF0F1",
-        "secondary": "#95A5A6"
+        "secondary": "#95A5A6",
+        "muted": "#5D6D7E",
+        "link": "#4A6FA5"
     },
+
     "vizDefaults": {
         "gaugeColor": "#4A6FA5",
+        "gaugeTrackColor": "#34495E",
         "sparklineColor": "#6B8FBF",
+        "sparklineAreaColor": "#6B8FBF22",
+        "trendPositive": "#27AE60",
+        "trendNegative": "#C0392B",
         "linkColor": "#4A6FA5",
         "axisLabelColor": "#95A5A6",
+        "axisLineColor": "#3D5570",
         "gridColor": "#34495E",
+        "plotBackground": "transparent",
         "tableHeaderBackground": "#141D26",
-        "tableRowAlternate": "#1C2833"
+        "tableHeaderText": "#ECF0F1",
+        "tableRowBackground": "#1C2833",
+        "tableRowAlternate": "#222F3E",
+        "tableRowHover": "#2A3E52",
+        "tableBorderColor": "#34495E",
+        "annotationColor": "#95A5A6"
+    },
+
+    "layout": {
+        "background": "#0E1620",
+        "tabActive": "#4A6FA5",
+        "tabInactive": "#1C2833",
+        "tabText": "#ECF0F1",
+        "tabBorder": "#34495E",
+        "titleColor": "#ECF0F1",
+        "descriptionColor": "#95A5A6"
+    },
+
+    "shapes": {
+        "fill": "#1C2833",
+        "stroke": "#34495E",
+        "text": "#ECF0F1"
+    },
+
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#C0392B",
+            "ERROR": "#C0392B",
+            "WARN": "#E67E22",
+            "WARNING": "#E67E22",
+            "INFO": "#27AE60",
+            "DEBUG": "#4A6FA5",
+            "TRACE": "#95A5A6"
+        },
+        "httpStatus": {
+            "2xx": "#27AE60",
+            "3xx": "#2980B9",
+            "4xx": "#E67E22",
+            "5xx": "#C0392B"
+        },
+        "booleans": {
+            "true": "#27AE60",
+            "false": "#C0392B",
+            "success": "#27AE60",
+            "failure": "#C0392B",
+            "ok": "#27AE60",
+            "error": "#C0392B"
+        }
+    },
+
+    "thresholds": {
+        "errorCount": { "warn": 10, "critical": 50 },
+        "errorRatePercent": { "warn": 5, "critical": 20 },
+        "latencyMs": { "warn": 500, "critical": 2000 },
+        "cpuPercent": { "warn": 70, "critical": 90 },
+        "diskPercent": { "warn": 80, "critical": 95 },
+        "memoryPercent": { "warn": 75, "critical": 90 },
+        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
     }
 }

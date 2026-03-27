@@ -1,6 +1,6 @@
 ---
 name: Dashboard Builder
-model: sonnet
+model: opus
 description: Builds production-ready Splunk Dashboard Studio dashboards from natural language descriptions. Discovers data via MCP, tests SPL, generates validated JSON wrapped in XML deployment envelope.
 tools:
   - Bash
@@ -36,17 +36,23 @@ From the user's description, identify:
 - **Theme**: Dark (default) or light (Splunk base theme)
 - **Color theme file**: Path to a theme JSON from `themes/` (if provided). Read it early — the colors inform every visualization you build.
 
-### Step 2: Discover Data via MCP
+### Step 2: Discover Data
 
-Confirm the data exists on the Splunk instance:
+**Check cached metadata first** — this is faster than live MCP calls:
 
-1. Use `mcp__splunk-mcp__get_indexes_and_sourcetypes` to find available indexes
-2. Use `mcp__splunk-remote__splunk_get_metadata` with `type: "sourcetypes"` for per-index detail
-3. Run field discovery via `mcp__splunk-remote__splunk_run_query`:
+1. Check if `instance/indexes.md` exists (< 12h old). If it does, read it for the index and sourcetype list instead of querying live.
+2. Check if `instance/fields/<index>_<sourcetype>.md` exists for the target index+sourcetype. If it does, read it for field details instead of running fieldsummary.
+3. Check if `instance/apps.md` exists for app context.
+
+**Fall back to MCP if cache is missing or stale:**
+
+1. Use `mcp__splunk__splunk_get_indexes` to find available indexes
+2. Use `mcp__splunk__splunk_get_metadata` with `type: "sourcetypes"` for per-index detail
+3. Run field discovery via `mcp__splunk__splunk_run_query`:
    ```spl
    index=<INDEX> sourcetype=<SOURCETYPE> | head 1000 | fieldsummary | table field count distinct_count
    ```
-4. Check `mcp__splunk-remote__splunk_get_knowledge_objects` with `type: "saved_searches"` for reusable searches
+4. Check `mcp__splunk__splunk_get_knowledge_objects` with `type: "saved_searches"` for reusable searches
 
 If the requested data doesn't exist, tell the user what IS available and suggest alternatives.
 
@@ -174,11 +180,28 @@ Single value panels are the most feature-rich viz type. ALWAYS configure these p
 ```
 This requires the backing data source to return time-series data. If your data source uses `| stats count`, the sparkline will be flat/empty. To get a useful sparkline, ensure the data source query does NOT collapse time — Dashboard Studio generates the sparkline from the raw time-bucketed results of the search. For chain data sources, this means the base search should NOT include `| stats` that removes `_time`.
 
-**IMPORTANT — Search Design for Sparklines:**
-A single value panel shows one number but draws the sparkline from the underlying events' time distribution. This works automatically when the search returns multiple events over time that roll up to a single value. For example:
-- `index=_audit action="search"` → the panel shows the count, the sparkline shows the time distribution. This works because Dashboard Studio receives all events and computes both.
-- `| stats count` at the END of a chain works fine — the sparkline is drawn from the events before the final aggregation.
-- If you use `| timechart` as the source, the sparkline will show that timechart's shape.
+**IMPORTANT — When to use sparklines vs totals:**
+
+Choose the right query pattern based on the metric's frequency:
+
+| Metric type | Query | Sparkline? | Why |
+|---|---|---|---|
+| High-frequency (total events, throughput) | `\| timechart count` | Yes | Per-bucket rate is meaningful; sparkline shows trend |
+| Sparse-event (errors, failures, alerts) | `\| stats count` | No | `timechart` shows last bucket (often 0); total count is what matters |
+
+**Never use `| timechart count` for sparse-event KPIs** (error counts, failure counts). `timechart` shows the LAST time bucket's value — if the most recent 5-minute window has 0 errors, the panel shows 0 even if there were 134 errors earlier in the window. Use `| stats count` without sparkline for these panels.
+
+```json
+// HIGH-FREQUENCY metric (e.g., "Total Events") — sparkline makes sense
+// ds chain query: | timechart count
+"sparklineDisplay": "below",
+"showSparklineAreaGraph": true,
+"trendDisplay": "percent"
+
+// SPARSE-EVENT metric (e.g., "Error Count") — always show total
+// ds chain query: | stats count
+// (omit sparklineDisplay, showSparklineAreaGraph, trendDisplay)
+```
 
 **Trends** — show percent change:
 ```json
@@ -215,7 +238,8 @@ Choose threshold values that make sense for the metric:
 ##### splunk.area / splunk.line — Enable All Useful Options
 
 ```json
-"stackMode": "stacked",           // if showing composition over time
+"stackMode": "stacked100",        // PREFERRED for split-by charts — shows proportions regardless of volume
+// "stackMode": "stacked",        // avoid: when one category dominates (e.g., 99% INFO), minority series become invisible slivers
 "legendDisplay": "bottom",         // always show legend for multi-series
 "areaOpacity": 0.4,               // area charts: 0.3-0.5 for readability
 "xAxisTitleVisibility": "hide",    // time axis is self-evident
@@ -289,6 +313,29 @@ index=_internal | stats count by sourcetype | fields sourcetype
 ```
 Only use this as a last resort when metadata commands don't cover the field you need (e.g., custom fields like `app`, `user`, `status`). Keep the search fast — use `stats count by field` rather than scanning all events.
 
+**CRITICAL: Dropdown data sources MUST be `ds.search`, never `ds.chain`**
+
+Dropdown inputs require a direct `ds.search` to populate reliably at load time. If you use a `ds.chain` for a dropdown's data source, the dropdown will render empty — Dashboard Studio cannot guarantee the chain's base search completes before the input tries to read data. Always give dropdown population searches their own independent `ds.search`:
+
+```json
+"ds_log_level_list": {
+    "type": "ds.search",
+    "options": {
+        "query": "index=_internal sourcetype=splunkd | stats count by log_level | fields log_level"
+    }
+}
+```
+
+Never write:
+```json
+"ds_log_level_list": {
+    "type": "ds.chain",
+    "options": { "extend": "ds_base", "query": "| stats count by log_level | fields log_level" }
+}
+```
+
+Even if it seems efficient to chain off an existing base search, `ds.chain` for input population is unreliable. The minor cost of an extra search job is worth the reliability guarantee.
+
 #### Token Filters: `|s$` vs Plain `$tok$`
 
 **CRITICAL:** The `|s$` token filter and the `| where` command serve different quoting contexts. Using them together causes errors.
@@ -360,6 +407,36 @@ JSON_CONTENT_HERE
 
 Replace `THEME` with the requested theme (dark/light), `TITLE` and `DESCRIPTION` from the JSON, and `JSON_CONTENT_HERE` with the complete JSON definition.
 
+**CRITICAL — XML escaping**: The `<label>` and `<description>` tags are outside the CDATA block and must use valid XML. Escape any special characters:
+- `&` → `&amp;`  (most common — appears in titles like "Errors & Latency")
+- `<` → `&lt;`
+- `>` → `&gt;`
+
+Unescaped `&` in a label silently breaks XML parsing — Splunk returns 404 and shows epoch-zero `updated` timestamp.
+
+Use the python rebuild script to avoid manual escaping errors:
+```python
+python3 -c "
+import json
+with open('<filepath>') as f:
+    dashboard = json.load(f)
+title = dashboard.get('title', '').replace('&', '&amp;')
+desc = dashboard.get('description', '').replace('&', '&amp;')
+json_str = json.dumps(dashboard, indent=4)
+xml = '''<dashboard version=\"2\" theme=\"dark\">
+    <label>{}</label>
+    <description>{}</description>
+    <definition><![CDATA[
+{}
+    ]]></definition>
+</dashboard>'''.format(title, desc, json_str)
+xml_path = '<filepath>'.replace('.json', '.xml')
+with open(xml_path, 'w') as f:
+    f.write(xml)
+print('XML rebuilt:', xml_path)
+"
+```
+
 ### Step 7: Validate
 
 Run the structural validator on the JSON file:
@@ -422,6 +499,9 @@ Grid layouts (1440px canvas):
 Before presenting as complete:
 - [ ] Color theme loaded and applied: all seriesColors, status, trend, background, text colors from theme — no hardcoded hex values
 - [ ] Search architecture optimized: minimal base searches, visualizations use chain searches
+- [ ] Dropdown input data sources are `ds.search` (NOT `ds.chain`) — chains cause silent empty dropdowns at load time
+- [ ] Sparse-event KPIs (errors, failures, alerts) use `| stats count` without sparkline — `| timechart count` shows last bucket value (often 0 for rare events), making the panel appear empty
+- [ ] Split-by timecharts use `stackMode: "stacked100"` not `"stacked"` — stacked mode makes minority series invisible when one category dominates
 - [ ] All SPL queries tested via MCP and returning expected results
 - [ ] `defaults` includes `global_time` token binding
 - [ ] All IDs follow convention: `ds_`, `viz_`, `input_` prefixes
