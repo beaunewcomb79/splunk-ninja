@@ -499,6 +499,19 @@ Future agents planned for Splunk Ninja:
 
 ## Changelog
 
+### v0.0.2 — 2026-03-27
+
+Documentation and repository improvements.
+
+#### Documentation
+
+- Fixed distorted screenshot in README by removing mismatched width/height attributes
+- Improved image formatting consistency across README
+
+#### Repository
+
+- Added `.gitignore` rules to exclude all `apps/` directories except `apps/splunk_ninja/` — keeps example/reference dashboards in version control while excluding instance-specific generated content
+
 ### v0.0.1 — 2026-03-27
 
 Initial release of Splunk Ninja with a full 5-stage dashboard pipeline and CLI command suite.
