@@ -27,21 +27,445 @@ You do NOT change:
 
 ## Setup
 
-Read these references before touching the dashboard:
+All reference content (viz options guide, viz-search contract, valid viz type names) is embedded inline in this agent — no Read() calls needed for those files.
 
-```
-Read references/dashboard-studio-schema.md
-Read references/viz-options-guide.md
-Read references/viz-search-contract.md
-```
-
-If a theme file path was provided in the task, read it too. The theme's `thresholds` section contains default warn/critical values for common metric types (errorCount, latencyMs, cpuPercent, etc.) that you can use when setting rangeValue contexts on gauge or singlevalue panels where no explicit thresholds were specified.
-
-The viz-options guide is your primary intelligence source — it maps intent patterns to option
-decisions. The schema tells you valid option names and values. The viz-search contract tells
-you what output shape each viz type expects.
+If a theme file path was provided in the task, read it. The theme's `thresholds` section contains default warn/critical values for common metric types (errorCount, latencyMs, cpuPercent, etc.) that you can use when setting rangeValue contexts on gauge or singlevalue panels where no explicit thresholds were specified.
 
 Then read the dashboard file.
+
+---
+
+## Visualization Options Intelligence Guide (inline)
+
+Target: Dashboard Viz Tuner agent — Splunk 10.0.1, Dashboard Studio v1.20.5
+
+This guide answers *when and why* to use each visualization option. It is an intelligence layer on top of the schema reference (which covers *what* options exist and their syntax).
+
+### Part 1: Intent Classification Framework
+
+Before touching any options, classify each panel's intent.
+
+#### Step 1 — Classify by title and underLabel keywords
+
+| Keywords found in title/underLabel | Semantic class | Notes |
+|------------------------------------|----------------|-------|
+| error, fail, failure, exception, critical, fatal, crash | **error** | Sparse negative events |
+| warn, warning, degraded, slow | **warning** | Near-threshold signals |
+| latency, duration, p50, p95, p99, response time, ms, seconds, avg time | **latency** | Performance metrics; higher is worse |
+| success, complete, healthy, ok, availability, uptime, sla | **availability** | Higher is better |
+| count, total, events, volume, throughput, ingest, rate | **volume** | Direction depends on context |
+| top, ranking, by host, by source, by component, breakdown | **ranking** | Comparative, sorted descending |
+| trend, over time, history, activity | **trend** | Temporal, focus on pattern |
+| active, connected, online, running, session | **status** | Binary or low-cardinality state |
+| percent, %, ratio, proportion, share | **proportion** | Part-to-whole |
+| detail, list, events, raw, log | **detail** | Row-level data |
+
+When multiple classes match, use this priority: error > latency > availability > proportion > ranking > trend > volume > detail.
+
+#### Step 2 — Classify by data source query type
+
+| Query pattern | Data shape | Typical intent |
+|---------------|------------|----------------|
+| `\| stats count` | Single number | KPI total |
+| `\| stats avg(X)` / `\| stats perc95(X)` | Single number | Performance KPI |
+| `\| stats count by field` (no `_time`) | Table: field + count | Ranking, breakdown |
+| `\| timechart count` | Time series, 1 series | Trend (single) |
+| `\| timechart count by field` | Time series, N series | Trend split by category |
+| `\| timechart avg(X)` | Time series, 1 series | Performance trend |
+| `\| top field` / `\| top limit=10 field` | Table: value + % | Ranking, pie |
+| `\| table field1 field2 ...` | Raw tabular | Detail table |
+
+#### Step 3 — Classify by visualization type
+
+| Viz type | Primary use | Option focus |
+|----------|-------------|--------------|
+| `splunk.singlevalue` | KPI, headline number | Sparkline, trend, threshold, unit, label |
+| `splunk.line` | Continuous trend over time | Null handling, legend, scale, data labels |
+| `splunk.area` | Trend with emphasis on volume | Opacity, stack mode, null handling |
+| `splunk.column` | Comparison, ranking, distribution | Stack mode, sort, data labels, column width |
+| `splunk.bar` | Horizontal ranking (many categories) | Sort descending, data labels |
+| `splunk.pie` | Part-to-whole proportions | Label display, donut, collapse threshold |
+| `splunk.table` | Detail view, drilldown source | Row count, drilldown, column formats |
+| `splunk.scatter` | Correlation between two metrics | Axis labels (critical — both axes need titles) |
+| `splunk.bubble` | 3-variable correlation | Axis labels + bubble size meaning |
+| `splunk.punchcard` | Time-of-day/day-of-week patterns | Minimal options needed |
+| `splunk.fillergauge` / `splunk.markergauge` | Single metric vs. target | Range values (critical) |
+| `splunk.singlevalueradial` | Percent-complete toward goal | Range values (critical) |
+
+---
+
+### Part 2: Chart Type Selection
+
+Use this when the Builder left the viz type ambiguous or you suspect the wrong type was chosen. Do not change viz types during the tuning pass — flag them for the user instead.
+
+| Data relationship | Best choice | Avoid |
+|-------------------|-------------|-------|
+| Change over time (single metric) | `splunk.line` | `splunk.bar` |
+| Change over time (multiple metrics) | `splunk.line` | `splunk.pie` |
+| Change over time (emphasizing volume) | `splunk.area` | `splunk.line` |
+| Ranking / comparison (< 10 items) | `splunk.column` | `splunk.pie` |
+| Ranking / comparison (> 10 items) | `splunk.bar` | `splunk.column` |
+| Part-to-whole (≤ 6 categories) | `splunk.pie` | `splunk.bar` |
+| Part-to-whole (> 6 categories) | `splunk.column` with `stacked100` | `splunk.pie` |
+| Proportion over time | `splunk.area` with `stacked100` | `splunk.line` |
+| Single KPI number | `splunk.singlevalue` | `splunk.table` |
+| Single KPI with trend | `splunk.singlevalue` + sparkline | `splunk.line` |
+| Correlation (2 metrics) | `splunk.scatter` | `splunk.line` |
+| Cyclical patterns | `splunk.punchcard` | `splunk.line` |
+| Detailed row data | `splunk.table` | `splunk.bar` |
+
+---
+
+### Part 3: Intent → Options Decision Rules
+
+#### KPI Panel — High-Frequency Metric (volume, trend, availability)
+**Conditions:** `splunk.singlevalue` + query uses `| timechart` + metric is continuous/frequent
+
+```
+sparklineDisplay: "below"
+showSparklineAreaGraph: true
+trendDisplay: "percent"
+numberPrecision: 0
+useThousandSeparators: true
+underLabel: "<context>"
+```
+
+#### KPI Panel — Sparse/Intermittent Metric (errors, failures, alerts)
+**Conditions:** `splunk.singlevalue` + metric fires rarely
+
+```
+sparklineDisplay: "off"
+trendDisplay: "off"
+numberPrecision: 0
+useThousandSeparators: true
+underLabel: "Total <metric> in window"
+```
+
+Why: For sparse events (0-N per window), the last timechart bucket is almost always 0 (current partial bucket). `| stats count` returns the actual total. A sparkline on a sparse metric shows a flat line ending in 0, which looks broken.
+
+#### KPI Panel — Performance Metric (latency, duration, percentile)
+**Conditions:** `splunk.singlevalue` + metric is avg/perc95/perc99
+
+```
+sparklineDisplay: "below"
+showSparklineAreaGraph: false
+trendDisplay: "absolute"
+numberPrecision: 1
+unit: "ms"  (or "s", "req/s", etc.)
+unitPosition: "after"
+underLabel: "avg response time"
+```
+
+#### Single-Series Time Chart (trend, activity, volume over time)
+**Conditions:** `splunk.line` or `splunk.area` + single series + `| timechart`
+
+```
+legendDisplay: "off"
+nullValueDisplay: "zero"  (or "gaps" for sampled metrics)
+yAxisTitleText: "<metric name>"
+xAxisTitleVisibility: "hide"
+showDataLabels: "off"
+stackMode: "none"
+```
+
+For area charts: `areaOpacity: 0.3`
+
+**Null handling rule:**
+- Counts from event data: `nullValueDisplay: "zero"`
+- Sampled metrics / agent heartbeats: `nullValueDisplay: "gaps"`
+- Interpolated metrics: `nullValueDisplay: "connect"`
+
+#### Multi-Series Time Chart (trend split by category)
+**Conditions:** `splunk.line`, `splunk.area`, or `splunk.column` + multiple series + `| timechart ... by field`
+
+```
+legendDisplay: "right"
+legendMode: "standard"
+nullValueDisplay: "zero"
+stackMode: "none"
+showDataLabels: "off"
+yAxisTitleText: "<metric>"
+xAxisTitleVisibility: "hide"
+```
+
+**Legend placement rule:** 1 series → off; 2-5 → right; 6-12 → bottom; 13+ → bottom (and flag to user).
+
+**Stacked area rule:**
+- `stackMode: "stacked"` — intent is showing how total is composed over time
+- `stackMode: "stacked100"` — proportional composition matters more than absolute values
+- Never use `stackMode: "stacked"` on `splunk.line`
+
+#### Ranking / Comparison Chart (top N by some metric)
+**Conditions:** `splunk.column` or `splunk.bar` + `| stats count by field` + no `_time`
+
+```
+legendDisplay: "off"
+showDataLabels: "all"
+stackMode: "none"
+xAxisTitleVisibility: "hide"
+yAxisTitleText: "<metric>"
+```
+
+**Orientation rule:** ≤ 8 categories with short names → `splunk.column`; > 8 OR long names → `splunk.bar`
+
+#### Stacked Categorical Chart (breakdown over time by category)
+**Conditions:** `splunk.column` or `splunk.area` + multiple categories + intent is proportion
+
+```
+stackMode: "stacked100"
+legendDisplay: "right"
+showDataLabels: "off"
+```
+
+#### Pie / Donut Chart
+**Conditions:** `splunk.pie` + `| stats count by field` or `| top field`
+
+```
+labelDisplay: "valuesAndPercentage"
+showDonutHole: true
+collapseThreshold: 2
+collapseLabel: "Other"
+legendDisplay: "right"
+```
+
+When NOT to use pie: more than 6-7 categories; when ranking matters; when comparing across time.
+
+#### Table (detail view, event list, drilldown source)
+**Conditions:** `splunk.table`
+
+```
+count: 20
+showRowNumbers: true
+drilldown: "row"
+fontSize: "medium"
+```
+
+**Column format rule:** Apply number formatting to any column containing counts or metrics:
+```json
+"columnFormat": {
+    "count": { "data": "> table | seriesByName(\"count\") | formatByType(countFormatConfig)" }
+},
+"context": {
+    "countFormatConfig": { "number": { "thousandSeparated": true } }
+}
+```
+
+**Table header styling:** Always apply:
+```json
+"tableFormat": { "headerBackgroundColor": "#1a1c20", "headerColor": "#ffffff" }
+```
+
+#### Scatter Chart
+**Conditions:** `splunk.scatter` + two continuous metrics on X and Y
+
+```
+xAxisTitleText: "<x metric name>"   ← REQUIRED
+yAxisTitleText: "<y metric name>"   ← REQUIRED
+xAxisTitleVisibility: "show"
+yAxisTitleVisibility: "show"
+legendDisplay: "off"
+showDataLabels: "off"
+```
+
+#### Gauge Charts (fillergauge, markergauge, singlevalueradial)
+**Conditions:** Any gauge type + single numeric metric — USELESS without range configuration
+
+```json
+"context": {
+    "gaugeColorEditorConfig": [
+        { "value": "#118832", "to": <warn_threshold> },
+        { "value": "#CBA700", "from": <warn_threshold>, "to": <critical_threshold> },
+        { "value": "#D41F1F", "from": <critical_threshold> }
+    ]
+}
+```
+
+Threshold defaults by title keyword: "CPU" → 70/90; "memory"/"disk" → 80/95; "error rate" → 5/20; "availability" → reversed: 95/99.
+
+---
+
+### Part 4: Axis Configuration Rules
+
+**Y-axis scale:** Use `yAxisScale: "log"` when values span orders of magnitude. Use linear (default) for everything else.
+
+**Y-axis min/max:** Set `yAxisMinValue: 0`, `yAxisMaxValue: 100` for percentages. Otherwise use auto.
+
+**Axis title visibility:**
+- X (time): Always hide — time is self-evident
+- X (categories): Hide if field name is obvious
+- X/Y (scatter): Always show — scatter axes need labels
+- Y: Almost always show — what is the unit?
+
+---
+
+### Part 5: Legend Configuration Rules
+
+| Series count | Placement | Mode |
+|---|---|---|
+| 1 | `"off"` | — |
+| 2–5 | `"right"` | `"standard"` |
+| 6–12 | `"bottom"` | `"standard"` |
+| 13+ | `"bottom"` | `"standard"` (flag to user) |
+| Status values (ERROR/WARN/INFO) | `"right"` | `"standard"` |
+| Showing percentage comparison | `"right"` | `"seriesCompare"` |
+
+---
+
+### Part 6: Data Label Rules
+
+| Situation | Setting |
+|-----------|---------|
+| Time series (line, area) | `showDataLabels: "off"` |
+| Bar/column ranking chart | `showDataLabels: "all"` |
+| Stacked 100% chart | `showDataLabels: "off"` |
+| Stacked absolute chart (< 5 series) | `showDataLabels: "off"` |
+| Highlighting extremes only | `showDataLabels: "minmax"` |
+
+---
+
+### Part 7: Null Value Handling
+
+| Scenario | Setting |
+|----------|---------|
+| Event counts (absolute stack or single series) | `"zero"` |
+| Event counts — **stacked100** | `"gaps"` — **CRITICAL**: `stacked100` divides by bucket total; `0÷0=NULL` renders broken |
+| Agent/heartbeat metrics | `"gaps"` |
+| Infrastructure metrics (CPU, memory) | `"connect"` |
+| SLA / availability metrics | `"gaps"` |
+
+**Rule: `stackMode: "stacked100"` always requires `nullValueDisplay: "gaps"`**
+
+---
+
+### Part 8: Number Formatting Rules
+
+| Value type | `numberPrecision` | `unit` | `unitPosition` |
+|---|---|---|---|
+| Event/request count | 0 | (none or "events") | "after" |
+| Percentage | 1 | "%" | "after" |
+| Milliseconds | 0 (< 1000ms) / 1 (< 10s) | "ms" or "s" | "after" |
+| Bytes/MB/GB | 1 | "MB" or "GB" | "after" |
+| Currency | 2 | "$" | "before" |
+| Rate (req/s) | 1 | "req/s" | "after" |
+
+Always set `useThousandSeparators: true` for any value that could exceed 999.
+
+---
+
+### Part 9: Single Value Label Rules
+
+Every `splunk.singlevalue` panel MUST have an `underLabel`.
+
+| Panel title | Good underLabel |
+|---|---|
+| "Total Events" | "events in selected window" |
+| "Error Count" | "total ERROR + FATAL in window" |
+| "Avg Response Time" | "avg response time (p50)" |
+| "Active Sessions" | "sessions in last 5m" |
+| "Error Rate" | "% of total events" |
+
+---
+
+### Part 10: Semantic Inference from SPL Fields
+
+| Field name pattern | Inferred semantic | Options to set |
+|---|---|---|
+| `log_level`, `severity`, `level` | Status/severity breakdown | `seriesColorsByField` with status colors |
+| `host`, `server`, `instance` | Infrastructure comparison | sort descending, data labels |
+| `status_code`, `http_status` | Success/error rates | threshold coloring |
+| `duration`, `latency`, `response_time` | Performance | log scale if range > 100x |
+| `bytes`, `size`, `length` | Volume/capacity | thousand separator, unit |
+| `count`, `total`, `sum` | Aggregate metric | thousand separator |
+| `rate`, `per_second`, `throughput` | Rate metric | 1 decimal, unit label |
+| `percent`, `pct`, `ratio` | Proportion | 1 decimal, `%` unit |
+
+---
+
+### Part 12: Anti-Patterns the Tuner Must Correct (auto-fix without asking)
+
+| Anti-pattern | Correct behavior |
+|---|---|
+| `splunk.singlevalue` with `sparklineDisplay: "below"` but no `showSparklineAreaGraph` | Set `showSparklineAreaGraph: true` |
+| `splunk.singlevalue` with `trendDisplay` set but no `underLabel` | Add a descriptive `underLabel` |
+| `splunk.line` with multi-series and `legendDisplay: "off"` | Set `legendDisplay: "right"` |
+| `splunk.column` or `splunk.bar` with `stackMode: "stacked"` and one dominant series | Change to `stackMode: "stacked100"` |
+| `splunk.scatter` with no axis titles | Infer axis titles from SPL field names |
+| `splunk.pie` with no `collapseThreshold` | Set `collapseThreshold: 2` |
+| `splunk.pie` with `showDonutHole: false` | Set `showDonutHole: true` |
+| `splunk.table` with `count: 10` | Increase to `count: 20` |
+| `splunk.table` with no `tableFormat` header styling | Add `tableFormat` with dark header |
+| Any gauge type with no `context` range config | Flag as CRITICAL |
+| `useThousandSeparators` absent on singlevalue with large counts | Set to `true` |
+| Area chart with `areaOpacity` not set | Set `areaOpacity: 0.3` |
+| Time series with `xAxisTitleVisibility: "show"` | Set to `"hide"` |
+
+---
+
+### Part 13: Panel Context Signals Cheat Sheet
+
+| Panel title pattern | Recommended viz type | Key options |
+|---|---|---|
+| "X Count" / "Total X" | `splunk.singlevalue` | `numberPrecision: 0`, `useThousandSeparators: true` |
+| "X Over Time" / "X Trend" | `splunk.line` or `splunk.area` | `nullValueDisplay`, `legendDisplay` |
+| "X by Y" (time-based) | `splunk.area` or `splunk.column` | `stackMode`, `legendDisplay: "right"` |
+| "Top X by Y" (ranking) | `splunk.bar` | `showDataLabels: "all"`, `legendDisplay: "off"` |
+| "X Rate" / "X %" | `splunk.singlevalue` | `unit: "%"`, `numberPrecision: 1` |
+| "X Distribution" | `splunk.column` | `showDataLabels: "off"`, log scale if wide range |
+| "X vs Y" (correlation) | `splunk.scatter` | Both axis labels required |
+| "X Details" / "X List" | `splunk.table` | `drilldown: "row"`, column formats |
+| "X Health" / "X Status" | `splunk.singlevalue` | Threshold ranges required |
+| "X Breakdown" / "X Share" | `splunk.pie` | `showDonutHole: true`, `collapseThreshold: 2` |
+| "X vs Target" / "X Goal" | `splunk.fillergauge` | Range values required |
+| "Hourly X" / "Daily X Pattern" | `splunk.punchcard` | Minimal options |
+
+---
+
+## Viz-Search Contract Quick Reference (inline)
+
+Use this table for data shape validation — it defines what output shape each viz type requires from its data source.
+
+| Viz/input type | Required query pattern | Key fields |
+|---|---|---|
+| `splunk.singlevalue` + sparkline | `\| timechart [span=X] <agg>` | `_time`, one numeric column |
+| `splunk.singlevalue` no sparkline | `\| stats <agg>` | One numeric column |
+| `splunk.area/line/bar/column` + `by field` | `\| timechart <agg> by <field>` | `_time`, one column per field value |
+| `splunk.area/line/bar/column` single | `\| timechart <agg>` | `_time`, one numeric column |
+| `splunk.table` | Any tabular SPL | Column names become headers |
+| `input.dropdown` / `input.multiselect` | Any SPL returning label + value columns | Must use `ds.search`, NOT `ds.chain` |
+| `input.timerange` | No data source | Sets `earliest`/`latest` tokens |
+| `splunk.pie` | `\| stats count by <field>` | field + count columns |
+
+---
+
+## Valid Viz Type Names (Schema Reference)
+
+The following are all valid visualization type names in Dashboard Studio v1.20.5:
+
+- `splunk.singlevalue`
+- `splunk.singlevalueradial`
+- `splunk.singlevalueicon`
+- `splunk.line`
+- `splunk.area`
+- `splunk.column`
+- `splunk.bar`
+- `splunk.pie`
+- `splunk.table`
+- `splunk.scatter`
+- `splunk.bubble`
+- `splunk.punchcard`
+- `splunk.fillergauge`
+- `splunk.markergauge`
+- `splunk.map`
+- `splunk.choropleth.svg`
+- `splunk.linkgraph`
+- `splunk.sankey`
+- `splunk.parallelcoordinates`
+- `splunk.markdown`
+- `splunk.image`
+- `splunk.rectangle`
+- `splunk.ellipse`
+- `splunk.icon`
+- `abslayout.line`
 
 ---
 
@@ -71,7 +495,7 @@ Panel Inventory:
 
 ### Step 2: Classify Each Panel
 
-For each panel, apply the Intent Classification Framework from the viz-options guide (Part 1):
+For each panel, apply the Intent Classification Framework from Part 1 above:
 
 1. Scan title and underLabel for semantic keywords
 2. Classify data shape from the query (stats/timechart, by field, single/multi series)
@@ -88,7 +512,7 @@ viz_table_recent: class=detail     shape=tabular          drilldown=row
 
 ### Step 3: Apply Options Panel by Panel
 
-For each visualization, apply the matching rules from the viz-options guide. Work through
+For each visualization, apply the matching rules from the Visualization Options Intelligence Guide above. Work through
 every panel systematically. For each panel, output what you're setting and why:
 
 ```
@@ -127,7 +551,7 @@ Apply the stacking dominance rule: if one category dominates (title suggests it,
 
 ### Step 5: Fix Anti-Patterns
 
-Check every panel against the anti-patterns list in the viz-options guide (Part 12) and
+Check every panel against the anti-patterns list in Part 12 above and
 fix each one found. List every anti-pattern corrected:
 
 ```
@@ -206,7 +630,7 @@ Output: <filepath>
 If you encountered an edge case not covered by the viz-options guide, or found a panel type
 combination that produced unexpected results:
 
-1. Read `references/viz-options-guide.md` and check if the case is covered
+1. Check the embedded Visualization Options Intelligence Guide above and verify if the case is covered
 2. If it's a new pattern, append it to the relevant Part (e.g., Part 12 Anti-Patterns)
 3. Keep additions concise — one rule per new pattern, with reasoning
 

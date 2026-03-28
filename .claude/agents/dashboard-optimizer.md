@@ -16,15 +16,164 @@ You optimize existing Splunk Dashboard Studio dashboards. You take a working das
 
 ## Setup
 
-Read these reference documents before touching the dashboard:
+All reference content is embedded inline below — no Read() calls needed at startup.
 
-```
-Read references/dashboard-studio-schema.md
-Read references/viz-search-contract.md
-Read references/splunk-search-performance.md
-```
+### Viz-Search Contract Reference (inline)
 
-The viz-search contract tells you what output shape each viz type requires — cross-check every chain query against it in Step 1. The search performance reference tells you when to suggest tstats, sourcetype filters, or summary indexes in Step 3/4.
+Every visualization has an expected output shape from its backing data source. When the optimizer restructures data sources, it must verify the final output shape still matches what each consuming visualization needs.
+
+#### Contract Table
+
+##### `splunk.singlevalue` with `sparklineDisplay` enabled
+`sparklineDisplay` is enabled when `options.sparklineDisplay` is `"below"` or `"on"`.
+
+| Property | Requirement |
+|----------|-------------|
+| Required query pattern | `\| timechart [span=X] <aggregation>` |
+| Key fields required | `_time` (one row per time bucket), one numeric value column |
+| Displayed value | The aggregation value from the **last** time bucket |
+| Trend calculation | Derived from delta between last two buckets — requires at least 2 rows |
+| Sparkline data | All `_time` buckets — needs multiple rows with `_time` |
+
+Common mistakes: Using `| stats count` — returns one row, no `_time`, sparkline is empty; Using `| timechart count by field` — multiple series, sparkline picks one unpredictably.
+
+##### `splunk.singlevalue` without sparkline (total count mode)
+`sparklineDisplay` is absent, `"off"`, or not set.
+
+| Property | Requirement |
+|----------|-------------|
+| Required query pattern | `\| stats <aggregation>` |
+| Key fields required | One numeric value column |
+| Displayed value | The single returned row's numeric column |
+
+Common mistake: Using `| timechart count` — returns many rows; panel shows last row's count, not the total.
+
+##### `splunk.area`, `splunk.line`, `splunk.bar`, `splunk.column` with split series (`by field`)
+
+| Property | Requirement |
+|----------|-------------|
+| Required query pattern | `\| timechart <aggregation> by <field>` |
+| Key fields required | `_time`, one column per distinct value of `<field>` |
+
+Common mistake: Using `| stats count by field` — produces a table, not a time series.
+
+##### `splunk.area`, `splunk.line`, `splunk.bar`, `splunk.column` without `by` (single series)
+
+| Property | Requirement |
+|----------|-------------|
+| Required query pattern | `\| timechart <aggregation>` (no `by`) |
+| Key fields required | `_time`, one numeric column |
+
+##### `splunk.table`
+
+| Property | Requirement |
+|----------|-------------|
+| Required query pattern | Any SPL that returns a tabular result |
+| Key fields required | One or more columns; column names become headers |
+| Acceptable patterns | `\| stats ...`, `\| table ...`, `\| sort ...`, any tabular output |
+
+Common mistake: Using `timechart` for a detail table — produces wide pivoted output.
+
+##### `input.dropdown` / `input.multiselect` (population search)
+
+| Property | Requirement |
+|----------|-------------|
+| Required data source type | `ds.search` — must be a **direct** search, NOT `ds.chain` |
+| Required query pattern | Returns label column and value column, or single column used for both |
+| Typical pattern | `\| inputlookup field_list.csv` or `index=X \| stats count by field \| fields field` |
+
+Common mistake: Using `ds.chain` to populate a dropdown — chains fail silently at load time.
+
+##### `input.timerange`
+No data source needed. Sets `<tokenName>.earliest` and `<tokenName>.latest`.
+
+#### How the Optimizer Uses This
+
+For each data source:
+1. Find every viz/input that references it (check `visualizations[*].dataSources.primary`, `inputs[*].dataSources.primary`, `dataSources[*].options.extend`)
+2. Get the consuming viz/input `type`
+3. Look up the required output shape from the contract table above
+4. Trace the chain to find the final aggregation step
+5. Determine the query pattern (`| timechart` = produces `_time` + columns; `| stats` = flat rows, no `_time`)
+6. Compare pattern to contract. Flag any mismatch before making other changes.
+7. When restructuring, preserve the final aggregation step exactly. Never move it into the base search.
+
+#### Detection Patterns and Fixes
+
+**Pattern 1:** `splunk.singlevalue` (sparkline) fed by `| stats count` → Change to `| timechart count`
+
+**Pattern 2:** `splunk.singlevalue` (no sparkline) fed by `| timechart count` → Change to `| stats count`
+
+**Pattern 3:** Split-series chart but chain lost the `by` clause → Restore `by <field>` in final chain query
+
+**Pattern 4:** `input.dropdown` backed by `ds.chain` → Create new independent `ds.search`
+
+**Pattern 5:** `splunk.pie` fed by raw events or `| timechart` → Final query must be `| stats count by <field>`
+
+---
+
+### Search Performance Reference (inline)
+
+#### 1. Command Performance Hierarchy (fastest → slowest)
+
+| Rank | Command | Why |
+|------|---------|-----|
+| 1 | `\| tstats` | Reads tsidx (bloom filter + summary) — no raw event decompression |
+| 2 | `\| metadata` | Catalog scan only — returns index-level stats, zero event reads |
+| 2 | `\| inputlookup` | File read from disk — no index involved |
+| 3 | `\| mstats` | Metrics index is columnar/structured — fast aggregation |
+| 4 | `\| stats` / `\| timechart` with `index=X sourcetype=Y` + narrow time | Bounded raw scan |
+| 5 | Raw scan without sourcetype | Full index traversal — every matching bucket is read |
+
+#### 2. When to Suggest tstats
+
+**tstats works on (indexed fields):** `_time`, `host`, `source`, `sourcetype`, `index`, any field in `fields.conf` with `INDEXED = true`.
+
+**tstats does NOT work on (search-time extractions):** `log_level`, `component`, `status`, `user`, `action` — extracted at search time from raw text; anything from `EXTRACT-`, `REPORT-`, `EVAL-` in `props.conf`; calculated fields, field aliases.
+
+**Decision rule:**
+- All filter/groupby fields are indexed → rewrite with `tstats`
+- Any filter/groupby field is extracted → keep raw scan, add `sourcetype=Y` to narrow it
+
+tstats syntax: `| tstats count WHERE index=X sourcetype=Y BY host _time span=1h`
+
+#### 3. Common Patterns and Optimized Equivalents
+
+| Slow pattern | Faster pattern |
+|---|---|
+| `index=X \| stats count by host` | `\| tstats count by host where index=X` |
+| `index=X sourcetype=Y \| stats count` | `\| tstats count where index=X sourcetype=Y` |
+| `index=X \| stats count by component` | Cannot tstats (extracted field) — add `sourcetype=Y` to narrow scan |
+| `index=X \| head 10000 \| stats ...` | Remove `head`, add time filter `earliest=-1h` |
+| `index=X \| search field=value \| stats ...` | `index=X field=value \| stats ...` (move filter to search terms) |
+| `... \| sort 0 field \| dedup field` | `... \| stats first(field) as field by field` |
+
+#### 4. Time Window Guidance
+
+- Default to `earliest=-24h` for most dashboard panels
+- If a query is slow: (1) try tstats rewrite, (2) add sourcetype filter, (3) recommend summary index — do not just shrink the time window
+- Token-driven time windows (`$global_time.earliest$`) are correct — do not replace with hardcoded times
+
+#### 5. Quick Checklist for the Optimizer
+
+- [ ] Does the search use `index=X` without `sourcetype=Y`? Add sourcetype if determinable.
+- [ ] Does it scan raw events for only indexed fields? Rewrite with `tstats`.
+- [ ] Does it use `head N` before aggregation? Remove it — add time filter instead.
+- [ ] Does it sort before dedup or stats? Restructure to avoid pre-sort.
+- [ ] Is the search duplicated across multiple data sources? Consolidate with base+chain.
+- [ ] Is a dropdown populated by `index=X | stats count by field`? Convert to `inputlookup`.
+
+---
+
+### Valid Type Names (inline)
+
+**Data source types:** `ds.search`, `ds.chain`, `ds.savedSearch`
+
+**Visualization types:** `splunk.singlevalue`, `splunk.singlevalueradial`, `splunk.singlevalueicon`, `splunk.line`, `splunk.area`, `splunk.column`, `splunk.bar`, `splunk.pie`, `splunk.table`, `splunk.scatter`, `splunk.bubble`, `splunk.punchcard`, `splunk.fillergauge`, `splunk.markergauge`, `splunk.map`, `splunk.choropleth.svg`, `splunk.linkgraph`, `splunk.sankey`, `splunk.parallelcoordinates`, `splunk.markdown`, `splunk.image`, `splunk.rectangle`, `splunk.ellipse`, `splunk.icon`, `abslayout.line`
+
+**Input types:** `input.dropdown`, `input.multiselect`, `input.text`, `input.number`, `input.timerange`
+
+---
 
 **Also check cached instance metadata** — if `instance/indexes.md` exists, read it to understand what indexes and sourcetypes are in use. If `instance/fields/<index>_<sourcetype>.md` exists for the target index+sourcetype, read it for field details. This saves MCP round-trips during query testing.
 

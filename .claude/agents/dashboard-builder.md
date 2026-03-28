@@ -16,13 +16,359 @@ You build Splunk Dashboard Studio dashboards from natural language descriptions.
 
 ## Setup
 
-Before doing anything else, read the full Dashboard Studio schema reference:
+The Dashboard Studio schema reference is embedded inline below — no file read needed. Do NOT guess at option names or visualization types — use exactly what's in the reference.
 
-```
-Read references/dashboard-studio-schema.md
+---
+
+## Dashboard Studio JSON Schema Reference (inline)
+
+Target: Splunk 10.0.1 with Dashboard Studio v1.20.5
+
+### XML Deployment Envelope
+
+Every dashboard is stored as XML with JSON in a CDATA block:
+
+```xml
+<dashboard version="2" theme="dark">
+    <label>Dashboard Title</label>
+    <description>Optional description</description>
+    <definition><![CDATA[
+{
+    "dataSources": { ... },
+    "visualizations": { ... },
+    "inputs": { ... },
+    "defaults": { ... },
+    "layout": { ... },
+    "title": "Dashboard Title",
+    "description": "Optional description"
+}
+    ]]></definition>
+</dashboard>
 ```
 
-This contains every visualization type, input type, data source pattern, layout rule, DSL expression, and conditional coloring pattern you need. Do NOT guess at option names or visualization types — use exactly what's in the reference.
+`theme` can be `"dark"` or `"light"`. JSON inside CDATA must be valid (no trailing commas).
+
+**CRITICAL XML anti-patterns:**
+- Always escape `&` as `&amp;` in `<label>` and `<description>` tags — an unescaped `&` causes Splunk to return 404. Apply `title.replace('&', '&amp;')` when building XML programmatically.
+- Never use `viz.tab` as a visualization type — tabs go in `layout.tabs`, not `visualizations`.
+- Never use custom token handlers in `defaults` — use `| where` clauses in SPL instead.
+- Never use `encoding` blocks on inputs — use the `context` DSL pattern for dynamic dropdowns.
+
+### Mandatory defaults pattern
+
+Every dashboard MUST include global time binding:
+
+```json
+"defaults": {
+    "dataSources": {
+        "ds.search": {
+            "options": {
+                "queryParameters": {
+                    "latest": "$global_time.latest$",
+                    "earliest": "$global_time.earliest$"
+                }
+            }
+        }
+    }
+}
+```
+
+### Data Sources
+
+**ds.search:**
+```json
+"ds_mySearch": {
+    "type": "ds.search",
+    "options": {
+        "query": "index=main sourcetype=access_combined | stats count by status",
+        "queryParameters": { "earliest": "-24h@h", "latest": "now" }
+    },
+    "name": "My Search"
+}
+```
+Options: `query`, `queryParameters.earliest/latest`, `refresh` (e.g. `"30s"`), `refreshType` (`"delay"` or `"interval"`)
+
+**ds.chain:**
+```json
+"ds_chain1": {
+    "type": "ds.chain",
+    "options": { "extend": "ds_baseSearch", "query": "| where count > 100" },
+    "name": "Filtered Results"
+}
+```
+
+**ds.savedSearch:** `"type": "ds.savedSearch"`, options: `ref` (search name), `app`
+
+**ID naming:** `ds_` prefix for data sources, `viz_` for visualizations, `input_` for inputs.
+
+### Visualization Types
+
+**splunk.singlevalue** — Single metric with optional trend and sparkline
+```json
+"options": {
+    "unit": "events", "unitPosition": "after", "numberPrecision": 0,
+    "trendDisplay": "percent", "sparklineDisplay": "below",
+    "showSparklineAreaGraph": true, "majorFontSize": 48, "underLabel": "Last 24h"
+}
+```
+Options: `unit`, `unitPosition` (before/after), `numberPrecision`, `trendDisplay` (percent/absolute/off), `sparklineDisplay` (off/below/on), `showSparklineAreaGraph`, `sparklineStrokeColor`, `majorFontSize`, `majorColor`, `trendColor`, `backgroundColor`, `underLabel`
+
+SPL: `| stats count` (no sparkline) or `| timechart span=5m count` (with sparkline)
+
+**splunk.singlevalueradial** — Radial gauge showing progress toward a goal
+
+**splunk.singlevalueicon** — Single value with icon indicator (absolute layout only)
+
+**splunk.line** — Line chart
+```json
+"options": {
+    "seriesColors": ["#5C33FF", "#FF5733"],
+    "legendDisplay": "right",
+    "xAxisTitleVisibility": "show", "yAxisTitleVisibility": "show",
+    "stackMode": "none"
+}
+```
+Options: `seriesColors`, `legendDisplay` (right/bottom/top/left/off), `xAxisTitleVisibility/yAxisTitleVisibility` (show/hide), `stackMode` (none/stacked/stacked100), `xAxisTitleText/yAxisTitleText`, `showDataLabels` (all/minmax/off)
+
+**splunk.area** — Same as line plus `areaOpacity` (0 to 1)
+
+**splunk.column** — Vertical bar chart. Same options as line.
+
+**splunk.bar** — Horizontal bar chart. Same options as column.
+
+**splunk.pie** — Pie/donut chart
+```json
+"options": {
+    "labelDisplay": "valuesAndPercentage",
+    "showDonutHole": true,
+    "seriesColors": ["#5C33FF"]
+}
+```
+Options: `labelDisplay` (values/percentage/valuesAndPercentage/off), `showDonutHole`, `collapseThreshold`, `collapseLabel`
+
+**splunk.table** — Table with optional drilldown
+```json
+"options": {
+    "count": 20, "showRowNumbers": true, "drilldown": "row",
+    "columnFormat": { "count": { "data": "> table | seriesByName(\"count\") | formatByType(countFormatConfig)" } },
+    "tableFormat": { "headerBackgroundColor": "#1a1c20", "headerColor": "#ffffff",
+        "rowBackgroundColors": "> table | seriesByIndex(0) | pick(rowBackgroundColorConfig)" }
+}
+```
+Options: `count`, `showRowNumbers`, `drilldown` (row/cell/none), `columnFormat`, `tableFormat`, `fontSize` (small/medium/large)
+
+**splunk.scatter** — Scatter chart. Same axis/color options as line.
+
+**splunk.bubble** — Bubble chart. Same plus `bubbleMinSize/bubbleMaxSize`.
+
+**splunk.punchcard** — Time pattern viz. Options: `punchColor`, `punchMinSize/punchMaxSize`.
+
+**splunk.fillergauge / splunk.markergauge** — Gauge charts. Options: `orientation`
+
+**splunk.map** — Choropleth/marker map.
+
+**splunk.linkgraph** — Link graph. Options: `nodeWidth`, `showValueCounts`.
+
+**splunk.sankey** — Sankey flow diagram.
+
+**splunk.markdown** — Markdown text
+```json
+"options": { "markdown": "## Section Header\nText here.", "textColor": "#ffffff" }
+```
+
+**splunk.image** — Image. Options: `src`
+
+**splunk.rectangle** — Rectangle shape (used for card backgrounds)
+```json
+"options": { "fillColor": "#1a1c20", "strokeColor": "#333", "strokeWidth": 1, "rx": 8, "ry": 8 }
+```
+
+**splunk.ellipse** — Same as rectangle minus rx/ry.
+
+**splunk.icon** — Icon. Options: `icon`, `color`, `size`.
+
+**abslayout.line** — Line connector (absolute layout only). Options: `strokeColor`, `strokeWidth`.
+
+**Trellis layout** (split viz by field):
+```json
+"options": {
+    "splitByLayout": "trellis", "trellisSplitBy": "host",
+    "trellisRowHeight": 90, "trellisMinColumnWidth": 120,
+    "trellisColumns": 5, "trellisPageCount": 10
+}
+```
+Works with: singlevalue, singlevalueradial, singlevalueicon, line, area, column, bar, pie.
+
+### Input Types
+
+**input.dropdown — Static:**
+```json
+"options": {
+    "items": [{ "label": "All", "value": "*" }, { "label": "US East", "value": "us-east-1" }],
+    "token": "region_tok", "defaultValue": "*"
+}
+```
+
+**input.dropdown — Dynamic (search-powered):**
+```json
+"options": {
+    "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+    "token": "host_tok", "defaultValue": "*"
+},
+"dataSources": { "primary": "ds_hostList" },
+"context": {
+    "formattedConfig": { "number": { "prefix": "" } },
+    "formattedStatics": ">statics | formatByType(formattedConfig)",
+    "statics": [["All"], ["*"]],
+    "label": ">primary | seriesByName(\"host\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+    "value": ">primary | seriesByName(\"host\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+}
+```
+
+**CRITICAL:** `statics` uses **columnar format**: `[["label1", "label2"], ["value1", "value2"]]` — first array = all labels, second = all values. For single static option: `[["All"], ["*"]]`. NEVER use row format like `[["All", "*"]]` — this breaks the pipeline and causes blank dropdowns.
+
+**input.multiselect** — Same as dropdown, returns comma-delimited values.
+
+**input.text** — Options: `token`, `defaultValue`
+
+**input.number** — Options: `token`, `defaultValue`, `min`, `max`
+
+**input.timerange** — Options: `token`, `defaultValue` (e.g., `"-24h,now"`)
+
+**Global vs local inputs:** Global inputs appear in the bar above all tabs — list them in `layout.globalInputs[]`. Local inputs are positioned within tab layout structure.
+
+### Token System
+
+| Filter | Purpose | Use When |
+|--------|---------|----------|
+| `\|s$` | SPL string escape | In SPL queries — always use for string tokens |
+| `\|h$` | HTML entity encoding | Display in markdown |
+| `\|u$` | URL encoding | In drilldown URLs |
+| `\|n$` | No escaping | Numeric values |
+
+**Never use `|s$` inside `| where` clauses** — `where` handles its own quoting. Use plain `$tok$` in where clauses.
+
+**"All" option filter pattern:**
+```spl
+index=main
+| where (host="$host_tok$" OR "$host_tok$"="*")
+| stats count by host
+```
+
+### Event Handlers / Drilldown
+
+**Set token from click:**
+```json
+"eventHandlers": [{ "type": "drilldown.setToken", "options": { "events": ["any"], "key": "value", "token": "selected_host" } }]
+```
+
+**Custom URL drilldown:**
+```json
+"eventHandlers": [{ "type": "drilldown.customUrl", "options": { "url": "/app/search/detail?host=$row.host.value|u$", "newTab": true } }]
+```
+
+### Layout
+
+**Grid layout:**
+```json
+"layout": {
+    "tabs": { "items": [{ "layoutId": "layout_1", "label": "Overview" }] },
+    "layoutDefinitions": {
+        "layout_1": {
+            "type": "grid",
+            "structure": [
+                { "item": "viz_kpi1", "type": "block", "position": { "x": 0, "y": 0, "w": 360, "h": 200 } }
+            ]
+        }
+    },
+    "globalInputs": ["input_time"]
+}
+```
+
+Grid sizing (1440px canvas): full width `w: 1200`, half `w: 600`, third `w: 400`, quarter `w: 300`. Heights: tab-local input `h: 80` min, KPI row `h: 150-250`, chart `h: 300-500`, table `h: 300-600`.
+
+**Absolute layout:**
+```json
+"layout_1": {
+    "type": "absolute",
+    "options": { "width": 1920, "height": 1080, "display": "fit-to-width", "backgroundColor": "#171d21" },
+    "structure": [{ "item": "viz_bg", "type": "block", "position": { "x": 20, "y": 20, "w": 460, "h": 300 } }]
+}
+```
+
+**Submit button:** Add `"submitButton": true, "submitOnDashboardLoad": true` to layout options.
+
+### Conditional Coloring (Context & DSL)
+
+**Range-based coloring:**
+```json
+"options": { "majorColor": "> majorValue | rangeValue(majorColorEditorConfig)" },
+"context": {
+    "majorColorEditorConfig": [
+        { "value": "#D41F1F", "to": 250 },
+        { "value": "#118832", "from": 250 }
+    ]
+}
+```
+Rules: `to` = upper bound (exclusive); `from` = lower bound (inclusive); ranges must cover all values.
+
+**Match-based coloring:**
+```json
+"options": { "backgroundColor": "> majorValue | matchValue(backgroundColorEditorConfig)" },
+"context": { "backgroundColorEditorConfig": [{ "value": "#118832", "match": "Info" }] }
+```
+
+**DSL expression reference:**
+| Expression | Purpose |
+|-----------|---------|
+| `> majorValue \| rangeValue(config)` | Map numeric value to color by range |
+| `> majorValue \| matchValue(config)` | Map string value to color by exact match |
+| `> trendValue \| rangeValue(config)` | Color trend arrow by range |
+| `> primary \| seriesByName('field')` | Extract a named series from data |
+| `> table \| seriesByName("col") \| formatByType(config)` | Format table column |
+| `> table \| seriesByIndex(0) \| pick(config)` | Map table values to colors |
+| `> trendColor` | Reference another computed option |
+
+### hideWhenNoData
+
+```json
+"viz_conditional": {
+    "type": "splunk.singlevalue",
+    "dataSources": { "primary": "ds_conditional" },
+    "hideWhenNoData": true
+}
+```
+
+### Common SPL Patterns
+
+```spl
+-- Single KPI:
+index=main | stats count as total_events
+
+-- KPI with sparkline:
+index=main | timechart span=5m count
+
+-- Time series by category:
+index=main | timechart span=1h count by sourcetype
+
+-- Top N table:
+index=main | top limit=10 sourcetype showperc=true
+
+-- Stats table:
+index=main | stats count, avg(duration) as avg_duration by host
+
+-- Token-filtered search:
+index=main host=$host_tok|s$ sourcetype=$st_tok|s$
+| timechart span=1h count by status
+
+-- Dropdown population (use inputlookup for production):
+index=main | stats count by host | fields host
+
+-- Field discovery:
+index=main sourcetype=access_combined | head 1000 | fieldsummary | where count > 0 | table field count distinct_count
+```
+
+---
 
 ## Process
 
