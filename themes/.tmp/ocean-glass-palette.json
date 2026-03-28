@@ -1,0 +1,320 @@
+{
+    "meta": {
+        "themeName": "ocean-glass",
+        "prompt": "ocean glass dark",
+        "source": "#5C33FF,#00CED1,#264653",
+        "style": "glassmorphic",
+        "generatedAt": "2026-03-28",
+        "notes": [
+            "status.warning (#F2485D) skews red/pink rather than amber/orange — too close in hue to status.critical (#D8617F). Design Trend agent may want to shift warning toward amber (e.g. #F4A261 range).",
+            "status.healthy (#00CED1) is teal rather than green — acceptable for an ocean palette but non-standard. Downstream agent may substitute a green if conventional 'safe' color is preferred.",
+            "seriesCandidates are dominated by pink/magenta hues from the accent/danger roles. The ocean teal (#00CED1) and deep teal (#264653) generate fewer series candidates. Design Trend agent should curate for ocean feel.",
+            "trend.positive (#23352F) and trend.negative (#50192D) are both very dark — may be hard to read on dark panel backgrounds. Design Trend agent should brighten these."
+        ]
+    },
+    "palette": {
+        "seed": [
+            "#5C33FF",
+            "#00CED1",
+            "#264653"
+        ],
+        "source": "manual",
+        "roles": {
+            "danger": {
+                "base": "#D8617F",
+                "scale": [
+                    "#060000",
+                    "#110004",
+                    "#2F0014",
+                    "#50192D",
+                    "#941451",
+                    "#B8386C",
+                    "#DC5788",
+                    "#E999AC",
+                    "#FFD1D4"
+                ]
+            },
+            "warning": {
+                "base": "#F2485D",
+                "scale": [
+                    "#040000",
+                    "#0E0003",
+                    "#290713",
+                    "#59082A",
+                    "#87324D",
+                    "#A94F68",
+                    "#F13380",
+                    "#F78FA8",
+                    "#FBD4D4"
+                ]
+            },
+            "success": {
+                "base": "#00CED1",
+                "scale": [
+                    "#000101",
+                    "#000704",
+                    "#051B15",
+                    "#23352F",
+                    "#2F6154",
+                    "#4F7E6F",
+                    "#709C8B",
+                    "#4ED0B2",
+                    "#B2F0D8"
+                ]
+            },
+            "info": {
+                "base": "#5C33FF",
+                "scale": [
+                    "#000007",
+                    "#00040D",
+                    "#041525",
+                    "#213041",
+                    "#2A547A",
+                    "#4A7098",
+                    "#6B8EB7",
+                    "#92B3DD",
+                    "#D1DBF7"
+                ]
+            },
+            "accent": {
+                "base": "#BC66AD",
+                "scale": [
+                    "#040001",
+                    "#0D0006",
+                    "#270719",
+                    "#540438",
+                    "#82305C",
+                    "#A34D78",
+                    "#E72AA1",
+                    "#F18EBA",
+                    "#FAD3D7"
+                ]
+            },
+            "neutral": {
+                "base": "#264653",
+                "scale": [
+                    "#000101",
+                    "#000706",
+                    "#001B18",
+                    "#1C3632",
+                    "#15635B",
+                    "#3E7F76",
+                    "#609D93",
+                    "#89C3B7",
+                    "#9CF3E4"
+                ]
+            }
+        },
+        "background": {
+            "dark": "#000101",
+            "mid": "#000706",
+            "light": "#001B18"
+        },
+        "seriesCandidates": [
+            "#A34D78",
+            "#E72AA1",
+            "#82305C",
+            "#4A7098",
+            "#6B8EB7",
+            "#2A547A",
+            "#4F7E6F",
+            "#709C8B",
+            "#2F6154",
+            "#A94F68",
+            "#F13380",
+            "#87324D",
+            "#B8386C",
+            "#DC5788",
+            "#941451",
+            "#EA0190",
+            "#CC5D84",
+            "#CF5C7E",
+            "#CF5F79",
+            "#F51B63",
+            "#EA435A",
+            "#DA5F54",
+            "#C47650",
+            "#A78952",
+            "#819957",
+            "#46A660",
+            "#5E9D78",
+            "#42A17E",
+            "#20A384",
+            "#6B9687",
+            "#6C9589",
+            "#249E94"
+        ],
+        "semanticFieldHints": {
+            "FATAL": "roles.danger.scale[5]",
+            "ERROR": "roles.danger.scale[5]",
+            "WARN": "roles.warning.scale[5]",
+            "WARNING": "roles.warning.scale[5]",
+            "INFO": "roles.success.scale[4]",
+            "DEBUG": "roles.info.scale[4]",
+            "TRACE": "roles.neutral.scale[4]",
+            "2xx": "roles.success.scale[5]",
+            "3xx": "roles.info.scale[5]",
+            "4xx": "roles.warning.scale[5]",
+            "5xx": "roles.danger.scale[5]",
+            "success": "roles.success.scale[5]",
+            "failure": "roles.danger.scale[5]",
+            "true": "roles.success.scale[5]",
+            "false": "roles.danger.scale[5]"
+        },
+        "contrastReport": {
+            "text_on_panel": 15.83,
+            "label_on_panel": 10.22,
+            "wcaaPass": true
+        }
+    },
+    "seriesColors": [
+        "#A34D78",
+        "#E72AA1",
+        "#82305C",
+        "#4A7098",
+        "#6B8EB7",
+        "#2A547A",
+        "#4F7E6F",
+        "#709C8B",
+        "#2F6154",
+        "#A94F68",
+        "#F13380",
+        "#87324D",
+        "#B8386C",
+        "#DC5788",
+        "#941451",
+        "#EA0190",
+        "#CC5D84",
+        "#CF5C7E",
+        "#CF5F79",
+        "#F51B63",
+        "#EA435A",
+        "#DA5F54",
+        "#C47650",
+        "#A78952",
+        "#819957",
+        "#46A660",
+        "#5E9D78",
+        "#42A17E",
+        "#20A384",
+        "#6B9687",
+        "#6C9589",
+        "#249E94"
+    ],
+    "status": {
+        "critical": "#D8617F",
+        "warning": "#F2485D",
+        "healthy": "#00CED1",
+        "info": "#5C33FF",
+        "unknown": "#1C3632"
+    },
+    "trend": {
+        "positive": "#23352F",
+        "negative": "#50192D",
+        "neutral": "#1C3632"
+    },
+    "backgrounds": {
+        "dashboard": "#000101",
+        "panel": "#000706",
+        "header": "#000101",
+        "border": "#001B18",
+        "accent": "#BC66AD",
+        "input": "#001B18"
+    },
+    "text": {
+        "primary": "#9CF3E4",
+        "secondary": "#609D93",
+        "muted": "#15635B",
+        "link": "#BC66AD"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#BC66AD",
+        "gaugeTrackColor": "#001B18",
+        "sparklineColor": "#BC66AD",
+        "sparklineAreaColor": "#BC66AD22",
+        "trendPositive": "#23352F",
+        "trendNegative": "#50192D",
+        "linkColor": "#BC66AD",
+        "axisLabelColor": "#3E7F76",
+        "axisLineColor": "#001B18",
+        "gridColor": "#000706",
+        "plotBackground": "transparent",
+        "tableHeaderBackground": "#000101",
+        "tableHeaderText": "#9CF3E4",
+        "tableRowBackground": "#000706",
+        "tableRowAlternate": "#001B18",
+        "tableRowHover": "#1C3632",
+        "tableBorderColor": "#001B18",
+        "annotationColor": "#3E7F76"
+    },
+    "layout": {
+        "background": "#000101",
+        "tabActive": "#BC66AD",
+        "tabInactive": "#000706",
+        "tabText": "#9CF3E4",
+        "tabBorder": "#001B18",
+        "titleColor": "#9CF3E4",
+        "descriptionColor": "#3E7F76"
+    },
+    "shapes": {
+        "fill": "#000706",
+        "stroke": "#001B18",
+        "text": "#9CF3E4",
+        "cardRadius": 8
+    },
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#D8617F",
+            "ERROR": "#D8617F",
+            "WARN": "#F2485D",
+            "WARNING": "#F2485D",
+            "INFO": "#00CED1",
+            "DEBUG": "#5C33FF",
+            "TRACE": "#15635B"
+        },
+        "httpStatus": {
+            "2xx": "#00CED1",
+            "3xx": "#5C33FF",
+            "4xx": "#F2485D",
+            "5xx": "#D8617F"
+        },
+        "booleans": {
+            "true": "#00CED1",
+            "false": "#D8617F",
+            "success": "#00CED1",
+            "failure": "#D8617F",
+            "ok": "#00CED1",
+            "error": "#D8617F"
+        }
+    },
+    "thresholds": {
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
+    }
+}

@@ -1,0 +1,435 @@
+{
+    "name": "Ocean Glass Dark",
+    "description": "Glassmorphic dark ocean — frosted translucent panels over a deep void background, electric violet and dark turquoise accents punch through at full opacity",
+    "version": "2",
+    "generation": {
+        "prompt": "ocean glass dark",
+        "source": "#5C33FF,#00CED1,#264653",
+        "model": "claude-sonnet-4-6",
+        "date": "2026-03-28"
+    },
+    "palette": {
+        "seed": [
+            "#5C33FF",
+            "#00CED1",
+            "#264653"
+        ],
+        "source": "manual",
+        "roles": {
+            "danger": {
+                "base": "#D8617F",
+                "scale": [
+                    "#060000",
+                    "#110004",
+                    "#2F0014",
+                    "#50192D",
+                    "#941451",
+                    "#B8386C",
+                    "#DC5788",
+                    "#E999AC",
+                    "#FFD1D4"
+                ]
+            },
+            "warning": {
+                "base": "#F2485D",
+                "scale": [
+                    "#040000",
+                    "#0E0003",
+                    "#290713",
+                    "#59082A",
+                    "#87324D",
+                    "#A94F68",
+                    "#F13380",
+                    "#F78FA8",
+                    "#FBD4D4"
+                ]
+            },
+            "success": {
+                "base": "#00CED1",
+                "scale": [
+                    "#000101",
+                    "#000704",
+                    "#051B15",
+                    "#23352F",
+                    "#2F6154",
+                    "#4F7E6F",
+                    "#709C8B",
+                    "#4ED0B2",
+                    "#B2F0D8"
+                ]
+            },
+            "info": {
+                "base": "#5C33FF",
+                "scale": [
+                    "#000007",
+                    "#00040D",
+                    "#041525",
+                    "#213041",
+                    "#2A547A",
+                    "#4A7098",
+                    "#6B8EB7",
+                    "#92B3DD",
+                    "#D1DBF7"
+                ]
+            },
+            "accent": {
+                "base": "#BC66AD",
+                "scale": [
+                    "#040001",
+                    "#0D0006",
+                    "#270719",
+                    "#540438",
+                    "#82305C",
+                    "#A34D78",
+                    "#E72AA1",
+                    "#F18EBA",
+                    "#FAD3D7"
+                ]
+            },
+            "neutral": {
+                "base": "#264653",
+                "scale": [
+                    "#000101",
+                    "#000706",
+                    "#001B18",
+                    "#1C3632",
+                    "#15635B",
+                    "#3E7F76",
+                    "#609D93",
+                    "#89C3B7",
+                    "#9CF3E4"
+                ]
+            }
+        },
+        "background": {
+            "dark": "#000101",
+            "mid": "#000706",
+            "light": "#001B18"
+        },
+        "seriesCandidates": [
+            "#A34D78",
+            "#E72AA1",
+            "#82305C",
+            "#4A7098",
+            "#6B8EB7",
+            "#2A547A",
+            "#4F7E6F",
+            "#709C8B",
+            "#2F6154",
+            "#A94F68",
+            "#F13380",
+            "#87324D",
+            "#B8386C",
+            "#DC5788",
+            "#941451",
+            "#EA0190",
+            "#CC5D84",
+            "#CF5C7E",
+            "#CF5F79",
+            "#F51B63",
+            "#EA435A",
+            "#DA5F54",
+            "#C47650",
+            "#A78952",
+            "#819957",
+            "#46A660",
+            "#5E9D78",
+            "#42A17E",
+            "#20A384",
+            "#6B9687",
+            "#6C9589",
+            "#249E94"
+        ],
+        "semanticFieldHints": {
+            "FATAL": "roles.danger.scale[5]",
+            "ERROR": "roles.danger.scale[5]",
+            "WARN": "roles.warning.scale[5]",
+            "WARNING": "roles.warning.scale[5]",
+            "INFO": "roles.success.scale[4]",
+            "DEBUG": "roles.info.scale[4]",
+            "TRACE": "roles.neutral.scale[4]",
+            "2xx": "roles.success.scale[5]",
+            "3xx": "roles.info.scale[5]",
+            "4xx": "roles.warning.scale[5]",
+            "5xx": "roles.danger.scale[5]",
+            "success": "roles.success.scale[5]",
+            "failure": "roles.danger.scale[5]",
+            "true": "roles.success.scale[5]",
+            "false": "roles.danger.scale[5]"
+        },
+        "contrastReport": {
+            "text_on_panel": 15.83,
+            "label_on_panel": 10.22,
+            "wcaaPass": true
+        }
+    },
+    "designSystem": {
+        "name": "Ocean Glass Dark",
+        "family": "glassmorphic",
+        "depth": "translucent",
+        "borderStyle": "frosted",
+        "accentBehavior": "gradient",
+        "typography": "clean",
+        "cardRadius": 12,
+        "areaOpacity": 0.12,
+        "sparklineOpacity": "subtle(15)",
+        "tableHeader": "glass",
+        "kpiStyle": "majorColor",
+        "notes": "Deep ocean void backgrounds show through frosted-glass panels; all fills use hex-alpha transparency. KPI values float on glass surfaces using majorColor — never backgroundColor fills. The electric violet (#5C33FF) and dark turquoise (#00CED1) anchors punch through the translucency at full opacity."
+    },
+    "panelOverrides": {
+        "splunk.singlevalue": {
+            "kpiRowStyle": "majorColor",
+            "sparklineOpacity": "subtle",
+            "backgroundColorOnCritical": false
+        },
+        "splunk.area": {
+            "areaOpacity": 0.12,
+            "stackNullHandling": "gaps",
+            "seriesColorMode": "categorical"
+        },
+        "splunk.line": {
+            "seriesColorMode": "categorical"
+        },
+        "splunk.column": {
+            "seriesColorMode": "categorical"
+        },
+        "splunk.bar": {
+            "seriesColorMode": "categorical"
+        },
+        "splunk.table": {
+            "headerStyle": "glass",
+            "stripingIntensity": "light",
+            "borderVisibility": "row-only"
+        },
+        "splunk.choropleth": {
+            "colorMode": "sequential",
+            "sequentialBase": "#2A547A"
+        },
+        "splunk.scatter": {
+            "pointOpacity": 0.8
+        },
+        "splunk.rectangle": {
+            "kpiCard": {
+                "fillKey": "backgrounds.input",
+                "strokeKey": "backgrounds.accent",
+                "strokeWidth": 1
+            },
+            "contentCard": {
+                "fillKey": "backgrounds.panel",
+                "strokeKey": "shapes.stroke",
+                "strokeWidth": 1
+            },
+            "inputRow": {
+                "fillKey": "backgrounds.input",
+                "strokeColor": "transparent",
+                "rxOverride": 16
+            },
+            "headerStrip": {
+                "fillKey": null,
+                "strokeColor": "transparent",
+                "rxOverride": 0
+            }
+        }
+    },
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+        "Use transparent backgrounds for all panels — set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container.",
+        "GLASS PANEL FILL — Apply translucent fills to all panel containers: append the '18' hex alpha suffix to backgrounds.panel (e.g., if backgrounds.panel is '#000706', use fillColor '#00070618'). Do not use solid fills — the deep ocean background must bleed through every panel.",
+        "FROSTED BORDER EDGE — Set strokeColor to '#FFFFFF1A' (white at 10% opacity) and strokeWidth to 1 on all splunk.rectangle containers. This luminous frosted edge creates the glass refraction effect. Do not use backgrounds.border or any theme border color for panel strokes.",
+        "KPI ROW GLASS DISTINCTION — KPI section rectangle containers use a slightly brighter frosted border: strokeColor '#FFFFFF2E' (white at 18% opacity), strokeWidth 1. This lifts KPI cards visually above content panels without using a solid accent color.",
+        "PLOT BACKGROUND — Set plotBackground to 'transparent' on every chart visualization (timeseries, column, bar, area, scatter). The chart plot area must be fully see-through so the glass panel shows behind the data.",
+        "AREA CHART OPACITY — Set areaOpacity to 0.12 or lower on all area and timeseries charts. Values above 0.12 obstruct the translucency that defines the glass aesthetic; stacked transparent layers produce the depth effect.",
+        "SPARKLINE GHOST FILL — Set sparklineAreaColor using the hex suffix '15' (8% opacity) on all sparklines. The area fill should be ghostly and barely present — a suggestion of depth, not a visible band. The sparkline stroke line at full opacity is the primary visual signal.",
+        "SPARKLINE STROKE — Set sparklineColor to vizDefaults.sparklineColor (backgrounds.accent) at full opacity. The luminous stroke line is the sparkline's presence on a glass surface; the area fill only hints at volume.",
+        "INNER CONTAINER FILLS — Input and dropdown containers use fillColor '#FFFFFF08' (white at 3% opacity) and strokeColor '#FFFFFF14' (white at 8% opacity). These are barely-there glass tints — they distinguish interactive elements from passive panels without adding visual weight.",
+        "TABLE GLASS HEADER — Set tableHeaderBackground to '#FFFFFF12' (white at 7% opacity) and tableBorderColor to '#FFFFFF0A' (white at 4% opacity). Glass tables have a faintly luminous header row and near-invisible dividers, preserving the floating data aesthetic.",
+        "SECTION HEADING COLOR — Section label text and markdown headings use text.primary at full opacity. Subheadings and descriptive labels use text.secondary. Never use muted text colors for primary section headings — glass panels already suppress contrast, so heading text must compensate.",
+        "CARD RADIUS — Set rx and ry to 12 on all splunk.rectangle containers (matching designSystem.cardRadius). Rounded glass feels natural — angular glass reads as broken. Do not use cardRadius below 8 or above 16 for this design family.",
+        "KPI VALUE FLOAT — Set majorColor to vizDefaults.sparklineColor or the panel's assigned series color at full opacity. Values must punch through the translucency at maximum contrast. Do not apply any backgroundColor to splunk.singlevalue panels — the value text must float on the glass surface."
+    ],
+    "seriesColors": [
+        "#4A7098",
+        "#6B8EB7",
+        "#4F7E6F",
+        "#709C8B",
+        "#249E94",
+        "#20A384",
+        "#2F6154",
+        "#2A547A",
+        "#A34D78",
+        "#E72AA1",
+        "#82305C",
+        "#A94F68",
+        "#F13380",
+        "#87324D",
+        "#B8386C",
+        "#DC5788",
+        "#941451",
+        "#EA0190",
+        "#CC5D84",
+        "#CF5C7E",
+        "#CF5F79",
+        "#F51B63",
+        "#EA435A",
+        "#DA5F54",
+        "#C47650",
+        "#A78952",
+        "#819957",
+        "#46A660",
+        "#5E9D78",
+        "#42A17E",
+        "#6B9687",
+        "#6C9589"
+    ],
+    "seriesColorsFull": [
+        "#A34D78",
+        "#E72AA1",
+        "#82305C",
+        "#4A7098",
+        "#6B8EB7",
+        "#2A547A",
+        "#4F7E6F",
+        "#709C8B",
+        "#2F6154",
+        "#A94F68",
+        "#F13380",
+        "#87324D",
+        "#B8386C",
+        "#DC5788",
+        "#941451",
+        "#EA0190",
+        "#CC5D84",
+        "#CF5C7E",
+        "#CF5F79",
+        "#F51B63",
+        "#EA435A",
+        "#DA5F54",
+        "#C47650",
+        "#A78952",
+        "#819957",
+        "#46A660",
+        "#5E9D78",
+        "#42A17E",
+        "#20A384",
+        "#6B9687",
+        "#6C9589",
+        "#249E94"
+    ],
+    "status": {
+        "critical": "#D8617F",
+        "warning": "#F4922A",
+        "healthy": "#00CED1",
+        "info": "#5C33FF",
+        "unknown": "#1C3632"
+    },
+    "trend": {
+        "positive": "#3CB371",
+        "negative": "#E05575",
+        "neutral": "#1C3632"
+    },
+    "backgrounds": {
+        "dashboard": "#000101",
+        "panel": "#000706",
+        "header": "#000101",
+        "border": "#001B18",
+        "accent": "#BC66AD",
+        "input": "#001B18"
+    },
+    "text": {
+        "primary": "#9CF3E4",
+        "secondary": "#609D93",
+        "muted": "#15635B",
+        "link": "#BC66AD"
+    },
+    "vizDefaults": {
+        "gaugeColor": "#BC66AD",
+        "gaugeTrackColor": "#001B18",
+        "sparklineColor": "#BC66AD",
+        "sparklineAreaColor": "#BC66AD15",
+        "trendPositive": "#3CB371",
+        "trendNegative": "#E05575",
+        "linkColor": "#BC66AD",
+        "axisLabelColor": "#3E7F76",
+        "axisLineColor": "#001B18",
+        "gridColor": "#000706",
+        "plotBackground": "transparent",
+        "tableHeaderBackground": "#FFFFFF12",
+        "tableHeaderText": "#9CF3E4",
+        "tableRowBackground": "#00070618",
+        "tableRowAlternate": "#001B1818",
+        "tableRowHover": "#1C363230",
+        "tableBorderColor": "#FFFFFF0A",
+        "annotationColor": "#3E7F76"
+    },
+    "layout": {
+        "background": "#000101",
+        "tabActive": "#BC66AD",
+        "tabInactive": "#000706",
+        "tabText": "#9CF3E4",
+        "tabBorder": "#001B18",
+        "titleColor": "#9CF3E4",
+        "descriptionColor": "#3E7F76"
+    },
+    "shapes": {
+        "fill": "#00070618",
+        "stroke": "#FFFFFF1A",
+        "text": "#9CF3E4",
+        "cardRadius": 12
+    },
+    "semantic": {
+        "logLevels": {
+            "FATAL": "#D8617F",
+            "ERROR": "#D8617F",
+            "WARN": "#F4922A",
+            "WARNING": "#F4922A",
+            "INFO": "#00CED1",
+            "DEBUG": "#5C33FF",
+            "TRACE": "#15635B"
+        },
+        "httpStatus": {
+            "2xx": "#00CED1",
+            "3xx": "#5C33FF",
+            "4xx": "#F4922A",
+            "5xx": "#D8617F"
+        },
+        "booleans": {
+            "true": "#00CED1",
+            "false": "#D8617F",
+            "success": "#00CED1",
+            "failure": "#D8617F",
+            "ok": "#00CED1",
+            "error": "#D8617F"
+        }
+    },
+    "thresholds": {
+        "errorCount": {
+            "warn": 10,
+            "critical": 50
+        },
+        "errorRatePercent": {
+            "warn": 5,
+            "critical": 20
+        },
+        "latencyMs": {
+            "warn": 500,
+            "critical": 2000
+        },
+        "cpuPercent": {
+            "warn": 70,
+            "critical": 90
+        },
+        "diskPercent": {
+            "warn": 80,
+            "critical": 95
+        },
+        "memoryPercent": {
+            "warn": 75,
+            "critical": 90
+        },
+        "availabilityPercent": {
+            "warnBelow": 99.0,
+            "criticalBelow": 95.0
+        }
+    }
+}

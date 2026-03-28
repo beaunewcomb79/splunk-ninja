@@ -1,15 +1,29 @@
-Choose or apply a color theme for a Dashboard Studio dashboard: $ARGUMENTS
+Choose, apply, or create a color theme for a Dashboard Studio dashboard: $ARGUMENTS
 
-Use the **Theme Builder** agent (`.claude/agents/theme-builder.md`) to handle this request.
+## Routing
 
-Pass the full arguments to the agent: `$ARGUMENTS`
+### `create` — Prompt-driven theme generation pipeline
 
-The agent handles all modes:
+If `$ARGUMENTS` starts with `create` or contains `--url`, `--hex`, or `--generate`, route to the **theme creation pipeline**:
+
+→ Use `.claude/commands/dash/studio/theme/create.md`
+
+Examples that route to create:
+- `create ocean glass dark`
+- `create --url coolors.co/palette/264653-2a9d8f-e9c46a`
+- `create --hex "#264653,#2a9d8f" --style neumorphic`
+- `create --generate --style aurora`
+
+### All other modes — Use the Theme Builder agent
+
+Use the **Theme Builder** agent (`.claude/agents/theme-builder.md`) for:
+
 - **No arguments**: Browse and select a theme (ANSI color preview + selector)
 - **Theme name** (e.g., `ocean-breeze`): Select that theme directly
 - **`--list`**: List available themes as a table
-- **`create <name>`**: Create a new custom theme interactively
 - **`app=<app> dashboard=<dashboard>`**: Apply the selected theme to a specific dashboard with semantic awareness
+
+Pass the full arguments to the agent: `$ARGUMENTS`
 
 ## App Resolution
 

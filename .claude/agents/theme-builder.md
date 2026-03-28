@@ -31,6 +31,91 @@ Theme files can live in two locations (same schema for both):
 
 Every theme JSON file follows this structure. See `themes/splunk-classic.json` as the canonical reference implementation.
 
+### Version 2 Themes — Additional Sections
+
+Themes created by the `/dash:studio:theme:create` pipeline include extra sections that give you explicit, pre-computed styling hints. **Always check for these and use them when present — they override the defaults in this document.**
+
+#### `designSystem` block
+
+```json
+"designSystem": {
+    "family": "glassmorphic",
+    "depth": "translucent",
+    "cardRadius": 12,
+    "areaOpacity": 0.12,
+    "tableHeader": "glass",
+    "kpiStyle": "majorColor"
+}
+```
+
+| Field | How to use it |
+|-------|--------------|
+| `family` | Design language name — informs overall aesthetic choices |
+| `cardRadius` | Apply as `rx`/`ry` on all `splunk.rectangle` container shapes |
+| `areaOpacity` | Default `areaOpacity` for all `splunk.area` charts |
+| `tableHeader` | Table header style: `accent`, `dark`, `subtle`, or `glass` |
+| `kpiStyle` | KPI coloring mode — see `panelOverrides.splunk.singlevalue` |
+
+#### `panelOverrides` block
+
+This is the primary source of truth for per-viz-type styling. **Read this before applying any colors.**
+
+```json
+"panelOverrides": {
+    "splunk.singlevalue": {
+        "kpiRowStyle": "majorColor",
+        "sparklineOpacity": "default",
+        "backgroundColorOnCritical": false
+    },
+    "splunk.area": {
+        "areaOpacity": 0.12,
+        "stackNullHandling": "gaps"
+    },
+    "splunk.table": {
+        "headerStyle": "glass",
+        "stripingIntensity": "light",
+        "borderVisibility": "row-only"
+    },
+    "splunk.rectangle": {
+        "kpiCard":     { "fillKey": "backgrounds.input",  "strokeKey": "backgrounds.accent", "strokeWidth": 1 },
+        "contentCard": { "fillKey": "backgrounds.panel",  "strokeKey": "shapes.stroke",       "strokeWidth": 1 },
+        "inputRow":    { "fillKey": "backgrounds.input",  "strokeColor": "transparent",       "rxOverride": 16 },
+        "headerStrip": { "fillKey": null, "strokeColor": "transparent", "rxOverride": 0 }
+    }
+}
+```
+
+**How to apply `panelOverrides`:**
+
+**`splunk.singlevalue.kpiRowStyle`:**
+- `"majorColor"` → color the number via `majorColor` with rangeValue DSL; do NOT set `backgroundColor`
+- `"accentBorder"` → draw an accent-colored border around the panel, color the number; no background fill
+- `"noColor"` → all KPIs use `text.primary` for the number, no rangeValue; monochrome aesthetic
+
+**`splunk.singlevalue.backgroundColorOnCritical`:**
+- `true` → add a `backgroundColor` rangeValue context that shows `backgroundColorDarkVariant` when in critical tier
+- `false` → never set `backgroundColor`; the `majorColor` rangeValue communicates severity
+
+**`splunk.area.stackNullHandling`:**
+- `"gaps"` → set `options.nullValueHandling: "gaps"` on all area charts (prevents 0/0 rendering artifacts in stacked100 mode)
+
+**`splunk.table.headerStyle`:**
+- `"accent"` → `headerBackgroundColor: backgrounds.accent`, `headerColor: text.primary`
+- `"dark"` → `headerBackgroundColor: backgrounds.dashboard`, `headerColor: text.primary`
+- `"subtle"` → `headerBackgroundColor: backgrounds.input`, `headerColor: text.secondary`
+- `"glass"` → `headerBackgroundColor: "#FFFFFF12"`, `headerColor: text.primary`
+
+**`splunk.table.stripingIntensity`:**
+- `"none"` → `tableRowAlternate` = same as `tableRowBackground` (no striping)
+- `"light"` → use the value from `vizDefaults.tableRowAlternate` (subtle alternation)
+- `"standard"` → increase the alternating row contrast by one tone step
+
+**`splunk.rectangle.*`:**
+- Use these values instead of guessing fill/stroke for containers, KPI cards, and input rows
+- `fillKey`/`strokeKey` are dotted paths into the theme (e.g., `"backgrounds.input"` → `theme.backgrounds.input`)
+- `rxOverride` overrides the global `shapes.cardRadius` for that rectangle type (null = use cardRadius)
+- `headerStrip.fillKey: null` means no header strip — do not add a colored strip at the top of tab containers
+
 ```json
 {
     "name": "Theme Name",
