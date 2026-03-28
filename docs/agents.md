@@ -147,9 +147,7 @@ The metadata cache is also the input for the planning conversation. When `/dash:
 
 Claude Code launches each agent as a subagent with its `.md` definition file as the system prompt. Anthropic's API caches system prompts — if the system prompt is byte-for-byte identical to a recent request from the same account, the prompt tokens are served from cache and not re-processed. The cache hit reduces both latency and cost on every pipeline invocation after the first.
 
-The key design decision: all reference content is embedded directly in each agent's `.md` file rather than fetched at runtime via `Read()` tool calls. Tool call results land in the `messages` array, not the system prompt — they are never cached, and execute as billable, latency-adding operations on every invocation regardless of how recently they last ran.
-
-By embedding reference content in the agent file, it becomes part of the system prompt and enters the cache hit layer:
+All reference content is embedded directly in each agent's `.md` file. This puts it in the system prompt rather than in runtime tool calls — tool call results land in the `messages` array, not the system prompt, so they are never cached regardless of how static the underlying files are. Embedding keeps all reference content in the cache hit layer:
 
 | Agent | Inlined reference content | In cached system prompt |
 |---|---|---|
@@ -159,7 +157,7 @@ By embedding reference content in the agent file, it becomes part of the system 
 | Theme Builder | Color semantics + panel classification rules | ~1,200 tokens |
 | **Total** | **7 reference sources, 0 runtime Read() calls** | **~13,200 tokens cached** |
 
-The original `references/` files are kept as canonical human-readable docs and as the source of truth for the `/fix` learning cycle — when a new anti-pattern is discovered, the reference file is updated first, then the agent.
+The `references/` files are the canonical human-readable source for each embedded doc. When a new anti-pattern is discovered through the `/fix` cycle, the reference file is updated first, then the agent.
 
 ### Other Claude Features Used
 
