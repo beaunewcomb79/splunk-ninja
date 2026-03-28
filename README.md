@@ -82,12 +82,11 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 
 |                                            |                                                                                                                    |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| **[Agents →](docs/agents.md)**             | How each pipeline agent works, how the system improves itself, and the context engineering that keeps agents sharp |
-| **[Commands →](docs/commands.md)**         | Full command reference — dashboard pipeline, themes, metadata, deployment                                          |
-| **[Themes & Templates →](docs/themes.md)** | 9 built-in themes including the aurora/neumorphic design system, and 7 starter templates                           |
-| **[Setup & Deployment →](docs/setup.md)**  | MCP configuration, all deployment options, and project structure                                                   |
-
-
+| **[Setup & Deployment](docs/setup.md)**  | MCP configuration, all deployment options, and project structure
+| **[Agents](docs/agents.md)**             | How each pipeline agent works, how the system improves itself, and the context engineering that keeps agents sharp |
+| **[Commands](docs/commands.md)**         | Full command reference — dashboard pipeline, themes, metadata, deployment                                          |
+| **[Themes & Templates](docs/themes.md)** | 9 built-in themes including the aurora/neumorphic design system, and 7 starter templates                           |
+                                                   |
 ---
 
 ## Roadmap
