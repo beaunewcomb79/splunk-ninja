@@ -25,3 +25,12 @@ dev = ["pytest>=7.0", "pytest-asyncio>=0.21", "pytest-cov>=4.0", "httpx>=0.25"]
 [build-system]
 requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# Suppress asyncio deprecation noise from pytest-asyncio
+filterwarnings = [
+    "ignore::DeprecationWarning:pytest_asyncio",
+    "ignore::PendingDeprecationWarning",
+]
