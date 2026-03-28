@@ -120,7 +120,7 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
   - **Stage 3 — Layout & Panels** (`theme-layout-panels` agent): produces `shapes`, `layout`, `vizDefaults`, and `panelOverrides` calibrated to the palette's luminance and hue.
 - `color-engine.py` — standalone OKLCH color math library used by the pipeline for gamut-safe expansion, contrast checking, and palette serialization.
 - `references/design-style-guide.md` — 750-line design reference covering color theory, OKLCH math, Dashboard Studio color binding points, and anti-patterns. Embedded in pipeline agents at startup.
-- 2 new themes shipped: **Ocean Glass** (glassmorphic teal/aqua), **A Sunny Beach Day** (warm coastal palette). **Siemens** corporate theme added.
+- 2 new themes shipped: **Ocean Glass** (glassmorphic teal/aqua), **A Sunny Beach Day** (warm coastal palette).
 
 ### v0.0.3 — 2026-03-28
 

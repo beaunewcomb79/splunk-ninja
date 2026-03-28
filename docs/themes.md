@@ -1,6 +1,6 @@
 # Themes & Templates
 
-12 built-in color themes, a prompt-driven theme creation pipeline, and 7 dashboard templates.
+11 built-in color themes, a prompt-driven theme creation pipeline, and 7 dashboard templates.
 
 ---
 
@@ -21,7 +21,6 @@
 | **Neon Pulse**         | Vibrant neon on dark backgrounds                            |
 | **Sunset Fire**        | Warm oranges and reds                                       |
 | **A Sunny Beach Day**  | Warm coastal palette with sandy neutrals and ocean accents  |
-| **Siemens**            | Corporate teal and gray enterprise palette                  |
 
 Each theme file contains ~90 color values across 11 sections:
 
