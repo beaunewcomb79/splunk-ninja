@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="assets/splunk-ninja-banner.png" alt="Splunk Ninja" width="600">
-</p>
+
 
 # Splunk Ninja
 
@@ -8,22 +6,22 @@
 
 Splunk Ninja is a system of highly specialized agents trained on official Splunk specs, guides, and best practices, and working together to help you do more of what you love to do. Engineer. Really. Cool. Stuff.
 
-<p align="center">
-  <img src="assets/v14.png" alt="Dashboard Example" width="800">
-</p>
-
 ---
 
 ## Dashboard Creator
 
+
+
 A four-agent pipeline that turns a prompt into a deployed, production-ready dashboard:
 
-| Agent             | What it does                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------- |
-| **Builder**       | Decomposes user prompt, discovers required data via MCP, constructs initial rough searches per panel and the full dashboard structure |
-| **Viz Tuner**     | Reads each panel's intent and configures visualization options — sparklines, axes, legends, null handling, number formatting |
-| **Optimizer**     | Holistically analyzes every data source in the dashboard and consolidates into as few as possible, then creates and connects chain searches to each panel. Optimizer then uses an algorithm and live-tests the searches using your live Splunk environment, to set an optimal default time range. The outcome is a dashboard that loads quick and lights up light a christmas tree right out of the gate. Optimizer also removes dead data sources, makes IDs meaningful, and cleans up cruft Dashboard Studio otherwise leaves around. Run your existing dashboards through it and see the difference!
-| **Theme Builder** | Creates production themes from a text description, a hex seed, or a URL to a color palette — via a three-stage pipeline: Color Science (OKLCH hue rotation, perceptual contrast), Design Trend (translates a style like "neumorphic" or "glassmorphic" into a swappable rule set the agent executes, so new design languages are data, not code), and Layout & Panels. When applying, it reads every panel's title and query to semantically match colors to meaning: error panels get critical red, latency KPIs get inverted trend colors, `log_level` and `http_status` fields get the theme's semantic mappings automatically. Zero `#000000` placeholders remain when it's done. |
+
+| Agent             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Builder**       | Kicks off with an interactive planning session — queries the live Splunk instance to discover available indexes and fields, asks focused questions about panels, filters, tabs, and thresholds, then confirms a plan before writing a line of JSON. Every SPL query gets tested against live Splunk before it's embedded, so nothing enters the dashboard untested. Constructs the data source layer using base + chain architecture so expensive searches run once and fan out to multiple panels. Handles the full DSL surface: rangeValue threshold coloring, setToken row drilldowns, token-driven panel titles, cascading dropdowns — and outputs #000000 for every color field so the Theme Builder starts clean. |
+| **Viz Tuner**     | Reads every panel's title, underLabel, and query shape to classify its intent — error, latency, volume, ranking, trend, composition — then maps that intent to the right visualization options automatically. A latency KPI gets an absolute trend delta, not a percentage. A stacked status chart becomes stacked100 so proportion isn't buried by volume. Ships with 14 hard-coded anti-pattern fixes that run silently — including the one that catches nearly everyone: sparklines on stats-based single values have no `_time` field and are always blank. Flags the things it can't infer rather than guessing. |
+| **Optimizer**     | Holistically analyzes every data source in the dashboard and consolidates into as few as possible, then creates and connects chain searches to each panel. Optimizer then uses an algorithm and live-tests the searches using your live Splunk environment, to set an optimal default time range. The outcome is a dashboard that loads quick and lights up light a christmas tree right out of the gate. Optimizer also removes dead data sources, makes IDs meaningful, and cleans up cruft Dashboard Studio otherwise leaves around. Run your existing dashboards through it and see the difference! |
+| **Theme Builder** | Creates production themes from a text description, a hex seed, or a URL to a color palette — via a three-stage pipeline: Color Science (OKLCH hue rotation, perceptual contrast), Design Trend (translates a style like "neumorphic" or "glassmorphic" into a swappable rule set the agent executes, so new design languages are data, not code), and Layout & Panels. When applying, it reads every panel's title and query to semantically match colors to meaning and panel intent.                                                                                                                  |
+
 
 Run the whole pipeline with one command:
 
@@ -33,9 +31,7 @@ Run the whole pipeline with one command:
 
 Splunk Ninja confirms a plan with you, then runs build → optimize → tune → theme → validate and hands you deployment-ready dashboards. 
 
-<p align="center">
-  <img src="assets/diagram-pipeline.svg" alt="Dashboard pipeline" width="900">
-</p>
+
 
 ---
 
@@ -88,12 +84,14 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 
 ## Documentation
 
-|                                            |                                                                                                      |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| [**Agents →**](docs/agents.md)             | How each pipeline agent works, how the system improves itself, and the context engineering that keeps agents sharp |
-| [**Commands →**](docs/commands.md)         | Full command reference — dashboard pipeline, themes, metadata, deployment                            |
-| [**Themes & Templates →**](docs/themes.md) | 9 built-in themes including the aurora/neumorphic design system, and 7 starter templates             |
-| [**Setup & Deployment →**](docs/setup.md)  | MCP configuration, all deployment options, and project structure                                     |
+
+|                                            |                                                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| **[Agents →](docs/agents.md)**             | How each pipeline agent works, how the system improves itself, and the context engineering that keeps agents sharp |
+| **[Commands →](docs/commands.md)**         | Full command reference — dashboard pipeline, themes, metadata, deployment                                          |
+| **[Themes & Templates →](docs/themes.md)** | 9 built-in themes including the aurora/neumorphic design system, and 7 starter templates                           |
+| **[Setup & Deployment →](docs/setup.md)**  | MCP configuration, all deployment options, and project structure                                                   |
+
 
 ---
 
@@ -115,9 +113,9 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 #### Theme Engine
 
 - `/dash:studio:theme create` — prompt-driven three-stage theme generation pipeline: describe a style (or pass a `--url` or `--hex` seed color) and get a complete production theme in seconds.
-    - **Stage 1 — Color Science** (`theme-color-palette` agent): expands a seed into a full 32-color series palette using OKLCH-based hue rotation, semantic role detection, and perceptual contrast enforcement.
-    - **Stage 2 — Design Trend** (`theme-design-trend` agent): generates the `instructions` override array and `designSystem` block from curated design language references (neumorphic, glassmorphic, aurora, enterprise, minimal, etc.).
-    - **Stage 3 — Layout & Panels** (`theme-layout-panels` agent): produces `shapes`, `layout`, `vizDefaults`, and `panelOverrides` calibrated to the palette's luminance and hue.
+  - **Stage 1 — Color Science** (`theme-color-palette` agent): expands a seed into a full 32-color series palette using OKLCH-based hue rotation, semantic role detection, and perceptual contrast enforcement.
+  - **Stage 2 — Design Trend** (`theme-design-trend` agent): generates the `instructions` override array and `designSystem` block from curated design language references (neumorphic, glassmorphic, aurora, enterprise, minimal, etc.).
+  - **Stage 3 — Layout & Panels** (`theme-layout-panels` agent): produces `shapes`, `layout`, `vizDefaults`, and `panelOverrides` calibrated to the palette's luminance and hue.
 - `color-engine.py` — standalone OKLCH color math library used by the pipeline for gamut-safe expansion, contrast checking, and palette serialization.
 - `references/design-style-guide.md` — 750-line design reference covering color theory, OKLCH math, Dashboard Studio color binding points, and anti-patterns. Embedded in pipeline agents at startup.
 - 2 new themes shipped: **Ocean Glass** (glassmorphic teal/aqua), **A Sunny Beach Day** (warm coastal palette).
@@ -166,7 +164,7 @@ Initial release.
 
 #### Commands
 
-- Full `dash:studio:*` suite: `create`, `fix`, `deploy`, `optimize`, `theme`, `validate`, `update`, `pull`
+- Full `dash:studio:`* suite: `create`, `fix`, `deploy`, `optimize`, `theme`, `validate`, `update`, `pull`
 - `sys:meta:*` metadata cache commands: `all`, `indexes`, `fields`, `apps`
 - `sys:mcp:token` — encrypted MCP token generation and rotation
 
@@ -177,5 +175,6 @@ Initial release.
 #### Bug Fixes
 
 - `stackMode: "stacked100"` + `nullValueDisplay: "zero"` — caused NULL rendering at empty time buckets. Viz Tuner now auto-corrects to `"gaps"`.
-- Unescaped `&` in XML labels — silently broke Splunk's XML parser. XML rebuild now applies `&amp;` escaping.
+- Unescaped `&` in XML labels — silently broke Splunk's XML parser. XML rebuild now applies `&` escaping.
 - Error KPI extending a token-filtered base search — returned 0 when a non-error level was selected. Fixed to extend a separate unfiltered base.
+
