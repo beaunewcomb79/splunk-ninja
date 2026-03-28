@@ -107,13 +107,55 @@ Structural analysis. Catches issues that Splunk's REST API silently accepts — 
 
 ---
 
-## Agent Optimization: Prompt Caching
+## Context Engineering
 
-Each agent's `.md` definition file is loaded as the Claude system prompt when Claude Code launches it. Anthropic's API caches system prompts — if the system prompt is identical to a recent request, the cache is hit and the prompt tokens aren't re-processed.
+The pipeline is split into discrete subagents not just for separation of concerns, but to enforce context budgets. Each stage runs as a separate Claude Code subagent — its own system prompt, its own context window, and no memory of prior stages. The context a Builder agent accumulates (the full schema, SPL test results, layout decisions, query logs) doesn't carry forward to the Optimizer. The Theme Builder sees only the finished dashboard JSON and the theme file.
 
-The original agents issued `Read()` tool calls at startup to load reference documents (the Dashboard Studio schema, the viz options guide, the viz-search contract, etc.). Tool calls are not cached — they execute as billable, latency-adding operations on every invocation, even when the files haven't changed.
+This matters because context contamination degrades output quality in ways that are hard to trace. An agent carrying 40 turns of prior reasoning is more likely to anchor on patterns it already saw than to apply a rule freshly. Isolation prevents it. Every agent in the pipeline starts clean.
 
-The fix: all reference content is now embedded directly in each agent's `.md` file. The file is the system prompt; the system prompt is cached.
+### Capability-Matched Reference Loading
+
+Each agent carries only the reference material relevant to its specific task — embedded directly in its system prompt:
+
+| Agent | What's in its system prompt |
+|---|---|
+| Builder | Full Dashboard Studio JSON schema (~2,470 tokens) |
+| Optimizer | Schema + viz-search output contract + SPL performance patterns (~4,230 tokens) |
+| Viz Tuner | Schema + visualization options guide + viz-search contract (~6,826 tokens) |
+| Theme Builder | Color semantics and dataviz theory (~538 tokens) |
+| Validator | Python script — no LLM context at all |
+
+No agent carries everything. Irrelevant reference material doesn't just waste tokens — it shifts attention. An agent deciding whether to set `stackMode: "stacked100"` doesn't benefit from having color semantics theory in context. Scoping each agent's knowledge to its domain keeps attention where it belongs.
+
+### Inter-Agent Contracts
+
+The `#000000` placeholder system is a formal interface between the Builder and the Theme Builder. The Builder emits `#000000` for every color field — no exceptions, even when the correct value is obvious from context. The Theme Builder starts every run knowing it must replace every placeholder, which means it reads every panel with fresh analytical attention rather than skipping panels that already "look fine."
+
+The contract is machine-verifiable: the Validator checks for remaining `#000000` values as a named anti-pattern. An agent that violates the contract — by filling in any color prematurely — produces output that fails validation.
+
+The viz-search contract works the same way. The Optimizer must guarantee that each data source's SPL output shape matches what the consuming visualization requires: timechart output (`_time` rows + field columns) for trend charts; stats output (single aggregate row) for KPI singles. This check runs at the end of every Optimizer pass. The Viz Tuner can safely commit to sparkline and trend options because it knows the output contract has been verified upstream — it doesn't need to re-derive it.
+
+### Data-Driven Design Systems
+
+The Theme Builder's design rules are in theme JSON files, not in the agent's instructions. The `instructions` array in each theme is processed as hard overrides before any default color logic runs. This separates the agent from the design system: the agent is a stable execution engine; the design system is swappable data.
+
+Adding a new design language — the aurora/neumorphic system in Splunk Classic, for example — requires editing a theme file, not the agent. The agent doesn't need to be updated or re-prompted. Any theme can carry its own design language as a self-contained rule set. This also means community themes can ship their own opinionated rules without touching agent code.
+
+### Instance Metadata Caching
+
+Before making any MCP call to Splunk, agents check `instance/` for cached metadata: indexes, sourcetypes, field summaries. Cache entries carry a 12-hour TTL. A warm cache eliminates all MCP round-trips during planning and early build phases.
+
+The metadata cache is also the input for the planning conversation. When `/dash:studio:create` begins an interactive planning session, it reads from `instance/` to enumerate available data — no Splunk calls needed until SPL testing begins. On large environments where MCP queries take several seconds, this is the difference between an instant planning session and a slow one.
+
+---
+
+## Prompt Cache Engineering
+
+Claude Code launches each agent as a subagent with its `.md` definition file as the system prompt. Anthropic's API caches system prompts — if the system prompt is byte-for-byte identical to a recent request from the same account, the prompt tokens are served from cache and not re-processed. The cache hit reduces both latency and cost.
+
+The original agents issued `Read()` tool calls at startup to load reference documents. Tool calls are not cached — they execute as billable, latency-adding operations on every invocation, even when the files haven't changed since the last run. A pipeline that ran 30 minutes ago would re-read and re-process all 7 reference files from scratch on the next invocation.
+
+The fix: all reference content is embedded directly in each agent's `.md` file. The file is the system prompt; the system prompt is cached. Reference content that was previously fetched via tool calls now lives in the cache hit layer.
 
 | Agent | Reference files removed | Tokens eliminated per invocation |
 |---|---|---|
@@ -123,7 +165,17 @@ The fix: all reference content is now embedded directly in each agent's `.md` fi
 | Theme Builder | `color-semantics-dataviz.md` | ~538 |
 | **Total** | **7 Read() calls** | **~14,064 tokens per full pipeline** |
 
-The original `references/` files are kept — they're the canonical human-readable docs and the source of truth for the `/fix` learning cycle.
+The original `references/` files are kept as canonical human-readable docs and as the source of truth for the `/fix` learning cycle — when a new anti-pattern is discovered, the reference file is updated first, then the agent.
+
+### Other Claude Features Used
+
+**MCP tool integration** — Every live Splunk interaction goes through MCP tools: querying data, testing SPL, reloading views, generating tokens. Agents never shell out or construct HTTP calls directly for data access. MCP keeps all Splunk interactions in-context as structured tool calls, which means the results are part of the agent's reasoning chain, not just side effects.
+
+**Tool use as verification** — Agents use tool calls not just to retrieve data, but to verify assertions before committing to them. The Builder tests every SPL query via `splunk_run_query` before embedding it in a data source. The Optimizer tests every restructured search after consolidation. This is tool use as a correctness gate, not just a data source.
+
+**CLAUDE.md as shared ground truth** — The project's `CLAUDE.md` is loaded into every Claude Code session automatically, without any agent needing to read it. The full pipeline diagram, naming conventions, deployment commands, and anti-pattern rules are available to the main session from the first turn. Agents receive their own scoped instructions; `CLAUDE.md` handles project-wide conventions.
+
+**Subagent spawning** — Claude Code's `Agent` tool launches each pipeline stage as an isolated subprocess. The main session orchestrates; agents execute bounded tasks and return results. This is what makes context isolation possible — the main session can pass only what the next agent needs, rather than forwarding its full accumulated context.
 
 ---
 
