@@ -1,0 +1,89 @@
+"""
+Environment-based configuration for the ML Agent Gateway.
+
+All settings are read from environment variables. Required fields have no
+default and will raise a ValidationError at startup if unset.
+"""
+
+from __future__ import annotations
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class SplunkConfig(BaseSettings):
+    """Connection details for the Splunk instance."""
+
+    model_config = SettingsConfigDict(env_prefix="SPLUNK_", extra="ignore")
+
+    host: str = Field(default="splunk", description="Splunk hostname or IP")
+    rest_port: int = Field(default=8089, description="Splunk REST API port")
+    hec_port: int = Field(default=8088, description="Splunk HEC port")
+    username: str = Field(default="admin", description="Splunk username")
+    password: str = Field(..., description="Splunk password (required)")
+    hec_token: str = Field(..., description="Splunk HEC token (required)")
+    verify_ssl: bool = Field(default=False, description="Verify Splunk TLS certificate")
+
+
+class GatewayConfig(BaseSettings):
+    """Gateway service settings."""
+
+    model_config = SettingsConfigDict(env_prefix="GATEWAY_", extra="ignore")
+
+    port: int = Field(default=8443, description="Port the gateway listens on")
+    token: str | None = Field(default=None, description="Bearer token for gateway auth")
+    max_concurrent_agents: int = Field(
+        default=3,
+        alias="MAX_CONCURRENT_AGENTS",
+        description="Maximum number of agents running in parallel",
+    )
+    log_level: str = Field(
+        default="INFO",
+        alias="LOG_LEVEL",
+        description="Logging level (DEBUG, INFO, WARNING, ERROR)",
+    )
+
+
+class AnthropicConfig(BaseSettings):
+    """Anthropic API settings."""
+
+    model_config = SettingsConfigDict(env_prefix="ANTHROPIC_", extra="ignore")
+
+    api_key: str = Field(..., description="Anthropic API key (required)")
+    model: str = Field(
+        default="claude-sonnet-4-20250514",
+        description="Claude model ID to use for agent reasoning",
+    )
+
+
+class Settings(BaseSettings):
+    """
+    Top-level application settings.
+
+    Composes SplunkConfig, GatewayConfig, and AnthropicConfig. Instantiate
+    once at application startup and inject via FastAPI dependency.
+
+    Example::
+
+        from src.config import Settings
+        settings = Settings()
+    """
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    splunk: SplunkConfig = Field(default_factory=SplunkConfig)
+    gateway: GatewayConfig = Field(default_factory=GatewayConfig)
+    anthropic: AnthropicConfig = Field(default_factory=AnthropicConfig)
+
+
+# Convenience singleton — import and use directly where DI is not needed.
+# For FastAPI routes, prefer injecting via Depends(get_settings).
+_settings: Settings | None = None
+
+
+def get_settings() -> Settings:
+    """Return the cached Settings singleton, constructing it on first call."""
+    global _settings
+    if _settings is None:
+        _settings = Settings()
+    return _settings
