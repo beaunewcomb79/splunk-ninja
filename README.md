@@ -117,15 +117,17 @@ This matters because context contamination degrades output quality in ways that 
 
 Each agent carries only the reference material relevant to its specific task — embedded directly in its system prompt:
 
-| Agent | What's in its system prompt |
-|---|---|
-| Builder | Full Dashboard Studio JSON schema (~2,470 tokens) |
-| Optimizer | Schema + viz-search output contract + SPL performance patterns (~4,230 tokens) |
-| Viz Tuner | Schema + visualization options guide + viz-search contract (~6,826 tokens) |
-| Theme Builder | Color semantics and dataviz theory (~538 tokens) |
-| Validator | Python script — no LLM context at all |
+| Agent | System prompt | Inlined reference content | Agent instructions | Available context |
+|---|---|---|---|---|
+| Builder | ~10,900 tokens | ~3,300 (Dashboard Studio schema) | ~7,600 | ~189,000 |
+| Optimizer | ~5,800 tokens | ~3,800 (schema + viz-search contract + SPL performance) | ~2,000 | ~194,000 |
+| Viz Tuner | ~7,400 tokens | ~4,900 (schema + viz options guide + viz-search contract) | ~2,500 | ~192,500 |
+| Theme Builder | ~9,300 tokens | ~1,200 (color semantics + panel classification) | ~8,100 | ~190,700 |
+| Validator | — | — | Python script, no LLM | — |
 
 No agent carries everything. Irrelevant reference material doesn't just waste tokens — it shifts attention. An agent deciding whether to set `stackMode: "stacked100"` doesn't benefit from having color semantics theory in context. Scoping each agent's knowledge to its domain keeps attention where it belongs.
+
+The available context column is the practical headroom for task input: the dashboard JSON under construction, SPL test results, tool call responses, and the agent's output. Even the heaviest agent (Builder at ~10,900 tokens) leaves ~189,000 tokens free — enough for a large multi-tab dashboard and a full build session.
 
 ### Inter-Agent Contracts
 
@@ -151,19 +153,19 @@ The metadata cache is also the input for the planning conversation. When `/dash:
 
 ## Prompt Cache Engineering
 
-Claude Code launches each agent as a subagent with its `.md` definition file as the system prompt. Anthropic's API caches system prompts — if the system prompt is byte-for-byte identical to a recent request from the same account, the prompt tokens are served from cache and not re-processed. The cache hit reduces both latency and cost.
+Claude Code launches each agent as a subagent with its `.md` definition file as the system prompt. Anthropic's API caches system prompts — if the system prompt is byte-for-byte identical to a recent request from the same account, the prompt tokens are served from cache and not re-processed. The cache hit reduces both latency and cost on every pipeline invocation after the first.
 
-The original agents issued `Read()` tool calls at startup to load reference documents. Tool calls are not cached — they execute as billable, latency-adding operations on every invocation, even when the files haven't changed since the last run. A pipeline that ran 30 minutes ago would re-read and re-process all 7 reference files from scratch on the next invocation.
+The key design decision: all reference content is embedded directly in each agent's `.md` file rather than fetched at runtime via `Read()` tool calls. Tool call results land in the `messages` array, not the system prompt — they are never cached, and execute as billable, latency-adding operations on every invocation regardless of how recently they last ran.
 
-The fix: all reference content is embedded directly in each agent's `.md` file. The file is the system prompt; the system prompt is cached. Reference content that was previously fetched via tool calls now lives in the cache hit layer.
+By embedding reference content in the agent file, it becomes part of the system prompt and enters the cache hit layer:
 
-| Agent | Reference files removed | Tokens eliminated per invocation |
+| Agent | Inlined reference content | In cached system prompt |
 |---|---|---|
-| Dashboard Builder | `dashboard-studio-schema.md` | ~2,470 |
-| Dashboard Optimizer | `dashboard-studio-schema.md`, `viz-search-contract.md`, `splunk-search-performance.md` | ~4,230 |
-| Viz Tuner | `dashboard-studio-schema.md`, `viz-options-guide.md`, `viz-search-contract.md` | ~6,826 |
-| Theme Builder | `color-semantics-dataviz.md` | ~538 |
-| **Total** | **7 Read() calls** | **~14,064 tokens per full pipeline** |
+| Builder | Dashboard Studio JSON schema | ~3,300 tokens |
+| Optimizer | Schema + viz-search contract + SPL performance patterns | ~3,800 tokens |
+| Viz Tuner | Schema + visualization options guide + viz-search contract | ~4,900 tokens |
+| Theme Builder | Color semantics + panel classification rules | ~1,200 tokens |
+| **Total** | **7 reference sources, 0 runtime Read() calls** | **~13,200 tokens cached** |
 
 The original `references/` files are kept as canonical human-readable docs and as the source of truth for the `/fix` learning cycle — when a new anti-pattern is discovered, the reference file is updated first, then the agent.
 
