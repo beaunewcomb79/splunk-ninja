@@ -4,107 +4,166 @@
 
 # Splunk Ninja
 
-An AI-powered Splunk development toolkit built on [Claude Code](https://claude.ai/claude-code). Specialized agents build, optimize, theme, validate, fix, and deploy Splunk Dashboard Studio dashboards from natural language — connected to your live Splunk instance via MCP.
+A Claude Code project for building Splunk Dashboard Studio dashboards. It runs a pipeline of specialized agents — Builder, Optimizer, Viz Tuner, Theme Builder, Validator, and Deploy — each with a bounded responsibility, connected to a live Splunk instance via MCP.
 
-## Key Features
-
-- **Natural language to production dashboard** — Describe what you want in plain English, get a deployable Dashboard Studio dashboard with tested SPL queries
-- **Live data discovery** — Agents query your Splunk instance via MCP to discover indexes, sourcetypes, fields, and saved searches before writing a single line of SPL
-- **Every query tested before embedding** — No untested SPL makes it into a dashboard; queries are validated against your live data
-- **Intelligent visualization tuning** — The Viz Tuner classifies each panel's intent (error, latency, ranking, trend) and applies all relevant options — stack modes, legends, axis labels, null handling, number formatting — before colors are applied
-- **Semantic color theming** — The Theme Builder reads panel titles and queries to understand what each panel means (errors get red, success gets green, latency gets amber) rather than applying colors blindly
-- **Self-learning feedback loop** — When `/dash:studio:fix` resolves an issue, it automatically documents the lesson in agent instructions and adds validator checks so the same mistake never happens twice
-- **Structural validation beyond Splunk's own** — Catches broken cross-references, circular chains, type mismatches, bad token syntax, and anti-patterns that Splunk's REST API silently accepts
-- **Zero-restart deployment** — Dashboards deploy via REST API or filesystem copy with a targeted reload endpoint — no Splunk restart needed
-- **9 built-in color themes** — Each with 32 series colors, semantic field mappings (log levels, HTTP status, booleans), layout colors, shape defaults, and threshold presets for common metric types
-- **7 proven templates** — KPI grids, timeseries monitoring, table drilldowns, multi-tab layouts, and absolute positioning starting points
-- **Plan-driven builds** — Save and replay dashboard plans as markdown files for reproducible, version-controlled builds
-- **MCP token management** — Generate and rotate encrypted MCP bearer tokens from the CLI without touching the Splunk UI
+Each agent only does one thing. The Builder constructs structure and SPL, outputs `#000000` color placeholders, and stops. The Viz Tuner classifies panel intent and applies visualization options, but never touches colors. The Theme Builder assigns colors semantically, but never touches SPL. This separation exists because the decisions each agent makes depend on information the other agents don't have yet — colors can't be assigned correctly until intent is classified, and intent can't be classified until the queries are finalized.
 
 ---
 
 ## Agents
 
-Splunk Ninja uses a pipeline of specialized agents, each with a focused responsibility. No single agent tries to do everything — they hand off to each other in a defined sequence.
-
 ### Dashboard Builder
 
-The core construction agent. Takes a natural language description (or a plan file) and produces a complete Dashboard Studio JSON + XML deployment envelope.
+The construction agent. Takes a text description (or a plan file) and produces a complete Dashboard Studio JSON + XML deployment envelope.
 
 <p align="center">
   <img src="assets/v14.png" alt="Dashboard Example" width="800">
 </p>
 
 **What it does:**
-- Reads the full Dashboard Studio schema reference at startup
-- Discovers available data on your Splunk instance via MCP (indexes, sourcetypes, fields, saved searches)
-- Tests every SPL query against your live instance before embedding it
-- Builds data sources using the base + chain pattern (expensive queries run once, chains filter/aggregate)
-- Constructs visualizations with sparklines, trend indicators, and rangeValue thresholds
-- Wires up interactive inputs (dropdowns, time pickers) with proper token binding
-- Generates both grid and absolute layouts, single or multi-tab
-- Outputs `#000000` color placeholders — colors are the Theme Builder's job
 
-**What it doesn't do:** Apply colors. It intentionally defers all color decisions to the Theme Builder to keep concerns separated.
+- Checks `instance/` metadata cache before querying Splunk live — avoids redundant MCP round-trips when indexes and fields haven't changed
+- Tests every SPL query against the live instance before embedding it — no untested queries in the output
+- Builds data sources using the base + chain pattern: expensive queries run once as a base `ds.search`, downstream panels attach as `ds.chain` with lightweight aggregation queries
+- Constructs visualizations with sparklines, trend indicators, and `rangeValue` threshold contexts
+- Wires interactive inputs (dropdowns, time pickers) with token binding and the `statics` columnar format pattern
+- Places `splunk.rectangle` container shapes behind each panel group in absolute layout (required for the neumorphic card depth effect downstream)
+- Outputs `#000000` for every color field — no color decisions are made here
+
+**Design note:** Color placeholders are intentional. Assigning semantic colors (error red, success green) requires knowing what each panel measures — and that context isn't fully available until the queries are written and the theme is chosen. Forcing `#000000` at build time makes the contract explicit: the Builder is responsible for structure and data, not presentation.
+
+---
 
 ### Dashboard Optimizer
 
-Takes a working dashboard and restructures its data sources for maximum efficiency.
+Takes a completed dashboard and restructures its data source layer for efficiency. Runs after the Builder so it can see the full picture across all panels.
 
 **What it does:**
-- Maps the entire data source architecture (which viz references which search)
-- Identifies duplicate base searches hitting the same index/sourcetype and consolidates them
-- Converts direct viz-to-base-search references into chain searches
-- Removes orphaned data sources that nothing references
-- Renames all IDs to meaningful conventions (`ds_baseAudit`, `viz_kpiFailedLogins`, `input_timerange`)
-- Tests every search via MCP after restructuring to verify correctness
 
-**What it doesn't do:** Change colors or redesign the dashboard structure. It optimizes the search layer only.
+- Maps every `ds_id → consuming viz/input` relationship to understand the full data source graph
+- Identifies duplicate base searches hitting the same index/sourcetype and consolidates into a shared base
+- Converts per-viz direct searches into chain searches off the shared base
+- Removes orphaned data sources — defined but referenced by nothing
+- Renames all IDs to meaningful conventions (`ds_baseAudit`, `viz_kpiFailedLogins`, `input_timerange`)
+- Validates the viz-search contract for every data source: checks that the output shape (timechart vs. stats) matches what the consuming viz type requires, and fixes mismatches before saving
+- Tests every restructured search via MCP to verify the output is unchanged
+
+**Design note:** Search consolidation has to happen as a second pass. The Builder constructs panels independently — it doesn't know that `viz_totalErrors` and `viz_errorTrend` are both querying the same base data. Only after the full dashboard exists can duplicates be identified and merged without risking that in-progress construction leaves the data source graph in an inconsistent state.
+
+---
 
 ### Viz Tuner
 
-An intelligence layer that configures all visualization options based on each panel's intent, data shape, and dataviz best practices. Runs after the Optimizer (stable search architecture) and before the Theme Builder (colors go on top of a fully configured structure).
+Configures all visualization options based on each panel's intent and data shape. Runs after the Optimizer (stable search architecture) and before the Theme Builder (colors are applied to a fully configured structure).
 
 **What it does:**
-- Classifies every panel's intent: error count, latency, ranking, trend, volume, detail, composition
-- Applies options matched to that intent: sparklines on/off, trend display, stack modes, legend placement, null value handling, axis titles, data labels, number precision
-- Fixes anti-patterns silently: `stackMode: "stacked100"` with `nullValueDisplay: "zero"` (causes 0÷0 rendering), missing axis titles on scatter charts, missing `useThousandSeparators`
-- Enforces cross-panel consistency: KPI row formatting, axis scale alignment across related charts
-- Flags issues requiring business context rather than guessing: gauge thresholds, ambiguous intent
 
-**What it doesn't do:** Touch colors (all `#000000` placeholders remain), change SPL, or modify layout.
+- Classifies every panel's intent: error, latency, availability, volume, ranking, trend, detail, composition — by scanning title text, underLabel, query shape, and viz type
+- Applies options matched to that intent: `sparklineDisplay`, `trendDisplay`, `stackMode`, `legendDisplay`, `nullValueDisplay`, axis titles, `numberPrecision`, `useThousandSeparators`, data labels
+- Auto-corrects 14 known anti-patterns without prompting, including:
+  - `stackMode: "stacked100"` + `nullValueDisplay: "zero"` → changes to `"gaps"` (prevents 0÷0 NULL rendering in empty time buckets)
+  - `splunk.scatter` missing both axis titles → infers titles from SPL field names
+  - `splunk.pie` missing `collapseThreshold` → sets `2`
+- Flags panels that need business context it can't infer: gauge thresholds with no reference point, ambiguous volume panels
+
+**Design note:** Viz options depend on the final, stable search shape. Whether `sparklineDisplay: "below"` is valid depends on whether the data source uses `| timechart` (produces `_time` rows, sparkline works) or `| stats` (produces a single aggregate row, sparkline is blank). The Optimizer must finalize the search architecture before the Viz Tuner commits to options — hence the ordering.
+
+---
 
 ### Theme Builder
 
-A color specialist with semantic awareness. It doesn't just apply a palette — it reads each panel to understand its meaning and assigns colors accordingly.
+A color assignment pass with semantic awareness. Reads panel titles, field names, and query output shapes to understand what each panel is measuring, then assigns colors with that meaning.
 
 **What it does:**
-- Reads every panel title, query, and field name to classify semantics (negative, positive, latency, neutral)
-- Assigns colors with meaning: failed logins get critical red, successful logins get healthy green, response times get warning amber
-- Handles tab-aware color differentiation so adjacent panels are visually distinct
-- Sets sparkline stroke colors, trend indicator colors, and rangeValue conditional backgrounds
-- Applies `seriesColorsByField` on charts using theme semantic mappings (log levels, HTTP status, booleans)
-- Supports browsing, applying, creating, and auditing themes
+
+- Classifies each panel's semantic intent (negative, positive, latency, neutral) from title keywords and SPL fields
+- Assigns colors with meaning: panels measuring failed logins get `status.critical`, panels measuring successful auth get `status.healthy`, response time panels get `status.warning` at threshold
+- Applies `seriesColorsByField` on charts where field values have semantic meaning (`log_level`, `http_status`, boolean outcomes) — uses the theme's `semantic.*` mappings rather than positional series colors
+- Processes the theme's `instructions` array first — hard override rules that encode design systems (aurora/neumorphic, specific background behaviors) that take precedence over default color logic
+- Sets `sparklineStrokeColor`, `trendColor`, and `rangeValue` conditional backgrounds on every panel that needs them
 - Guarantees zero `#000000` placeholders remain after application
 
-**What it doesn't do:** Modify SPL queries, layout structure, panel types, or non-color viz options.
+**Design note:** The semantic color pass has to come last. Assigning ERROR→red requires knowing which panels are error panels, which requires reading the intent classification the Viz Tuner set. Running color assignment earlier would require duplicating that intent logic — and getting it wrong would produce colors that contradict the visualization options already applied.
+
+---
 
 ### Validator
 
-A structural analysis engine that catches problems Splunk's own REST API silently accepts.
+Structural analysis. Catches issues that Splunk's REST API silently accepts — problems that only surface as blank panels or broken layouts at runtime.
 
 **What it checks:**
+
 - Valid JSON syntax and all 7 required top-level keys
-- 25+ valid visualization types, input types, and data source types
-- Cross-references: every viz references an existing data source, every layout item references an existing viz/input
-- Chain data source parent references and circular chain detection
+- 25+ valid visualization, input, and data source types
+- Cross-references: every viz references an existing data source; every layout item references an existing viz or input
+- `ds.chain` parent references; circular chain detection
 - Token syntax validation (malformed `$token$` patterns)
 - Anti-patterns: `viz.tab` usage, `encoding` blocks, custom token handlers, `type: "block"` on inputs
-- 7MB size limit (Splunk's hard cap)
-- Missing global time range binding
+- 7MB size limit (Splunk's hard cap on view definitions)
+- Missing global time range binding in `defaults`
 - Unplaced visualizations or inputs
 
 **Live mode** additionally POSTs the dashboard to Splunk's REST API as a temporary view, checks for server-side errors, and auto-cleans up.
+
+---
+
+## Agent Optimization: Prompt Caching
+
+Each agent's `.md` definition file is loaded as the Claude system prompt when Claude Code launches it. Anthropic's API caches system prompts — if the system prompt is identical to a recent request, the cache is hit and the prompt tokens aren't re-processed.
+
+The original agents issued `Read()` tool calls at startup to load reference documents (the Dashboard Studio schema, the viz options guide, the viz-search contract, etc.). Tool calls are not cached — they execute as billable, latency-adding operations on every invocation, even when the files haven't changed.
+
+The fix: all reference content is now embedded directly in each agent's `.md` file. The file is the system prompt; the system prompt is cached.
+
+| Agent | Reference files removed | Tokens eliminated per invocation |
+|---|---|---|
+| Dashboard Builder | `dashboard-studio-schema.md` | ~2,470 |
+| Dashboard Optimizer | `dashboard-studio-schema.md`, `viz-search-contract.md`, `splunk-search-performance.md` | ~4,230 |
+| Viz Tuner | `dashboard-studio-schema.md`, `viz-options-guide.md`, `viz-search-contract.md` | ~6,826 |
+| Theme Builder | `color-semantics-dataviz.md` | ~538 |
+| **Total** | **7 Read() calls** | **~14,064 tokens per full pipeline** |
+
+The original `references/` files are kept — they're the canonical human-readable docs and the source of truth for the `/fix` learning cycle.
+
+---
+
+## The Self-Learning Feedback Loop
+
+When `/dash:studio:fix` resolves an issue, it updates the relevant agent files so the same mistake doesn't recur:
+
+| Location | What gets added |
+|---|---|
+| **Agent `.md` file** | Updated build instructions or anti-patterns section |
+| **Validator script** | A new automated check (where programmatically possible) |
+| **Schema reference** | Corrected documentation with correct/incorrect examples |
+
+**Example cycle:**
+
+1. The Builder generates a dashboard with `stackMode: "stacked100"` and `nullValueDisplay: "zero"`
+2. Dashboard Studio renders NULL values and misaligns the chart (0÷0 in empty time buckets)
+3. `/dash:studio:fix` traces the root cause: stacked100 must use `nullValueDisplay: "gaps"`
+4. The fix command:
+   - Patches the JSON and redeploys
+   - Adds the rule to the Viz Tuner agent's anti-patterns list (auto-fix silently)
+   - Adds a check to `validate-dashboard.py`
+   - Adds a note to `references/viz-options-guide.md` Part 7
+5. Next time the Viz Tuner runs, it automatically catches and fixes this pattern
+
+---
+
+## Dashboard Lifecycle
+
+```
+    Describe ──► Plan ──► Build ──► Optimize ──► Tune ──► Theme ──► Validate ──► Deploy
+                  │                                                     │
+                  │                                                FAIL │
+                  │                                                     ▼
+                  │                                            Fix + Learn
+                  │                                          (updates 4 locations)
+                  │                                                     │
+                  └────── saved as .md for ◄───────────────────────────┘
+                          reproducible builds
+```
 
 ---
 
@@ -112,37 +171,33 @@ A structural analysis engine that catches problems Splunk's own REST API silentl
 
 ### Dashboard commands
 
-| Command | Purpose |
-|---------|---------|
-| `/dash:studio:create` | Build a new dashboard from a natural language description |
-| `/dash:studio:update` | Modify an existing dashboard with specific changes |
-| `/dash:studio:optimize` | Consolidate searches, remove orphans, rename IDs |
-| `/dash:studio:theme` | Browse, apply, or create color themes |
-| `/dash:studio:validate` | Run structural + optional live validation |
-| `/dash:studio:fix` | Diagnose and fix dashboard issues (with learning loop) |
-| `/dash:studio:deploy` | Deploy to Splunk with a validation gate |
-| `/dash:studio:pull` | Pull a deployed dashboard from Splunk to local files |
+| Command                 | Purpose                                                   |
+| ----------------------- | --------------------------------------------------------- |
+| `/dash:studio:create`   | Build a new dashboard from a text description             |
+| `/dash:studio:update`   | Modify an existing dashboard with specific changes        |
+| `/dash:studio:optimize` | Consolidate searches, remove orphans, rename IDs          |
+| `/dash:studio:theme`    | Browse, apply, or create color themes                     |
+| `/dash:studio:validate` | Run structural + optional live validation                 |
+| `/dash:studio:fix`      | Diagnose and fix dashboard issues (with learning loop)    |
+| `/dash:studio:deploy`   | Deploy to Splunk with a validation gate                   |
+| `/dash:studio:pull`     | Pull a deployed dashboard from Splunk to local files      |
 
-### Instance metadata commands
+### System commands
 
-| Command | Purpose |
-|---------|---------|
-| `/sys:meta:all` | Cache all instance metadata (apps, indexes, top fields) |
-| `/sys:meta:indexes` | Pull index + sourcetype inventory from the live instance |
-| `/sys:meta:fields` | Pull field summary for a specific index + sourcetype |
-| `/sys:meta:apps` | Pull installed app inventory from the live instance |
-
-### MCP commands
-
-| Command | Purpose |
-|---------|---------|
-| `/sys:mcp:token` | Generate or rotate an encrypted MCP bearer token |
+| Command               | Purpose                                                    |
+| --------------------- | ---------------------------------------------------------- |
+| `/sys:meta:all`       | Cache all instance metadata (apps, indexes, top fields)    |
+| `/sys:meta:indexes`   | Pull index + sourcetype inventory from the live instance   |
+| `/sys:meta:fields`    | Pull field summary for a specific index + sourcetype       |
+| `/sys:meta:apps`      | Pull installed app inventory from the live instance        |
+| `/sys:mcp:token`      | Generate or rotate an encrypted MCP bearer token           |
+| `/sys:git:prepare`    | Pre-push hygiene: secret scan, artifact cleanup, .gitignore audit |
 
 ---
 
 ### `/dash:studio:create`
 
-Build a Dashboard Studio dashboard from a natural language description.
+Build a Dashboard Studio dashboard from a text description.
 
 ```
 /dash:studio:create KPI dashboard showing web traffic metrics from access_combined
@@ -151,7 +206,8 @@ Build a Dashboard Studio dashboard from a natural language description.
 ```
 
 **What happens:**
-1. Discovers your available data by querying Splunk via MCP (checks `instance/` cache first)
+
+1. Discovers available data by querying Splunk via MCP (checks `instance/` cache first)
 2. Runs an interactive planning phase — asks clarifying questions about panels, filters, tabs, and thresholds
 3. Saves the plan as a versioned markdown file for reproducibility
 4. **Builder** — constructs data sources, visualizations, inputs, and layout with `#000000` color placeholders
@@ -202,7 +258,7 @@ Run structural validation, optionally testing against the live Splunk REST API.
 
 ### `/dash:studio:fix`
 
-Diagnose and fix dashboard issues. This is the entry point for the self-learning feedback loop.
+Diagnose and fix dashboard issues. Entry point for the self-learning feedback loop.
 
 ```
 /dash:studio:fix All panels show "Error in where command" in apps/search/dashboards/my-dashboard.json
@@ -210,12 +266,13 @@ Diagnose and fix dashboard issues. This is the entry point for the self-learning
 ```
 
 **The fix workflow:**
+
 1. Reads the dashboard and categorizes the issue (SPL, structural, visual, input)
 2. Tests failing queries via MCP to reproduce the problem
 3. Identifies the root cause and presents it before making changes
 4. Applies a surgical fix — only what's needed, no drive-by refactoring
 5. Validates and redeploys
-6. **Documents the lesson** in the relevant agent file so the same mistake never recurs
+6. Documents the lesson in the relevant agent file so the same mistake never recurs
 
 ### `/dash:studio:deploy`
 
@@ -248,51 +305,23 @@ Generate a new encrypted MCP bearer token and update `.mcp.json` without touchin
 /sys:mcp:token --no-update --show       # generate and print only
 ```
 
-Calls the `Splunk_MCP_Server` REST endpoint directly — no browser required.
+Calls the `Splunk_MCP_Server` REST endpoint directly. Requires `SPLUNK_USERNAME` and `SPLUNK_PASSWORD` environment variables.
 
----
+### `/sys:git:prepare`
 
-## The Self-Learning Feedback Loop
-
-When `/dash:studio:fix` resolves an issue, it doesn't just fix the JSON and move on. It updates the relevant agent files so the same mistake never recurs:
-
-| Location | What gets added |
-|----------|----------------|
-| **Agent `.md` file** | Updated build instructions or anti-patterns section |
-| **Validator script** | A new automated check (where programmatically possible) |
-| **Schema reference** | Corrected documentation with correct/incorrect examples |
-
-This means every bug makes the entire system smarter. The responsible agent learns not to produce the pattern, the Validator learns to catch it, and the documentation explains why.
-
-**Example cycle:**
-
-1. The Builder generates a dashboard with `stackMode: "stacked100"` and `nullValueDisplay: "zero"`
-2. Dashboard Studio renders NULL values and misaligns the chart (0÷0 in empty time buckets)
-3. `/dash:studio:fix` traces the root cause: stacked100 must use `nullValueDisplay: "gaps"`
-4. The fix command:
-   - Patches the JSON and redeploys
-   - Adds the rule to the Viz Tuner agent's anti-patterns list (auto-fix silently)
-   - Adds a check to `validate-dashboard.py`
-   - Adds a note to `references/viz-options-guide.md` Part 7
-5. Next time the Viz Tuner runs, it automatically catches and fixes this pattern
-
----
-
-## Dashboard Lifecycle
+Pre-push hygiene. Scans the repository for secrets and artifacts before committing.
 
 ```
-    Describe ──► Plan ──► Build ──► Optimize ──► Theme ──► Validate ──► Deploy
-                  │                                            │
-                  │                                       FAIL │
-                  │                                            ▼
-                  │                                     Fix + Learn
-                  │                                       (updates 4 locations)
-                  │                                            │
-                  └────── saved as .md for ◄───────────────────┘
-                          reproducible builds
+/sys:git:prepare            # dry run — report only
+/sys:git:prepare --fix      # remove artifacts, append missing .gitignore entries
 ```
 
-Each stage is handled by a dedicated agent or script. The pipeline can be run end-to-end via `/create-studio-dashboard` or stage-by-stage using individual commands.
+**Four phases:**
+
+1. **Secret scan** — scans all tracked files for: credential patterns in URLs, assigned passwords/secrets, base64-encoded literals, IPv4 addresses, long token-like strings near `key`/`token`/`secret` keywords. Skips binary files and gitignored paths.
+2. **Artifact cleanup** — reports (or removes with `--fix`): `instance/`, `.firecrawl/`, `__pycache__/`, `*.pyc`
+3. **`.gitignore` audit** — verifies that `instance/`, `.firecrawl/`, `__pycache__/`, `*.pyc`, `.env`, `*.key`, `*.pem`, `.mcp.json` are all covered
+4. **Git status** — branch, staged/unstaged counts, recent commits
 
 ---
 
@@ -300,34 +329,36 @@ Each stage is handled by a dedicated agent or script. The pipeline can be run en
 
 9 built-in themes in `themes/`, each providing a complete color specification:
 
-| Theme | Style |
-|-------|-------|
-| **Splunk Slate** | Professional gray-blue with muted status colors |
-| **Splunk Classic** | Traditional Splunk dark theme |
-| **Ocean Breeze** | Cool blues and teals |
-| **Arctic Frost** | Icy whites and light blues |
-| **Corporate Slate** | Neutral corporate palette |
-| **Forest Canopy** | Earth tones and greens |
-| **Midnight Purple** | Deep purples and magentas |
-| **Neon Pulse** | Vibrant neon on dark backgrounds |
-| **Sunset Fire** | Warm oranges and reds |
+| Theme               | Style                                           |
+| ------------------- | ----------------------------------------------- |
+| **Splunk Slate**    | Professional gray-blue with muted status colors |
+| **Splunk Classic**  | Traditional Splunk dark theme with aurora design system |
+| **Ocean Breeze**    | Cool blues and teals                            |
+| **Arctic Frost**    | Icy whites and light blues                      |
+| **Corporate Slate** | Neutral corporate palette                       |
+| **Forest Canopy**   | Earth tones and greens                          |
+| **Midnight Purple** | Deep purples and magentas                       |
+| **Neon Pulse**      | Vibrant neon on dark backgrounds                |
+| **Sunset Fire**     | Warm oranges and reds                           |
 
 Each theme file contains ~90 color values across 11 sections:
 
-| Section | Contents |
-|---------|----------|
-| `seriesColors` | 32 chart series colors |
-| `status` | healthy, warning, critical, info, unknown |
-| `trend` | positive, negative, neutral |
-| `backgrounds` | panel, header, border, accent, dashboard, input |
-| `text` | primary, secondary, muted, link |
-| `vizDefaults` | gauge, sparkline, trend, axis, grid, table |
-| `layout` | tab active/inactive, title, description |
-| `shapes` | fill, stroke, text |
-| `semantic.logLevels` | INFO, WARN, ERROR, FATAL, DEBUG, UNKNOWN, OTHER |
-| `semantic.httpStatus` | success, redirect, clientError, serverError |
-| `semantic.booleans` | truePositive, trueNegative, falsePositive, falseNegative, unknown, neutral |
-| `thresholds` | Default warn/critical values for errorCount, latencyMs, cpuPercent, memPercent, diskPercent, requestRate, errorRate |
+| Section               | Contents                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `seriesColors`        | 32 chart series colors                                                                               |
+| `status`              | healthy, warning, critical, info, unknown                                                            |
+| `trend`               | positive, negative, neutral                                                                          |
+| `backgrounds`         | panel, header, border, accent, dashboard, input                                                      |
+| `text`                | primary, secondary, muted, link                                                                      |
+| `vizDefaults`         | gauge, sparkline, trend, axis, grid, table                                                           |
+| `layout`              | tab active/inactive, title, description                                                              |
+| `shapes`              | fill, stroke, text, `cardRadius` (applied to container rectangle `rx`/`ry`)                         |
+| `semantic.logLevels`  | INFO, WARN, ERROR, FATAL, DEBUG, TRACE                                                               |
+| `semantic.httpStatus` | 2xx, 3xx, 4xx, 5xx                                                                                   |
+| `semantic.booleans`   | true/false, success/failure, ok/error                                                                |
+| `thresholds`          | Default warn/critical values for errorCount, latencyMs, cpuPercent, memPercent, diskPercent, requestRate, errorRate |
+
+**`instructions` array:** Theme JSON files support an ordered `instructions` array — hard override rules the Theme Builder processes before any other color decisions. This is how design systems are encoded in the theme file rather than hardcoded in the agent. Splunk Classic's `instructions` include the aurora/neumorphic rules: neumorphic card depth stratification, accent-color KPI borders, gossamer border widths (strokeWidth: 1), deep sparkline glow (opacity suffix `44`), ethereal area translucency (areaOpacity: 0.15), aurora header strips, and section heading echo.
 
 Create custom themes interactively with `/dash:studio:theme create "My Theme"`.
 
@@ -337,15 +368,15 @@ Create custom themes interactively with `/dash:studio:theme create "My Theme"`.
 
 7 proven starting-point templates covering common dashboard patterns:
 
-| Template | Pattern |
-|----------|---------|
-| `01-kpi-single-values.json` | Single values with sparklines + conditional coloring |
-| `02-timeseries-monitoring.json` | Line/area charts with dynamic host dropdown |
-| `03-table-drilldown.json` | Table with click-to-filter token drilldown |
-| `04-multi-tab-inputs.json` | 3 tabs, cascading dropdowns, submit button, global time |
-| `05-absolute-layout.json` | Pixel-perfect executive dashboard with styled sections |
-| `06-skeleton-grid.json` | Minimal valid grid dashboard (starting point) |
-| `07-skeleton-absolute.json` | Minimal valid absolute dashboard (starting point) |
+| Template                        | Pattern                                                 |
+| ------------------------------- | ------------------------------------------------------- |
+| `01-kpi-single-values.json`     | Single values with sparklines + conditional coloring    |
+| `02-timeseries-monitoring.json` | Line/area charts with dynamic host dropdown             |
+| `03-table-drilldown.json`       | Table with click-to-filter token drilldown              |
+| `04-multi-tab-inputs.json`      | 3 tabs, cascading dropdowns, submit button, global time |
+| `05-absolute-layout.json`       | Pixel-perfect executive dashboard with styled sections  |
+| `06-skeleton-grid.json`         | Minimal valid grid dashboard (starting point)           |
+| `07-skeleton-absolute.json`     | Minimal valid absolute dashboard (starting point)       |
 
 ---
 
@@ -355,9 +386,9 @@ Create custom themes interactively with `/dash:studio:theme create "My Theme"`.
 splunk-ninja/
 ├── .claude/
 │   ├── agents/
-│   │   ├── dashboard-builder.md      Structure + SPL specialist
+│   │   ├── dashboard-builder.md      Structure + SPL; outputs #000000 placeholders
 │   │   ├── dashboard-optimizer.md    Search consolidation + cleanup
-│   │   ├── dashboard-viz-tuner.md    Visualization options + intent classification
+│   │   ├── dashboard-viz-tuner.md    Intent classification + visualization options
 │   │   ├── dashboard-validator.md    Structural analysis
 │   │   ├── dashboard-deploy.md       Deployment + reload
 │   │   └── theme-builder.md          Semantic color application
@@ -366,10 +397,10 @@ splunk-ninja/
 │       │   ├── create.md, fix.md, deploy.md, optimize.md
 │       │   ├── theme.md, validate.md, update.md, pull.md
 │       └── sys/
+│           ├── git/prepare.md        Pre-push hygiene (secret scan, artifact cleanup)
 │           ├── meta/                 Instance metadata commands
 │           │   ├── all.md, indexes.md, fields.md, apps.md
-│           └── mcp/
-│               └── token.md          MCP token generation
+│           └── mcp/token.md          MCP token generation + rotation
 ├── apps/<app>/
 │   ├── dashboards/                   Generated .json and .xml files
 │   └── plans/                        Saved plan files for reproducible builds
@@ -379,11 +410,12 @@ splunk-ninja/
 │   └── fields/                       Field summaries per index+sourcetype
 ├── themes/                           9 color theme JSON files (~90 values each)
 ├── templates/                        7 proven Dashboard Studio templates
-├── references/
+├── references/                       Canonical schema + guide docs (also embedded in agents)
 │   ├── dashboard-studio-schema.md    Complete Dashboard Studio JSON schema
-│   ├── viz-options-guide.md          Visualization intent → options decision guide
-│   ├── viz-search-contract.md        Expected data shapes per viz type
-│   └── color-semantics-dataviz.md    Color theory and semantic color assignment
+│   ├── viz-options-guide.md          Panel intent → visualization options decision guide
+│   ├── viz-search-contract.md        Expected output shapes per viz type
+│   ├── color-semantics-dataviz.md    Semantic color assignment principles
+│   └── splunk-search-performance.md  SPL performance patterns for the Optimizer
 ├── scripts/
 │   ├── validate-dashboard.py         Structural + live validator
 │   ├── deploy-dashboard.sh           REST API deployment helper
@@ -446,7 +478,7 @@ If your MCP token has expired or you need a fresh one:
 /sys:mcp:token --expires +90d
 ```
 
-This calls the `Splunk_MCP_Server` REST endpoint directly and updates `.mcp.json`.
+This calls the `Splunk_MCP_Server` REST endpoint directly and updates `.mcp.json`. Set `SPLUNK_USERNAME` and `SPLUNK_PASSWORD` environment variables before running.
 
 ### 4. Build Your First Dashboard
 
@@ -467,7 +499,7 @@ Validates first, then deploys via REST API. Handles app creation if needed.
 ### Option B: REST API
 
 ```bash
-curl -k -u admin:password \
+curl -k -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
   https://localhost:8089/servicesNS/nobody/search/data/ui/views \
   -d name=my_dashboard \
   --data-urlencode "eai:data@apps/search/dashboards/my_dashboard.xml"
@@ -478,7 +510,7 @@ curl -k -u admin:password \
 ```bash
 sudo cp apps/search/dashboards/my_dashboard.xml \
   /opt/splunk/etc/apps/search/local/data/ui/views/my_dashboard.xml
-curl -sk -u admin:password \
+curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
   https://localhost:8089/servicesNS/nobody/search/data/ui/views/_reload -X POST
 ```
 
@@ -487,8 +519,6 @@ curl -sk -u admin:password \
 Open Dashboard Studio, create a new dashboard, switch to the source editor, and paste the contents of the `.json` file.
 
 ## Roadmap
-
-Future agents planned for Splunk Ninja:
 
 - **Saved Search Builder** — Create and optimize saved searches from natural language
 - **SPL Query Optimizer** — Analyze queries for performance and suggest improvements
@@ -499,33 +529,73 @@ Future agents planned for Splunk Ninja:
 
 ## Changelog
 
+### v0.0.3 — 2026-03-28
+
+#### Security
+
+- Discovered `admin:Splunk2026` hardcoded in `.claude/commands/sys/mcp/token.md` since the initial commit (present in all historical blobs). Replaced with `$SPLUNK_USERNAME`/`$SPLUNK_PASSWORD` environment variable references and added an env var prerequisite note to the command header.
+- Rewrote git history across all three branches (`main`, `v0.0.1`, `v0.0.2`) using `git-filter-repo --replace-text` to purge the credential from all historical blobs. Force-pushed all branches.
+
+#### Agent Optimization
+
+- Eliminated all 7 runtime `Read()` calls across 4 agents by embedding reference content directly in each agent's `.md` file. Agent `.md` files are the Claude system prompt; Anthropic's API caches system prompts. Runtime `Read()` calls are uncached tool calls that execute on every invocation.
+  - Builder: removed 1 Read (schema, ~2,470 tokens)
+  - Optimizer: removed 3 Reads (schema + contract + performance, ~4,230 tokens)
+  - Viz Tuner: removed 3 Reads (schema + viz guide + contract, ~6,826 tokens)
+  - Theme Builder: removed 1 Read (color semantics, ~538 tokens)
+  - Total: ~14,064 tokens of tool call overhead eliminated per full pipeline invocation
+- Original `references/` files retained as canonical docs and source material for the `/fix` learning cycle.
+
+#### New Command
+
+- `/sys:git:prepare` (`.claude/commands/sys/git/prepare.md`) — pre-push hygiene. Phase 1: scans all tracked files for credential patterns, IPv4 addresses, base64-encoded literals, and long token-like strings. Phase 2: removes regenerable artifacts (`instance/`, `.firecrawl/`, `__pycache__/`, `*.pyc`). Phase 3: audits `.gitignore` for required patterns. Phase 4: git status summary. Flags: `--dry-run` (report only), `--fix` (auto-apply safe changes).
+
+---
+
 ### v0.0.2 — 2026-03-27
 
-Documentation and repository improvements.
+Aurora/neumorphic design system and absolute layout improvements.
 
-#### Documentation
+#### Theme System
 
-- Fixed distorted screenshot in README by removing mismatched width/height attributes
-- Improved image formatting consistency across README
+- Added `instructions` array support to theme JSON files. The Theme Builder now processes this array as hard overrides before any other color logic — the mechanism for encoding design systems in the theme file rather than hardcoded in the agent.
+- Added 10 aurora/neumorphic design rules to Splunk Classic:
+  - **Neumorphic depth stratification** — 3-tier card hierarchy: canvas (`#0D1117`) → content cards (`#171D21`) → KPI cards (`#1C2329`), creating raised/recessed depth without shadows
+  - **Aurora accent glow** — KPI card container rectangles use `backgrounds.accent` (`#5C33FF`) as stroke color instead of the default border color
+  - **Aurora status override** — On failure/security-focused tabs, KPI card stroke overrides to `status.critical` to communicate section health at a glance
+  - **Gossamer borders** — All container rectangles use exactly `strokeWidth: 1` — the hair-thin edge suggests surface boundary rather than declaring a wall
+  - **Aurora table headers** — `headerBackgroundColor` uses `backgrounds.accent` for a vivid crown on each table
+  - **Deep sparkline glow** — `sparklineAreaColor` uses `majorColor` hex + `44` opacity suffix (doubled from `22`) for deeper luminous halo
+  - **Ethereal area translucency** — `splunk.area` charts use `areaOpacity: 0.15` (vs standard 0.3) for aurora-layer depth through luminous overlap
+  - **Soft input containers** — `viz_*_bg_inputs` rectangles use `rx: 12`/`ry: 12` and transparent stroke — a distinct shape vocabulary from content cards
+  - **Aurora header strip** — Full-width tab header rectangles use accent fill, square edges, transparent stroke
+  - **Section heading echo** — `splunk.markdown` section titles use `backgrounds.accent` as text color to thread the accent color through headings
+- Added `shapes.cardRadius: 8` to all 9 themes. Applied to `rx`/`ry` on all container `splunk.rectangle` shapes.
+
+#### Builder Changes
+
+- Container rectangle pattern made required for absolute layout. For every logical panel group, the Builder places a `splunk.rectangle` behind the panels in the structure array (named `viz_<tab>_bg_<group>`). All visualizations inside containers must have `"backgroundColor": "transparent"` set explicitly — omitting the property is not equivalent; Splunk renders its dark theme default when the property is absent.
 
 #### Repository
 
-- Added `.gitignore` rules to exclude all `apps/` directories except `apps/splunk_ninja/` — keeps example/reference dashboards in version control while excluding instance-specific generated content
+- Added `.gitignore` rules to exclude all `apps/` directories except `apps/splunk_ninja/`
+
+---
 
 ### v0.0.1 — 2026-03-27
 
-Initial release of Splunk Ninja with a full 5-stage dashboard pipeline and CLI command suite.
+Initial release with full 5-stage dashboard pipeline and CLI command suite.
 
 #### New Agents
 
-- **Dashboard Viz Tuner** (`.claude/agents/dashboard-viz-tuner.md`) — New pipeline stage between Optimizer and Theme Builder. Classifies each panel's intent (error, latency, ranking, trend, volume, detail) and applies all relevant visualization options: stack modes, legend placement, null value handling, axis titles, sparklines, number precision, and data labels. Auto-fixes 14 known anti-patterns including `stackMode: "stacked100"` with `nullValueDisplay: "zero"` (causes 0÷0 rendering artifacts).
-- **Dashboard Deploy agent** — Dedicated deployment logic with nav management, reload vs restart guidance, and app creation support.
+- **Dashboard Viz Tuner** — New pipeline stage between Optimizer and Theme Builder. Classifies each panel's intent and applies all visualization options: stack modes, legend placement, null value handling, axis titles, sparklines, number precision, and data labels. Auto-fixes 14 known anti-patterns including `stackMode: "stacked100"` with `nullValueDisplay: "zero"`.
+- **Dashboard Deploy agent** — Deployment logic with nav management, reload vs restart guidance, and app creation support.
 - **Dashboard Validator agent** — Structural analysis engine surfaced as a standalone agent.
 
 #### Updated Agents
 
 - **Dashboard Builder** — Now outputs `#000000` color placeholders only; all viz option tuning deferred to Viz Tuner. Added XML envelope rebuild script with `&amp;` escaping to prevent silent 404s from titles containing `&`.
-- **Theme Builder** — Extended to cover all 11 theme sections including semantic field mappings (`seriesColorsByField` auto-detection from SPL field names), layout/tab colors, shape defaults, and threshold-aware gauge coloring.
+- **Theme Builder** — Extended to cover all 11 theme sections including `seriesColorsByField` auto-detection from SPL field names, layout/tab colors, shape defaults, and threshold-aware gauge coloring.
 - **Dashboard Optimizer** — Now checks `instance/` metadata cache before MCP queries.
 
 #### Commands
@@ -534,25 +604,24 @@ Restructured from flat files to a namespaced hierarchy:
 
 - `dash:studio:*` — All dashboard commands (`create`, `fix`, `deploy`, `optimize`, `theme`, `validate`, `update`, `pull`)
 - `sys:meta:*` — Instance metadata cache commands (`all`, `indexes`, `fields`, `apps`)
-- `sys:mcp:token` — Generate or rotate an encrypted MCP bearer token via the `Splunk_MCP_Server` REST endpoint directly (no browser required)
+- `sys:mcp:token` — Generate or rotate an encrypted MCP bearer token via the `Splunk_MCP_Server` REST endpoint
 
 #### Themes
 
 All 9 themes expanded from ~34 to ~90 color values:
+
 - `seriesColors` extended from 16 to 32 colors
-- Added `semantic.logLevels`, `semantic.httpStatus`, `semantic.booleans` mappings for `seriesColorsByField` auto-assignment
-- Added `layout` section (tab active/inactive, title, description colors)
-- Added `shapes` section (fill, stroke, text)
-- Added `thresholds` section with default warn/critical values for `errorCount`, `latencyMs`, `cpuPercent`, `memPercent`, `diskPercent`, `requestRate`, `errorRate`
+- Added `semantic.logLevels`, `semantic.httpStatus`, `semantic.booleans` for `seriesColorsByField` auto-assignment
+- Added `layout`, `shapes`, and `thresholds` sections
 
 #### References
 
-- `references/viz-options-guide.md` — New ~600-line intelligence guide for the Viz Tuner covering intent classification, 14 anti-patterns, null value handling rules, semantic inference from SPL fields, and dataviz best practices
-- `references/viz-search-contract.md` — Expected data shapes (column names, row structure) for each visualization type
-- `references/color-semantics-dataviz.md` — Color theory, pre-attentive attributes, and semantic color assignment principles
+- `references/viz-options-guide.md` — ~600-line intent-to-options decision guide covering 14 anti-patterns, null value handling rules, semantic inference from SPL fields, and dataviz best practices
+- `references/viz-search-contract.md` — Expected data shapes per visualization type
+- `references/color-semantics-dataviz.md` — Semantic color assignment principles
 
 #### Bug Fixes
 
-- **`stackMode: "stacked100"` + `nullValueDisplay: "zero"`** — Caused 0÷0 = NULL rendering and chart misalignment at empty time buckets. Fixed: Viz Tuner now auto-corrects to `"gaps"`. Documented in viz-options-guide.md Part 7 and as a Validator check.
-- **Unescaped `&` in XML labels** — `<label>Errors & Latency</label>` silently breaks Splunk's XML parser, returning 404 and an epoch-zero `updated` timestamp. Fixed: XML rebuild script now calls `.replace('&', '&amp;')` on title and description. Documented in `references/dashboard-studio-schema.md`.
-- **Error KPI incorrect base search** — Error Count KPI was extending a base search that included the `log_level` token filter, causing it to return 0 when a non-error level was selected. Fixed: Error KPI now extends a separate base search that filters only by component.
+- **`stackMode: "stacked100"` + `nullValueDisplay: "zero"`** — Caused 0÷0 = NULL rendering and chart misalignment at empty time buckets. Viz Tuner now auto-corrects to `"gaps"`. Documented in viz-options-guide.md Part 7 and as a Validator check.
+- **Unescaped `&` in XML labels** — `<label>Errors & Latency</label>` silently breaks Splunk's XML parser, returning 404. XML rebuild now applies `.replace('&', '&amp;')` on title and description.
+- **Error KPI incorrect base search** — Error Count KPI was extending a base search that included the `log_level` token filter, returning 0 when a non-error level was selected. Fixed to extend a separate base search filtered only by component.
