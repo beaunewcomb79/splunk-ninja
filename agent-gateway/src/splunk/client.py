@@ -85,7 +85,7 @@ class SplunkClient:
         response = await self._client.post(
             "/services/search/jobs/export",
             data={
-                "search": query if query.startswith("search ") else f"search {query}",
+                "search": query if query.lstrip().startswith(("search ", "|")) else f"search {query}",
                 "earliest_time": earliest,
                 "latest_time": latest,
                 "output_mode": "json",
