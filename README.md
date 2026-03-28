@@ -103,12 +103,24 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 - **Deep Feedback** — Turn "this feels off" into a structured change spec through guided probing questions
 - **Git CI/CD** — Pre-commit validation, push-triggered testing, merge-triggered deploy — no new manual steps
 - **Environment Setup Wizard** — Zero-friction first run: detect environment, configure MCP, warm metadata cache, confirm everything works
-- **Prompt-Driven Themes** — Describe a color palette or paste a Coolors URL and get a complete theme
+- ~~**Prompt-Driven Themes** — Describe a color palette or paste a Coolors URL and get a complete theme~~ ✓ shipped in v0.0.4
 - **The Hive** — Community-shared anti-patterns, sanitized dashboard layouts, and aggregated diagnostics that improve every installation
 
 ---
 
 ## Changelog
+
+### v0.0.4 — 2026-03-28
+
+#### Theme Engine
+
+- `/dash:studio:theme create` — prompt-driven three-stage theme generation pipeline: describe a style (or pass a `--url` or `--hex` seed color) and get a complete production theme in seconds.
+  - **Stage 1 — Color Science** (`theme-color-palette` agent): expands a seed into a full 32-color series palette using OKLCH-based hue rotation, semantic role detection, and perceptual contrast enforcement.
+  - **Stage 2 — Design Trend** (`theme-design-trend` agent): generates the `instructions` override array and `designSystem` block from curated design language references (neumorphic, glassmorphic, aurora, enterprise, minimal, etc.).
+  - **Stage 3 — Layout & Panels** (`theme-layout-panels` agent): produces `shapes`, `layout`, `vizDefaults`, and `panelOverrides` calibrated to the palette's luminance and hue.
+- `color-engine.py` — standalone OKLCH color math library used by the pipeline for gamut-safe expansion, contrast checking, and palette serialization.
+- `references/design-style-guide.md` — 750-line design reference covering color theory, OKLCH math, Dashboard Studio color binding points, and anti-patterns. Embedded in pipeline agents at startup.
+- 2 new themes shipped: **Ocean Glass** (glassmorphic teal/aqua), **A Sunny Beach Day** (warm coastal palette). **Siemens** corporate theme added.
 
 ### v0.0.3 — 2026-03-28
 

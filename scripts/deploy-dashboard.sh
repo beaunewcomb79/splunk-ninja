@@ -15,7 +15,7 @@
 #   SPLUNK_PORT  - Splunk management port (default: 8089)
 #   SPLUNK_USER  - Splunk username (default: admin)
 #   SPLUNK_PASS  - Splunk password (required, or will prompt)
-#   SPLUNK_APP   - Target app (default: search)
+#   SPLUNK_APP   - Target app (default: splunk-ninja)
 #
 
 set -euo pipefail
@@ -36,7 +36,7 @@ THEME="${3:-dark}"
 SPLUNK_HOST="${SPLUNK_HOST:-localhost}"
 SPLUNK_PORT="${SPLUNK_PORT:-8089}"
 SPLUNK_USER="${SPLUNK_USER:-admin}"
-SPLUNK_APP="${SPLUNK_APP:-search}"
+SPLUNK_APP="${SPLUNK_APP:-splunk-ninja}"
 
 # Derive app lookups dir from JSON file path (apps/<app>/dashboards/<name>.json)
 # Extract the <app> segment if the path matches the expected structure
@@ -45,9 +45,14 @@ APP_DIR=$(dirname "$JSON_DIR")
 LOOKUPS_SRC="${APP_DIR}/lookups"
 
 if [[ -z "${SPLUNK_PASS:-}" ]]; then
-    echo -n "Splunk password for ${SPLUNK_USER}: "
-    read -rs SPLUNK_PASS
-    echo
+    if command -v aws &>/dev/null; then
+        SPLUNK_PASS=$(aws ssm get-parameter --name /splunk/SPLUNK_PASS --with-decryption --query Parameter.Value --output text 2>/dev/null) || true
+    fi
+    if [[ -z "${SPLUNK_PASS:-}" ]]; then
+        echo -n "Splunk password for ${SPLUNK_USER}: "
+        read -rs SPLUNK_PASS
+        echo
+    fi
 fi
 
 # --- Validate input ---

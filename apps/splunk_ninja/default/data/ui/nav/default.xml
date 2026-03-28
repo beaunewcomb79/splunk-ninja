@@ -1,0 +1,3 @@
+<nav default="splunk_usage_stats_liquidglass">
+  <view name="splunk_usage_stats_liquidglass" default="true" />
+</nav>

@@ -1,0 +1,413 @@
+{
+  "name": "A Sunny Beach Day",
+  "description": "Material elevated dark theme — warm ocean teal surfaces with golden sand accents and coral/orange status signals, evoking a sun-drenched coastal day.",
+  "version": "2",
+  "generation": {
+    "prompt": "A Sunny Beach Day",
+    "source": "https://coolors.co/264653-2a9d8f-e9c46a-f4a261-e76f51",
+    "model": "claude-sonnet-4-6",
+    "date": "2026-03-28"
+  },
+  "palette": {
+    "seed": [
+      "#264653",
+      "#2A9D8F",
+      "#E9C46A",
+      "#F4A261",
+      "#E76F51"
+    ],
+    "source": "https://coolors.co/264653-2a9d8f-e9c46a-f4a261-e76f51",
+    "roles": {
+      "danger": {
+        "base": "#E76F51",
+        "scale": [
+          "#070000",
+          "#120002",
+          "#30000F",
+          "#511928",
+          "#971544",
+          "#BB395F",
+          "#E0587B",
+          "#EC9AA5",
+          "#F9D5D3"
+        ]
+      },
+      "warning": {
+        "base": "#F4A261",
+        "scale": [
+          "#050000",
+          "#0F0002",
+          "#2A090E",
+          "#5A0D1E",
+          "#893540",
+          "#CF0947",
+          "#F63D63",
+          "#FA9299",
+          "#FCD4D1"
+        ]
+      },
+      "success": {
+        "base": "#2A9D8F",
+        "scale": [
+          "#000200",
+          "#000804",
+          "#0D1A14",
+          "#16392E",
+          "#405E51",
+          "#2D856C",
+          "#53A388",
+          "#7EC9AC",
+          "#8AFBD4"
+        ]
+      },
+      "info": {
+        "base": "#559696",
+        "scale": [
+          "#000101",
+          "#000704",
+          "#051B15",
+          "#22362F",
+          "#2E6153",
+          "#4F7E6F",
+          "#6F9C8B",
+          "#4BD0B1",
+          "#B1F0D8"
+        ]
+      },
+      "accent": {
+        "base": "#E9C46A",
+        "scale": [
+          "#070002",
+          "#120008",
+          "#260919",
+          "#510F38",
+          "#7D365C",
+          "#BA1883",
+          "#DE41A1",
+          "#EB92B9",
+          "#F8D4D7"
+        ]
+      },
+      "neutral": {
+        "base": "#264653",
+        "scale": [
+          "#000101",
+          "#000706",
+          "#001B18",
+          "#1C3632",
+          "#15635B",
+          "#3E7F76",
+          "#609D93",
+          "#89C3B7",
+          "#9CF3E4"
+        ]
+      }
+    },
+    "background": {
+      "dark": "#000101",
+      "mid": "#000706",
+      "light": "#001B18"
+    },
+    "seriesCandidates": [
+      "#4F7E6F",
+      "#6F9C8B",
+      "#2D856C",
+      "#53A388",
+      "#2E6153",
+      "#405E51",
+      "#7EC9AC",
+      "#2A9D8F",
+      "#E9C46A",
+      "#F4A261",
+      "#E76F51",
+      "#E0587B",
+      "#BB395F",
+      "#B7684A",
+      "#9E7A4B",
+      "#7E894F",
+      "#4F9556",
+      "#5B8E6D",
+      "#439272",
+      "#299477",
+      "#09957C",
+      "#019481",
+      "#209186",
+      "#CF0947",
+      "#F63D63",
+      "#893540",
+      "#971544",
+      "#BA1883",
+      "#DE41A1",
+      "#BD5574",
+      "#BD576F",
+      "#D83A54"
+    ],
+    "semanticFieldHints": {
+      "FATAL": "roles.danger.scale[5]",
+      "ERROR": "roles.danger.scale[5]",
+      "WARN": "roles.warning.scale[5]",
+      "WARNING": "roles.warning.scale[5]",
+      "INFO": "roles.success.scale[4]",
+      "DEBUG": "roles.info.scale[4]",
+      "TRACE": "roles.neutral.scale[4]",
+      "2xx": "roles.success.scale[5]",
+      "3xx": "roles.info.scale[5]",
+      "4xx": "roles.warning.scale[5]",
+      "5xx": "roles.danger.scale[5]",
+      "success": "roles.success.scale[5]",
+      "failure": "roles.danger.scale[5]",
+      "true": "roles.success.scale[5]",
+      "false": "roles.danger.scale[5]"
+    },
+    "contrastReport": {
+      "text_on_panel": 15.83,
+      "label_on_panel": 10.22,
+      "wcaaPass": true
+    }
+  },
+  "designSystem": {
+    "name": "Material Elevated — Warm Beach Dark",
+    "family": "material",
+    "depth": "layered",
+    "borderStyle": "accent-only",
+    "accentBehavior": "static",
+    "typography": "clean",
+    "cardRadius": 8,
+    "areaOpacity": 0.20,
+    "sparklineOpacity": "default(22)",
+    "tableHeader": "accent",
+    "kpiStyle": "accentBorder",
+    "notes": "Material elevation planes use warm dark teal surfaces (#0C1A14 → #0F1F18 → #162B22) that evoke deep ocean depth. The golden sand accent (#E9C46A) draws the eye to KPI cards via a coral/teal border treatment, while coral (#E76F51) and orange (#F4A261) serve as strong status anchors on these warm card surfaces. Card radius is 8px (tighter than canonical Material 12dp) to balance the beach warmth with dashboard legibility."
+  },
+  "panelOverrides": {
+    "splunk.singlevalue": {
+      "kpiRowStyle": "accentBorder",
+      "sparklineOpacity": "default",
+      "backgroundColorOnCritical": true,
+      "backgroundColorDarkVariant": "#3D1008"
+    },
+    "splunk.area": {
+      "areaOpacity": 0.20,
+      "stackNullHandling": "gaps",
+      "seriesColorMode": "categorical"
+    },
+    "splunk.line": {
+      "seriesColorMode": "categorical"
+    },
+    "splunk.column": {
+      "seriesColorMode": "categorical"
+    },
+    "splunk.bar": {
+      "seriesColorMode": "categorical"
+    },
+    "splunk.table": {
+      "headerStyle": "accent",
+      "stripingIntensity": "standard",
+      "borderVisibility": "row-only"
+    },
+    "splunk.choropleth": {
+      "colorMode": "sequential",
+      "sequentialBase": "#162B22"
+    },
+    "splunk.scatter": {
+      "pointOpacity": 0.80
+    },
+    "splunk.rectangle": {
+      "kpiCard": {
+        "fill": "#0F1F18",
+        "fillKey": "backgrounds.panel",
+        "stroke": "#E9C46A",
+        "strokeKey": "backgrounds.accent",
+        "strokeWidth": 2,
+        "rx": 8
+      },
+      "contentCard": {
+        "fill": "#0F1F18",
+        "fillKey": "backgrounds.panel",
+        "stroke": "#001B18",
+        "strokeKey": "shapes.stroke",
+        "strokeWidth": 1,
+        "rx": 8
+      },
+      "inputRow": {
+        "fill": "#162B22",
+        "fillKey": "backgrounds.input",
+        "strokeColor": "transparent",
+        "rxOverride": 12
+      },
+      "headerStrip": {
+        "fillKey": null,
+        "strokeColor": "transparent",
+        "rxOverride": 0
+      }
+    }
+  },
+  "instructions": [
+    "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+    "Use transparent backgrounds for all panels — set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container.",
+    "MATERIAL SURFACE ELEVATION — Apply a consistent three-tier surface system: backgrounds.dashboard (#0C1A14, darkest canvas) → backgrounds.panel (#0F1F18, panel card surface) → backgrounds.input (#162B22, raised interactive/KPI tier). Every splunk.rectangle container must use its correct tier fill. All three backgrounds share a warm teal hue family — they are tone-on-tone, not contrasting colors.",
+    "CARD BORDERS — Set strokeColor to 'transparent' on all standard content panel containers (splunk.rectangle). Material Elevated uses surface tint steps, not visible borders, to separate cards. The only exception is the accent-border rule below for KPI cards.",
+    "CARD RADIUS — Set rx and ry to 8 on all splunk.rectangle containers. This is the defining Material shape characteristic for this dashboard; do not use values above 12 (too soft) or below 6 (too sharp for the warm beach tone).",
+    "KPI ACCENT BORDER — For KPI card containers (viz_*_bg_kpi or equivalent KPI section rectangles), set strokeColor to backgrounds.accent (#E9C46A, golden sand) and strokeWidth to 2. This accentBorder variant draws the eye directly to high-value metric cards, letting the coral (#E76F51) and orange (#F4A261) status colors sing on the warm dark surface.",
+    "AREA CHART OPACITY — Set areaOpacity to 0.20 on all area charts. Material Elevated is more opaque than glassmorphic but still layered — 0.20 gives presence to area fills without overwhelming the warm dark card surfaces. For multi-series area charts with 3 or more overlapping series, reduce to 0.15 per series.",
+    "SPARKLINE FILL — Set sparklineAreaColor using the '22' hex alpha suffix (13% opacity) on all sparklines. Use vizDefaults.sparklineColor (#E9C46A) as the stroke color on neutral/positive KPIs — the golden sand sparkline evokes sunlight on water. Use status.healthy (#2A9D8F) as the sparkline stroke color on uptime/availability KPI panels.",
+    "TABLE HEADER — Set tableHeaderBackground to backgrounds.accent (#E9C46A) for table headers. The golden sand bar creates a strong visual anchor at the top of every table and directly echoes the 'sunny beach' color story. Set tableHeaderText to #0C1A14 (backgrounds.dashboard) to ensure readable dark-on-gold contrast (approx 8.5:1, WCAG AAA).",
+    "TREND INDICATORS — Set trendPositive to trend.positive (#53A388, muted teal) and trendNegative to trend.negative (#E0587B, coral rose) on all splunk.singlevalue panels. These colors are bright enough to read on the dark panel surfaces and semantically appropriate: teal for growth/improvement, coral for decline/degradation.",
+    "SECTION HEADING COLOR — Set all markdown label and section heading text to text.primary (#9CF3E4, bright aqua) for primary headings and text.secondary (#609D93, muted teal) for sub-headings and descriptive captions. Never use the golden sand accent (#E9C46A) for body copy — reserve it for the KPI border accent and table header only.",
+    "ACTIVE TAB — Set layout.tabActive to backgrounds.accent (#E9C46A, golden sand). Set layout.tabInactive to backgrounds.panel (#0F1F18). The golden active tab is the Material 'filled tonal' pattern — exactly one tab glows warm at a time.",
+    "PLOT BACKGROUND — Set plotBackground to 'transparent' on every chart visualization so panel card surfaces show through underneath charts. An opaque chart plot background creates a panel-within-a-panel that breaks the Material elevation hierarchy.",
+    "GRID AND AXIS LINES — Set gridColor to backgrounds.border (#001B18) and axisLineColor to backgrounds.border (#001B18). Set axisLabelColor to text.secondary (#609D93). Grid lines should be barely visible on the warm dark surface — they provide scale reference without competing with the coral/orange status signals.",
+    "CRITICAL BACKGROUND — When a KPI panel value crosses into critical state, apply backgroundColorDarkVariant (#3D1008) as the panel background. This dark coral provides an unmistakable alarm signal while remaining readable on dark surfaces. This is the only case where a KPI card background changes from its default transparent/panel fill.",
+    "NO HEADER STRIP — This theme does not use a colored header band at the top of tab containers. The golden active tab tab treatment provides sufficient wayfinding without a full-width strip."
+  ],
+  "seriesColors": [
+    "#4F7E6F",
+    "#6F9C8B",
+    "#2D856C",
+    "#53A388",
+    "#2E6153",
+    "#405E51",
+    "#7EC9AC",
+    "#2A9D8F",
+    "#E9C46A",
+    "#F4A261",
+    "#E76F51",
+    "#E0587B",
+    "#BB395F",
+    "#B7684A",
+    "#9E7A4B",
+    "#7E894F",
+    "#4F9556",
+    "#5B8E6D",
+    "#439272",
+    "#299477",
+    "#09957C",
+    "#019481",
+    "#209186",
+    "#CF0947",
+    "#F63D63",
+    "#893540",
+    "#971544",
+    "#BA1883",
+    "#DE41A1",
+    "#BD5574",
+    "#BD576F",
+    "#D83A54"
+  ],
+  "status": {
+    "critical": "#E76F51",
+    "warning": "#F4A261",
+    "healthy": "#2A9D8F",
+    "info": "#4F7E6F",
+    "unknown": "#1C3632"
+  },
+  "trend": {
+    "positive": "#53A388",
+    "negative": "#E0587B",
+    "neutral": "#1C3632"
+  },
+  "backgrounds": {
+    "dashboard": "#0C1A14",
+    "panel": "#0F1F18",
+    "header": "#0C1A14",
+    "border": "#001B18",
+    "accent": "#E9C46A",
+    "input": "#162B22"
+  },
+  "text": {
+    "primary": "#9CF3E4",
+    "secondary": "#609D93",
+    "muted": "#15635B",
+    "link": "#E9C46A"
+  },
+  "vizDefaults": {
+    "gaugeColor": "#E9C46A",
+    "gaugeTrackColor": "#001B18",
+    "sparklineColor": "#E9C46A",
+    "sparklineAreaColor": "#E9C46A22",
+    "trendPositive": "#53A388",
+    "trendNegative": "#E0587B",
+    "linkColor": "#E9C46A",
+    "axisLabelColor": "#609D93",
+    "axisLineColor": "#001B18",
+    "gridColor": "#001B18",
+    "plotBackground": "transparent",
+    "tableHeaderBackground": "#E9C46A",
+    "tableHeaderColor": "#0C1A14",
+    "tableRowBackground": "#0F1F18",
+    "tableRowAlternate": "#162B22",
+    "tableRowHover": "#1C3632",
+    "tableBorderColor": "#001B18",
+    "annotationColor": "#3E7F76"
+  },
+  "layout": {
+    "background": "#0C1A14",
+    "tabActive": "#E9C46A",
+    "tabInactive": "#0F1F18",
+    "tabText": "#9CF3E4",
+    "tabBorder": "#001B18",
+    "titleColor": "#9CF3E4",
+    "descriptionColor": "#3E7F76"
+  },
+  "shapes": {
+    "fill": "#0F1F18",
+    "stroke": "#001B18",
+    "text": "#9CF3E4",
+    "cardRadius": 8
+  },
+  "semantic": {
+    "logLevels": {
+      "FATAL": "#E76F51",
+      "ERROR": "#E76F51",
+      "WARN": "#F4A261",
+      "WARNING": "#F4A261",
+      "INFO": "#2A9D8F",
+      "DEBUG": "#4F7E6F",
+      "TRACE": "#15635B"
+    },
+    "httpStatus": {
+      "2xx": "#2A9D8F",
+      "3xx": "#4F7E6F",
+      "4xx": "#F4A261",
+      "5xx": "#E76F51"
+    },
+    "booleans": {
+      "true": "#2A9D8F",
+      "false": "#E76F51",
+      "success": "#2A9D8F",
+      "failure": "#E76F51",
+      "ok": "#2A9D8F",
+      "error": "#E76F51"
+    }
+  },
+  "thresholds": {
+    "errorCount": {
+      "warn": 10,
+      "critical": 50
+    },
+    "errorRatePercent": {
+      "warn": 5,
+      "critical": 20
+    },
+    "latencyMs": {
+      "warn": 500,
+      "critical": 2000
+    },
+    "cpuPercent": {
+      "warn": 70,
+      "critical": 90
+    },
+    "diskPercent": {
+      "warn": 80,
+      "critical": 95
+    },
+    "memoryPercent": {
+      "warn": 75,
+      "critical": 90
+    },
+    "availabilityPercent": {
+      "warnBelow": 99.0,
+      "criticalBelow": 95.0
+    }
+  }
+}

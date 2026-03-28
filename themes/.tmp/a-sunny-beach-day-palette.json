@@ -1,0 +1,325 @@
+{
+  "meta": {
+    "themeName": "a-sunny-beach-day",
+    "prompt": "A Sunny Beach Day",
+    "source": "https://coolors.co/264653-2a9d8f-e9c46a-f4a261-e76f51",
+    "style": "material",
+    "generatedAt": "2026-03-28",
+    "notes": [
+      "SEED COVERAGE: #E9C46A (golden yellow) was not assigned a top-level semantic role — it was absorbed into the warning scale but the warning.base was set to #F4A261 (warm orange) instead. Golden yellow is a key 'sunny beach day' color and should surface as accent or a distinct warning base. Flag for Design Trend agent to promote.",
+      "SYNTHESIZED ACCENT: #CC16C2 (magenta) was synthesized by the engine — it does not appear in the user's palette and is thematically inconsistent with a coastal/beach day concept. Design Trend agent should replace with a palette-derived accent, candidates: #E9C46A (golden yellow) or a lighter teal derivative.",
+      "STATUS CONFUSION RISK: status.critical=#E76F51 (coral) and status.warning=#F4A261 (warm orange) are adjacent warm/red hues with low perceptual distance. They are semantically appropriate for this palette but may be visually ambiguous at small sizes. Design Trend agent should verify sufficient chroma/lightness contrast between the two.",
+      "BACKGROUNDS TOO DARK/COLD: backgrounds.dashboard=#000101 and backgrounds.panel=#000706 are near-black with a cold blue-green cast. For a 'Sunny Beach Day' material theme, consider warmer dark backgrounds (e.g., deep warm teal ~#0D1F1A or warm sand dark ~#1A1208). Design Trend agent should shift these toward warmer dark values.",
+      "TREND COLORS TOO DARK: trend.positive=#16392E and trend.negative=#511928 are extremely dark (near-black) — they will be invisible against dark panel backgrounds. Design Trend agent should brighten both significantly (suggest: positive toward #2D856C or #53A388 range, negative toward #BB395F or #E0587B range).",
+      "SERIES PALETTE SKEW: The 32 seriesColors are dominated by pink/magenta/mauve tones derived from the synthesized #CC16C2 accent. Once the accent is replaced with a beach-appropriate color, the series palette will shift to better reflect the coastal theme (teals, sands, corals).",
+      "CONTRAST: text_on_panel=15.83:1, WCAG AA passes. No action needed."
+    ]
+  },
+  "palette": {
+    "seed": [
+      "#264653",
+      "#2A9D8F",
+      "#E9C46A",
+      "#F4A261",
+      "#E76F51"
+    ],
+    "source": "https://coolors.co/264653-2a9d8f-e9c46a-f4a261-e76f51",
+    "roles": {
+      "danger": {
+        "base": "#E76F51",
+        "scale": [
+          "#070000",
+          "#120002",
+          "#30000F",
+          "#511928",
+          "#971544",
+          "#BB395F",
+          "#E0587B",
+          "#EC9AA5",
+          "#F9D5D3"
+        ]
+      },
+      "warning": {
+        "base": "#F4A261",
+        "scale": [
+          "#050000",
+          "#0F0002",
+          "#2A090E",
+          "#5A0D1E",
+          "#893540",
+          "#CF0947",
+          "#F63D63",
+          "#FA9299",
+          "#FCD4D1"
+        ]
+      },
+      "success": {
+        "base": "#2A9D8F",
+        "scale": [
+          "#000200",
+          "#000804",
+          "#0D1A14",
+          "#16392E",
+          "#405E51",
+          "#2D856C",
+          "#53A388",
+          "#7EC9AC",
+          "#8AFBD4"
+        ]
+      },
+      "info": {
+        "base": "#559696",
+        "scale": [
+          "#000101",
+          "#000704",
+          "#051B15",
+          "#22362F",
+          "#2E6153",
+          "#4F7E6F",
+          "#6F9C8B",
+          "#4BD0B1",
+          "#B1F0D8"
+        ]
+      },
+      "accent": {
+        "base": "#CC16C2",
+        "scale": [
+          "#070002",
+          "#120008",
+          "#260919",
+          "#510F38",
+          "#7D365C",
+          "#BA1883",
+          "#DE41A1",
+          "#EB92B9",
+          "#F8D4D7"
+        ]
+      },
+      "neutral": {
+        "base": "#264653",
+        "scale": [
+          "#000101",
+          "#000706",
+          "#001B18",
+          "#1C3632",
+          "#15635B",
+          "#3E7F76",
+          "#609D93",
+          "#89C3B7",
+          "#9CF3E4"
+        ]
+      }
+    },
+    "background": {
+      "dark": "#000101",
+      "mid": "#000706",
+      "light": "#001B18"
+    },
+    "seriesCandidates": [
+      "#BA1883",
+      "#DE41A1",
+      "#7D365C",
+      "#4F7E6F",
+      "#6F9C8B",
+      "#2E6153",
+      "#2D856C",
+      "#53A388",
+      "#405E51",
+      "#CF0947",
+      "#F63D63",
+      "#893540",
+      "#BB395F",
+      "#E0587B",
+      "#971544",
+      "#D31985",
+      "#B9567A",
+      "#BD5574",
+      "#BD576F",
+      "#E0165D",
+      "#D83A54",
+      "#CA534E",
+      "#B7684A",
+      "#9E7A4B",
+      "#7E894F",
+      "#4F9556",
+      "#5B8E6D",
+      "#439272",
+      "#299477",
+      "#09957C",
+      "#019481",
+      "#209186"
+    ],
+    "semanticFieldHints": {
+      "FATAL": "roles.danger.scale[5]",
+      "ERROR": "roles.danger.scale[5]",
+      "WARN": "roles.warning.scale[5]",
+      "WARNING": "roles.warning.scale[5]",
+      "INFO": "roles.success.scale[4]",
+      "DEBUG": "roles.info.scale[4]",
+      "TRACE": "roles.neutral.scale[4]",
+      "2xx": "roles.success.scale[5]",
+      "3xx": "roles.info.scale[5]",
+      "4xx": "roles.warning.scale[5]",
+      "5xx": "roles.danger.scale[5]",
+      "success": "roles.success.scale[5]",
+      "failure": "roles.danger.scale[5]",
+      "true": "roles.success.scale[5]",
+      "false": "roles.danger.scale[5]"
+    },
+    "contrastReport": {
+      "text_on_panel": 15.83,
+      "label_on_panel": 10.22,
+      "wcaaPass": true
+    }
+  },
+  "seriesColors": [
+    "#BA1883",
+    "#DE41A1",
+    "#7D365C",
+    "#4F7E6F",
+    "#6F9C8B",
+    "#2E6153",
+    "#2D856C",
+    "#53A388",
+    "#405E51",
+    "#CF0947",
+    "#F63D63",
+    "#893540",
+    "#BB395F",
+    "#E0587B",
+    "#971544",
+    "#D31985",
+    "#B9567A",
+    "#BD5574",
+    "#BD576F",
+    "#E0165D",
+    "#D83A54",
+    "#CA534E",
+    "#B7684A",
+    "#9E7A4B",
+    "#7E894F",
+    "#4F9556",
+    "#5B8E6D",
+    "#439272",
+    "#299477",
+    "#09957C",
+    "#019481",
+    "#209186"
+  ],
+  "status": {
+    "critical": "#E76F51",
+    "warning": "#F4A261",
+    "healthy": "#2A9D8F",
+    "info": "#4F7E6F",
+    "unknown": "#1C3632"
+  },
+  "trend": {
+    "positive": "#16392E",
+    "negative": "#511928",
+    "neutral": "#1C3632"
+  },
+  "backgrounds": {
+    "dashboard": "#000101",
+    "panel": "#000706",
+    "header": "#000101",
+    "border": "#001B18",
+    "accent": "#CC16C2",
+    "input": "#001B18"
+  },
+  "text": {
+    "primary": "#9CF3E4",
+    "secondary": "#609D93",
+    "muted": "#15635B",
+    "link": "#CC16C2"
+  },
+  "vizDefaults": {
+    "gaugeColor": "#CC16C2",
+    "gaugeTrackColor": "#001B18",
+    "sparklineColor": "#CC16C2",
+    "sparklineAreaColor": "#CC16C222",
+    "trendPositive": "#16392E",
+    "trendNegative": "#511928",
+    "linkColor": "#CC16C2",
+    "axisLabelColor": "#3E7F76",
+    "axisLineColor": "#001B18",
+    "gridColor": "#000706",
+    "plotBackground": "transparent",
+    "tableHeaderBackground": "#000101",
+    "tableHeaderText": "#9CF3E4",
+    "tableRowBackground": "#000706",
+    "tableRowAlternate": "#001B18",
+    "tableRowHover": "#1C3632",
+    "tableBorderColor": "#001B18",
+    "annotationColor": "#3E7F76"
+  },
+  "layout": {
+    "background": "#000101",
+    "tabActive": "#CC16C2",
+    "tabInactive": "#000706",
+    "tabText": "#9CF3E4",
+    "tabBorder": "#001B18",
+    "titleColor": "#9CF3E4",
+    "descriptionColor": "#3E7F76"
+  },
+  "shapes": {
+    "fill": "#000706",
+    "stroke": "#001B18",
+    "text": "#9CF3E4",
+    "cardRadius": 8
+  },
+  "semantic": {
+    "logLevels": {
+      "FATAL": "#E76F51",
+      "ERROR": "#E76F51",
+      "WARN": "#F4A261",
+      "WARNING": "#F4A261",
+      "INFO": "#2A9D8F",
+      "DEBUG": "#4F7E6F",
+      "TRACE": "#15635B"
+    },
+    "httpStatus": {
+      "2xx": "#2A9D8F",
+      "3xx": "#4F7E6F",
+      "4xx": "#F4A261",
+      "5xx": "#E76F51"
+    },
+    "booleans": {
+      "true": "#2A9D8F",
+      "false": "#E76F51",
+      "success": "#2A9D8F",
+      "failure": "#E76F51",
+      "ok": "#2A9D8F",
+      "error": "#E76F51"
+    }
+  },
+  "thresholds": {
+    "errorCount": {
+      "warn": 10,
+      "critical": 50
+    },
+    "errorRatePercent": {
+      "warn": 5,
+      "critical": 20
+    },
+    "latencyMs": {
+      "warn": 500,
+      "critical": 2000
+    },
+    "cpuPercent": {
+      "warn": 70,
+      "critical": 90
+    },
+    "diskPercent": {
+      "warn": 80,
+      "critical": 95
+    },
+    "memoryPercent": {
+      "warn": 75,
+      "critical": 90
+    },
+    "availabilityPercent": {
+      "warnBelow": 99.0,
+      "criticalBelow": 95.0
+    }
+  }
+}
