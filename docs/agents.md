@@ -39,6 +39,7 @@ Takes a completed dashboard and restructures its data source layer for efficienc
 - Renames all IDs to meaningful conventions (`ds_baseAudit`, `viz_kpiFailedLogins`, `input_timerange`)
 - Validates the viz-search contract for every data source: checks that the output shape (timechart vs. stats) matches what the consuming viz type requires, and fixes mismatches before saving
 - Tests every restructured search via MCP to verify the output is unchanged
+- Benchmarks every base search across four time windows (`-24h`, `-4h`, `-1h`, `-30m`) and sets the default time picker to the tightest window where all searches complete under 5 seconds — patching both JSON and XML automatically
 
 **Design note:** Search consolidation has to happen as a second pass. The Builder constructs panels independently — it doesn't know that `viz_totalErrors` and `viz_errorTrend` are both querying the same base data. Only after the full dashboard exists can duplicates be identified and merged without risking that in-progress construction leaves the data source graph in an inconsistent state.
 

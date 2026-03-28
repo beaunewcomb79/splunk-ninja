@@ -6,9 +6,7 @@
 
 **Build production-ready Splunk dashboards from a single command.**
 
-Splunk Ninja is a system of specialized AI agents that connects directly to your live Splunk instance and does the hard work for you — discovering your data, writing and testing SPL queries, building Dashboard Studio layouts, optimizing searches, tuning visualizations, and applying a polished color theme — all before deploying. Every agent has one job and does it exceptionally well.
-
-And it gets better every time it runs. When something goes wrong and gets fixed, every agent involved updates its own instructions. The system teaches itself.
+Splunk Ninja is a system of highly specialized agents, trained on official Splunk specs, guides, and best practices, and working together to help you manage, optimize, and extend the capabilities of your Splunk environment. 
 
 <p align="center">
   <img src="assets/v14.png" alt="Dashboard Example" width="800">
@@ -18,13 +16,13 @@ And it gets better every time it runs. When something goes wrong and gets fixed,
 
 ## Dashboard Creator
 
-The flagship is a four-agent pipeline that turns a text description into a deployed, production-ready dashboard:
+A four-agent pipeline that turns a prompt into a deployed, production-ready dashboard:
 
-| Agent | What it does |
-|---|---|
-| **Builder** | Discovers your data via MCP, tests every SPL query against your live instance, constructs the full dashboard structure |
-| **Optimizer** | Consolidates duplicate searches, removes dead data sources, renames IDs to a clean convention |
-| **Viz Tuner** | Reads each panel's intent and configures visualization options — sparklines, axes, legends, null handling, number formatting |
+| Agent             | What it does                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| **Builder**       | Discovers your data via MCP, tests every SPL query against your live instance, constructs the full dashboard structure |
+| **Optimizer**     | Consolidates duplicate searches, removes dead data sources, renames IDs, and benchmarks searches to auto-set the tightest default time window |
+| **Viz Tuner**     | Reads each panel's intent and configures visualization options — sparklines, axes, legends, null handling, number formatting |
 | **Theme Builder** | Assigns colors semantically — error panels get red, healthy panels get green, latency panels get amber — using your chosen theme |
 
 Run the whole pipeline with one command:
@@ -86,12 +84,12 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 
 ## Documentation
 
-| | |
-|---|---|
-| [**Agents →**](docs/agents.md) | How each pipeline agent works, how the system improves itself, and the context engineering that keeps agents sharp |
-| [**Commands →**](docs/commands.md) | Full command reference — dashboard pipeline, themes, metadata, deployment |
-| [**Themes & Templates →**](docs/themes.md) | 9 built-in themes including the aurora/neumorphic design system, and 7 starter templates |
-| [**Setup & Deployment →**](docs/setup.md) | MCP configuration, all deployment options, and project structure |
+|                                            |                                                                                                      |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| [**Agents →**](docs/agents.md)             | How each pipeline agent works, how the system improves itself, and the context engineering that keeps agents sharp |
+| [**Commands →**](docs/commands.md)         | Full command reference — dashboard pipeline, themes, metadata, deployment                            |
+| [**Themes & Templates →**](docs/themes.md) | 9 built-in themes including the aurora/neumorphic design system, and 7 starter templates             |
+| [**Setup & Deployment →**](docs/setup.md)  | MCP configuration, all deployment options, and project structure                                     |
 
 ---
 
