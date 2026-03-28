@@ -4,6 +4,9 @@ Generate a new RSA-encrypted MCP bearer token via the Splunk MCP Server's built-
 endpoint and update `.mcp.json` with it. No reverse engineering needed — the endpoint is
 part of the `Splunk_MCP_Server` app.
 
+> **Requires environment variables:** Set `SPLUNK_USERNAME` and `SPLUNK_PASSWORD` before running.
+> Example: `export SPLUNK_USERNAME=admin && export SPLUNK_PASSWORD=yourpassword`
+
 ## Parse Arguments
 
 Extract from `$ARGUMENTS`:
@@ -72,7 +75,7 @@ ctx = ssl.create_default_context()
 ctx.check_hostname = False
 ctx.verify_mode = ssl.CERT_NONE
 
-creds = base64.b64encode(b'$SPLUNK_USERNAME:$SPLUNK_PASSWORD').decode()
+creds = base64.b64encode(f'{os.environ[\"SPLUNK_USERNAME\"]}:{os.environ[\"SPLUNK_PASSWORD\"]}'.encode()).decode()
 req = urllib.request.Request(url, headers={'Authorization': f'Basic {creds}'})
 try:
     with urllib.request.urlopen(req, context=ctx) as resp:
