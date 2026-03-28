@@ -18,6 +18,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 
+from src.agents.drift_agent import create_drift_agent
 from src.config import Settings, get_settings
 from src.router import HookRouter
 from src.splunk.client import SplunkClient
@@ -47,6 +48,10 @@ async def lifespan(app: FastAPI):
     splunk = SplunkClient(settings.splunk)
     hec = HECWriter(settings.splunk)
     router = HookRouter(max_concurrent=settings.gateway.max_concurrent_agents)
+
+    # Register module agents
+    drift = create_drift_agent(settings, splunk, hec)
+    router.register(drift)
 
     # Store on app.state so route handlers can access them.
     app.state.router = router
