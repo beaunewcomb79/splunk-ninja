@@ -6,7 +6,7 @@
 
 **Build production-ready Splunk dashboards from a single command.**
 
-Splunk Ninja is a system of highly specialized agents, trained on official Splunk specs, guides, and best practices, and working together to help you manage, optimize, and extend the capabilities of your Splunk environment. 
+Splunk Ninja is a system of highly specialized agents trained on official Splunk specs, guides, and best practices, and working together to help you do more of what you love to do. Engineer. Really. Cool. Stuff.
 
 <p align="center">
   <img src="assets/v14.png" alt="Dashboard Example" width="800">
@@ -20,10 +20,10 @@ A four-agent pipeline that turns a prompt into a deployed, production-ready dash
 
 | Agent             | What it does                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
-| **Builder**       | Discovers your data via MCP, tests every SPL query against your live instance, constructs the full dashboard structure |
-| **Optimizer**     | Consolidates duplicate searches, removes dead data sources, renames IDs, and benchmarks searches to auto-set the tightest default time window |
+| **Builder**       | Decomposes user prompt, discovers required data via MCP, constructs searches per panel and the full dashboard structure |
+| **Optimizer**     | Consolidates and Optimizes searches, removes dead data sources, renames IDs, and benchmarks searches to auto-set the default time window |
 | **Viz Tuner**     | Reads each panel's intent and configures visualization options — sparklines, axes, legends, null handling, number formatting |
-| **Theme Builder** | Assigns colors semantically — error panels get red, healthy panels get green, latency panels get amber — using your chosen theme |
+| **Theme Builder** | Assigns colors semantically based on an AI-infused theming system |
 
 Run the whole pipeline with one command:
 
