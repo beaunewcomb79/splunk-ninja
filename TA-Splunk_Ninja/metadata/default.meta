@@ -1,0 +1,7 @@
+[]
+access = read : [ * ], write : [ admin ]
+export = system
+
+[alert_actions/ninja_ml_gateway]
+access = read : [ * ], write : [ admin ]
+export = system
