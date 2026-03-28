@@ -31,7 +31,11 @@ Run the whole pipeline with one command:
 /dash:studio:create a security overview showing failed logins, auth activity, and top offenders
 ```
 
-Splunk Ninja confirms a plan with you, then runs build → optimize → tune → theme → validate and hands you deployment-ready files.
+Splunk Ninja confirms a plan with you, then runs build → optimize → tune → theme → validate and hands you deployment-ready dashboards. 
+
+<p align="center">
+  <img src="assets/diagram-pipeline.svg" alt="Dashboard pipeline" width="900">
+</p>
 
 ---
 
@@ -101,7 +105,6 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 - **Environment Setup Wizard** — Zero-friction first run: detect environment, configure MCP, warm metadata cache, confirm everything works
 - **Prompt-Driven Themes** — Describe a color palette or paste a Coolors URL and get a complete theme
 - **The Hive** — Community-shared anti-patterns, sanitized dashboard layouts, and aggregated diagnostics that improve every installation
-- **README Banner** — A banner that reflects the aurora/neumorphic design system
 
 ---
 

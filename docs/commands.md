@@ -94,10 +94,10 @@ Restructure data sources for efficiency without changing what the dashboard disp
 
 ### `/dash:studio:theme`
 
-Browse, apply, or create color themes with ANSI terminal previews.
+Browse, apply, or create color themes.
 
 ```
-/dash:studio:theme                               # Browse themes with color preview
+/dash:studio:theme                               # Browse available themes
 /dash:studio:theme "Splunk Slate" my-dashboard   # Apply a specific theme
 /dash:studio:theme create "My Custom Theme"      # Create a new theme interactively
 ```

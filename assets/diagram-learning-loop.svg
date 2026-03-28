@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="700" viewBox="0 0 700 700">
+  <defs>
+    <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5C33FF" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#0D1117" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow10"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="glow4"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <rect width="700" height="700" fill="#0D1117" rx="12"/>
+  <circle cx="350" cy="350" r="200" fill="url(#centerGlow)"/>
+  <circle cx="350" cy="350" r="240" fill="none" stroke="#30363D" stroke-width="1" stroke-dasharray="4,4"/>
+  <circle cx="350" cy="350" r="55" fill="#171D21" stroke="#5C33FF" stroke-width="1.5"/>
+  <text x="350" y="342" text-anchor="middle" font-size="12" font-family="monospace" fill="#5C33FF">self-</text>
+  <text x="350" y="358" text-anchor="middle" font-size="12" font-family="monospace" fill="#5C33FF">learning</text>
+  <text x="350" y="374" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">loop</text>
+  <path d="M350.0,110.0 Q491.6,104.7 557.8,230.0" fill="none" stroke="#D41F1F" stroke-width="1.5" opacity="0.5" marker-end="none"/>
+  <circle cx="350.0" cy="110.0" r="44" fill="#D41F1F20" filter="url(#glow4)"/>
+  <circle cx="350.0" cy="110.0" r="36" fill="#171D21" stroke="#D41F1F" stroke-width="2"/>
+  <text x="350.0" y="98.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#D41F1F" font-weight="bold">Issue</text>
+  <text x="350.0" y="111.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#D41F1F" font-weight="bold">Found</text>
+  <text x="350.0" y="36.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">An anti-pattern</text>
+  <text x="350.0" y="48.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">or broken panel</text>
+  <path d="M557.8,230.0 Q633.2,350.0 557.8,470.0" fill="none" stroke="#CBA700" stroke-width="1.5" opacity="0.5" marker-end="none"/>
+  <circle cx="557.8" cy="230.0" r="44" fill="#CBA70020" filter="url(#glow4)"/>
+  <circle cx="557.8" cy="230.0" r="36" fill="#171D21" stroke="#CBA700" stroke-width="2"/>
+  <text x="557.8" y="218.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#CBA700" font-weight="bold">/ fix</text>
+  <text x="557.8" y="231.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#CBA700" font-weight="bold">Command</text>
+  <text x="611.5" y="187.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">Diagnoses root</text>
+  <text x="611.5" y="199.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">cause</text>
+  <path d="M557.8,470.0 Q491.6,595.3 350.0,590.0" fill="none" stroke="#5C33FF" stroke-width="1.5" opacity="0.5" marker-end="none"/>
+  <circle cx="557.8" cy="470.0" r="44" fill="#5C33FF20" filter="url(#glow4)"/>
+  <circle cx="557.8" cy="470.0" r="36" fill="#171D21" stroke="#5C33FF" stroke-width="2"/>
+  <text x="557.8" y="458.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#5C33FF" font-weight="bold">Agent .md</text>
+  <text x="557.8" y="471.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#5C33FF" font-weight="bold">Updated</text>
+  <text x="611.5" y="489.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">Build instructions</text>
+  <text x="611.5" y="501.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">updated</text>
+  <path d="M350.0,590.0 Q208.4,595.3 142.2,470.0" fill="none" stroke="#3498DB" stroke-width="1.5" opacity="0.5" marker-end="none"/>
+  <circle cx="350.0" cy="590.0" r="44" fill="#3498DB20" filter="url(#glow4)"/>
+  <circle cx="350.0" cy="590.0" r="36" fill="#171D21" stroke="#3498DB" stroke-width="2"/>
+  <text x="350.0" y="578.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#3498DB" font-weight="bold">Validator</text>
+  <text x="350.0" y="591.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#3498DB" font-weight="bold">Updated</text>
+  <text x="350.0" y="640.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">New automated</text>
+  <text x="350.0" y="652.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">check added</text>
+  <path d="M142.2,470.0 Q66.8,350.0 142.2,230.0" fill="none" stroke="#9B59B6" stroke-width="1.5" opacity="0.5" marker-end="none"/>
+  <circle cx="142.2" cy="470.0" r="44" fill="#9B59B620" filter="url(#glow4)"/>
+  <circle cx="142.2" cy="470.0" r="36" fill="#171D21" stroke="#9B59B6" stroke-width="2"/>
+  <text x="142.2" y="458.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#9B59B6" font-weight="bold">Schema</text>
+  <text x="142.2" y="471.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#9B59B6" font-weight="bold">Updated</text>
+  <text x="88.5" y="489.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">Reference docs</text>
+  <text x="88.5" y="501.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">corrected</text>
+  <path d="M142.2,230.0 Q491.6,595.3 350.0,110.0" fill="none" stroke="#118832" stroke-width="1.5" opacity="0.5" marker-end="none"/>
+  <circle cx="142.2" cy="230.0" r="44" fill="#11883220" filter="url(#glow4)"/>
+  <circle cx="142.2" cy="230.0" r="36" fill="#171D21" stroke="#118832" stroke-width="2"/>
+  <text x="142.2" y="218.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#118832" font-weight="bold">Next Run</text>
+  <text x="142.2" y="231.0" text-anchor="middle" font-size="10" font-family="monospace" fill="#118832" font-weight="bold">Catches</text>
+  <text x="88.5" y="187.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">Pattern caught</text>
+  <text x="88.5" y="199.0" text-anchor="middle" font-size="9" font-family="monospace" fill="#8B949E">automatically</text>
+  <text x="350" y="30" text-anchor="middle" font-size="13" font-family="monospace" fill="#8B949E" letter-spacing="2">SELF-IMPROVEMENT CYCLE</text>
+</svg>

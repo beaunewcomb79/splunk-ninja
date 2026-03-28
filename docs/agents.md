@@ -6,11 +6,11 @@ Each agent in the pipeline has a single bounded responsibility. Here's what each
 
 ## Dashboard Builder
 
-The construction agent. Takes a text description (or a plan file) and produces a complete Dashboard Studio JSON + XML deployment envelope.
-
 <p align="center">
-  <img src="../assets/v14.png" alt="Dashboard Example" width="800">
+  <img src="../assets/hero-builder.svg" alt="Dashboard Builder" width="900">
 </p>
+
+The construction agent. Takes a text description (or a plan file) and produces a complete Dashboard Studio JSON + XML deployment envelope.
 
 **What it does:**
 
@@ -27,6 +27,10 @@ The construction agent. Takes a text description (or a plan file) and produces a
 ---
 
 ## Dashboard Optimizer
+
+<p align="center">
+  <img src="../assets/hero-optimizer.svg" alt="Dashboard Optimizer" width="900">
+</p>
 
 Takes a completed dashboard and restructures its data source layer for efficiency. Runs after the Builder so it can see the full picture across all panels.
 
@@ -47,6 +51,10 @@ Takes a completed dashboard and restructures its data source layer for efficienc
 
 ## Viz Tuner
 
+<p align="center">
+  <img src="../assets/hero-viz-tuner.svg" alt="Viz Tuner" width="900">
+</p>
+
 Configures all visualization options based on each panel's intent and data shape. Runs after the Optimizer (stable search architecture) and before the Theme Builder (colors are applied to a fully configured structure).
 
 **What it does:**
@@ -65,6 +73,10 @@ Configures all visualization options based on each panel's intent and data shape
 
 ## Theme Builder
 
+<p align="center">
+  <img src="../assets/hero-theme-builder.svg" alt="Theme Builder" width="900">
+</p>
+
 A color assignment pass with semantic awareness. Reads panel titles, field names, and query output shapes to understand what each panel is measuring, then assigns colors with that meaning.
 
 **What it does:**
@@ -81,6 +93,10 @@ A color assignment pass with semantic awareness. Reads panel titles, field names
 ---
 
 ## Validator
+
+<p align="center">
+  <img src="../assets/hero-validator.svg" alt="Validator" width="900">
+</p>
 
 Structural analysis. Catches issues that Splunk's REST API silently accepts — problems that only surface as blank panels or broken layouts at runtime.
 
@@ -173,6 +189,10 @@ The `references/` files are the canonical human-readable source for each embedde
 ---
 
 ## The Self-Learning Feedback Loop
+
+<p align="center">
+  <img src="../assets/diagram-learning-loop.svg" alt="Self-improvement cycle" width="600">
+</p>
 
 When `/dash:studio:fix` resolves an issue, it updates the relevant agent files so the same mistake doesn't recur:
 
