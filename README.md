@@ -1,5 +1,3 @@
-
-
 # Splunk Ninja
 
 **Build production-ready Splunk dashboards from a single command.**
@@ -10,17 +8,16 @@ Splunk Ninja is a system of highly specialized agents trained on official Splunk
 
 ## Dashboard Creator
 
-
-
 A four-agent pipeline that turns a prompt into a deployed, production-ready dashboard:
 
 
-| Agent             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Builder**       | Kicks off with an interactive planning session — queries the live Splunk instance to discover available indexes and fields, asks focused questions about panels, filters, tabs, and thresholds, then confirms a plan before writing a line of JSON. Every SPL query gets tested against live Splunk before it's embedded, so nothing enters the dashboard untested. Constructs the data source layer using base + chain architecture so expensive searches run once and fan out to multiple panels. Handles the full DSL surface: rangeValue threshold coloring, setToken row drilldowns, token-driven panel titles, cascading dropdowns — and outputs #000000 for every color field so the Theme Builder starts clean. |
+| Agent             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Builder**       | Kicks off with an interactive planning session. Then queries Splunk to discover available indexes and fields, asks focused questions about panels, filters, tabs, and thresholds, then confirms a plan. Provide it specific searches and it'll build on them, or derive its own from your intent. Constructs the initial data layer panel layout.                                                                                                                                                                                                                                                                     |
 | **Viz Tuner**     | Reads every panel's title, underLabel, and query shape to classify its intent — error, latency, volume, ranking, trend, composition — then maps that intent to the right visualization options automatically. A latency KPI gets an absolute trend delta, not a percentage. A stacked status chart becomes stacked100 so proportion isn't buried by volume. Ships with 14 hard-coded anti-pattern fixes that run silently — including the one that catches nearly everyone: sparklines on stats-based single values have no `_time` field and are always blank. Flags the things it can't infer rather than guessing. |
-| **Optimizer**     | Holistically analyzes every data source in the dashboard and consolidates into as few as possible, then creates and connects chain searches to each panel. Optimizer then uses an algorithm and live-tests the searches using your live Splunk environment, to set an optimal default time range. The outcome is a dashboard that loads quick and lights up light a christmas tree right out of the gate. Optimizer also removes dead data sources, makes IDs meaningful, and cleans up cruft Dashboard Studio otherwise leaves around. Run your existing dashboards through it and see the difference! |
-| **Theme Builder** | Creates production themes from a text description, a hex seed, or a URL to a color palette — via a three-stage pipeline: Color Science (OKLCH hue rotation, perceptual contrast), Design Trend (translates a style like "neumorphic" or "glassmorphic" into a swappable rule set the agent executes, so new design languages are data, not code), and Layout & Panels. When applying, it reads every panel's title and query to semantically match colors to meaning and panel intent.                                                                                                                  |
+| **Optimizer**     | Holistically analyzes every data source in the dashboard and consolidates into as few as possible, then creates and connects chain searches to each panel. Optimizer then uses an algorithm and live-tests the searches using your live Splunk environment, to set an optimal default time range. The outcome is a dashboard that loads quick and lights up light a christmas tree right out of the gate. Optimizer also removes dead data sources, makes IDs meaningful, and cleans up cruft Dashboard Studio otherwise leaves around. Run your existing dashboards through it and see the difference!               |
+| **Theme Builder** | Creates production themes from a text description, a hex seed, or a URL to a color palette — via a three-stage pipeline: Color Science (OKLCH hue rotation, perceptual contrast), Design Trend (translates a style like "neumorphic" or "glassmorphic" into a swappable rule set the agent executes, so new design languages are data, not code), and Layout & Panels. When applying, it reads every panel's title and query to semantically match colors to meaning and panel intent.                                                                                                                                |
+| **Validator**     | The heart of the iterative self-improvement loop. Gatekeeps quality through strict spec adherence checks — verifying every structural fact against the same golden sources Splunk uses under the covers, catching the hallucinations and context drift that accumulate across a long pipeline before they ever reach your environment. Every error it catches feeds back into the agents that produced it, so the system gets sharper with every fix. |
 
 
 Run the whole pipeline with one command:
@@ -30,8 +27,6 @@ Run the whole pipeline with one command:
 ```
 
 Splunk Ninja confirms a plan with you, then runs build → optimize → tune → theme → validate and hands you deployment-ready dashboards. 
-
-
 
 ---
 
@@ -165,7 +160,7 @@ Initial release.
 #### Commands
 
 - Full `dash:studio:`* suite: `create`, `fix`, `deploy`, `optimize`, `theme`, `validate`, `update`, `pull`
-- `sys:meta:*` metadata cache commands: `all`, `indexes`, `fields`, `apps`
+- `sys:meta:`* metadata cache commands: `all`, `indexes`, `fields`, `apps`
 - `sys:mcp:token` — encrypted MCP token generation and rotation
 
 #### Themes
