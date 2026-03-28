@@ -520,10 +520,70 @@ Open Dashboard Studio, create a new dashboard, switch to the source editor, and 
 
 ## Roadmap
 
-- **Saved Search Builder** — Create and optimize saved searches from natural language
-- **SPL Query Optimizer** — Analyze queries for performance and suggest improvements
-- **Addon/TA Scaffolder** — Generate Technology Add-on boilerplate and configs
-- **Alert Configurator** — Set up correlation searches, alert actions, and notable events
+### Design Assistant
+
+Send a screenshot of an existing dashboard to a web design assessment service. The service returns visual design feedback — layout issues, readability problems, hierarchy imbalances, color accessibility violations. A new agent translates that feedback into concrete instructions for the Builder and Theme Builder: reposition this panel group, increase contrast on these KPI values, reduce visual noise in the table section.
+
+The pipeline currently has no feedback path from human perception. This closes that loop without requiring the user to translate design critique into technical directives themselves.
+
+---
+
+### Deep Feedback
+
+A command that turns raw, informal comments into structured agent directives.
+
+```
+/dash:feedback "the top section feels cluttered and I can't tell what I'm supposed to look at first"
+```
+
+Instead of immediately modifying the dashboard, the command runs an interactive session: asks probing questions to understand the underlying concern (visual hierarchy? data relevance? panel count?), then distills the answers into a concrete change specification. That spec becomes either a direct update instruction or a saved plan file. The goal is to make informal feedback as actionable as a formal spec, without losing the nuance in the original comment.
+
+---
+
+### Git CI/CD Integration
+
+Automation that runs on git events without adding manual steps. Candidate triggers:
+
+- **Pre-commit** — runs `/sys:git:prepare --fix` automatically; blocks the commit if secrets are found
+- **On push to a designated branch** — validates all dashboards in `apps/` and posts a summary as a commit status check
+- **On merge** — auto-deploys dashboards in `apps/` that have changed to a connected Splunk dev instance
+
+The constraint: none of these should require the user to run a command or remember a workflow. The git action is the trigger; the automation is the response.
+
+---
+
+### Prompt-Driven Theme Creation
+
+Themes currently require a structured JSON file with ~90 specific keys. The goal is to make theme creation completely conversational, with the JSON as an optional output rather than an input.
+
+The conversation would cover four areas in sequence:
+
+1. **Color Scheme** — palette direction, brand colors, dark/light preference. Could accept a URL to a color scheme site (Coolors, Realtime Colors, Adobe Color) and extract the palette automatically.
+2. **Layout** — card depth style (flat, neumorphic, bordered), accent placement, header treatment
+3. **Panel Styling** — KPI card style, table header behavior, chart background opacity
+4. **Visual Elements** — sparkline style, border weights, corner radius, status color intensity
+
+Structured JSON input remains accepted — this adds a natural language path on top of it, not a replacement.
+
+---
+
+### The Hive
+
+A community contribution mechanism for sharing agent learning across Splunk Ninja installations.
+
+Three contribution types:
+
+- **Sanitized apps** — dashboard `.json` files with all SPL queries removed (structure and panel layout only, no data, no index names). Useful for seeing layout and organization patterns from real production dashboards.
+- **Anti-patterns and memories** — additions to agent anti-pattern lists and CLAUDE.md conventions, sourced from real `/dash:studio:fix` cycles. Structured as a pull request format: problem description, root cause, fix, and the specific rule added to which agent file.
+- **Diagnostics** — aggregated, anonymized records of which validator checks fire most often across the community. Informs which agent instructions to strengthen.
+
+The hive is a git repository. Contributing means opening a PR. Pulling means running a command that merges community-sourced anti-patterns into your local agent files.
+
+---
+
+### README Banner
+
+The current banner was the first iteration. It should be replaced with something that reflects the design sensibility of the project — neumorphic, aurora-accented, technical rather than illustrative. Candidate approaches: generated asset that uses the Splunk Classic theme's actual color palette, or a terminal-style render of the pipeline diagram.
 
 ---
 
