@@ -20,10 +20,10 @@ A four-agent pipeline that turns a prompt into a deployed, production-ready dash
 
 | Agent             | What it does                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
-| **Builder**       | Decomposes user prompt, discovers required data via MCP, constructs searches per panel and the full dashboard structure |
-| **Optimizer**     | Consolidates and Optimizes searches, removes dead data sources, renames IDs, and benchmarks searches to auto-set the default time window |
+| **Builder**       | Decomposes user prompt, discovers required data via MCP, constructs initial rough searches per panel and the full dashboard structure |
 | **Viz Tuner**     | Reads each panel's intent and configures visualization options — sparklines, axes, legends, null handling, number formatting |
-| **Theme Builder** | Assigns colors semantically based on an AI-infused theming system |
+| **Optimizer**     | Holistically consolidates searches into as few base searches as possible, then connects 1 panel per chain search pulling from the optimized base. Optimizer then uses an algorithm and and live-testing the searches to set an optimal default time range so the dashboard loads quick out of the box. Removes dead data sources, makes IDs meaningful, and cleans up cruft Dashboard Studio otherwise leaves around. 
+| **Theme Builder** | Generates new production themes on demand via a three-stage pipeline: Color Science expands a seed color or text description into a full 32-color palette using OKLCH hue rotation and perceptual contrast math; Design Trend translates a style descriptor into an `instructions` override array that encodes design systems as swappable data — the aurora/neumorphic rules, glassmorphic depth, enterprise clean — so adding a new design language means editing a JSON file, not the agent; Layout & Panels calibrates shapes, card radii, and viz defaults to the palette's luminance profile. When applying a theme, the agent reads every panel's title and SPL to classify semantic intent — error panels get `status.critical`, latency KPIs get inverted trend colors, `log_level` fields get the semantic log-level mapping — then guarantees zero `#000000` placeholders remain. |
 
 Run the whole pipeline with one command:
 
@@ -115,9 +115,9 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 #### Theme Engine
 
 - `/dash:studio:theme create` — prompt-driven three-stage theme generation pipeline: describe a style (or pass a `--url` or `--hex` seed color) and get a complete production theme in seconds.
-  - **Stage 1 — Color Science** (`theme-color-palette` agent): expands a seed into a full 32-color series palette using OKLCH-based hue rotation, semantic role detection, and perceptual contrast enforcement.
-  - **Stage 2 — Design Trend** (`theme-design-trend` agent): generates the `instructions` override array and `designSystem` block from curated design language references (neumorphic, glassmorphic, aurora, enterprise, minimal, etc.).
-  - **Stage 3 — Layout & Panels** (`theme-layout-panels` agent): produces `shapes`, `layout`, `vizDefaults`, and `panelOverrides` calibrated to the palette's luminance and hue.
+    - **Stage 1 — Color Science** (`theme-color-palette` agent): expands a seed into a full 32-color series palette using OKLCH-based hue rotation, semantic role detection, and perceptual contrast enforcement.
+    - **Stage 2 — Design Trend** (`theme-design-trend` agent): generates the `instructions` override array and `designSystem` block from curated design language references (neumorphic, glassmorphic, aurora, enterprise, minimal, etc.).
+    - **Stage 3 — Layout & Panels** (`theme-layout-panels` agent): produces `shapes`, `layout`, `vizDefaults`, and `panelOverrides` calibrated to the palette's luminance and hue.
 - `color-engine.py` — standalone OKLCH color math library used by the pipeline for gamut-safe expansion, contrast checking, and palette serialization.
 - `references/design-style-guide.md` — 750-line design reference covering color theory, OKLCH math, Dashboard Studio color binding points, and anti-patterns. Embedded in pipeline agents at startup.
 - 2 new themes shipped: **Ocean Glass** (glassmorphic teal/aqua), **A Sunny Beach Day** (warm coastal palette).
