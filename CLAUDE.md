@@ -212,15 +212,15 @@ scripts/                validate-dashboard.py, deploy-dashboard.sh
 
 ### Output Files
 
-All output follows the naming convention: `<name>-<theme>-v<NNNN>`
+All output follows the naming convention: `<name>-<theme>-v<N>`
 
 - `<name>`: dashboard base name (lowercase, hyphens, no underscores)
 - `<theme>`: applied theme name (lowercase, hyphens), or `default` if unthemed
-- `v<NNNN>`: zero-padded 4-digit version, auto-incremented per base name + theme pair
+- `v<N>`: version number (no leading zeroes), auto-incremented per base name + theme pair
 
 Examples:
-- JSON: `apps/<app>/dashboards/splunk-usage-stats-liquidglass-v0001.json`
-- XML: `apps/<app>/dashboards/splunk-usage-stats-liquidglass-v0001.xml`
+- JSON: `apps/<app>/dashboards/splunk-usage-stats-liquidglass-v1.json`
+- XML: `apps/<app>/dashboards/splunk-usage-stats-liquidglass-v1.xml`
 
 The deploy script (`scripts/deploy-dashboard.sh`) auto-increments the version by querying Splunk REST for existing views matching `<name>-<theme>-v*`.
 

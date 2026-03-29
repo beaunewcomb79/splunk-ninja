@@ -11,15 +11,15 @@
 #   name             - Dashboard base name (lowercase, hyphens)
 #   theme            - Theme name (lowercase, hyphens) or "default"
 #   --auto           - Auto-generate versioned name from JSON filename
-#                      (filename must follow <name>-<theme>-v<NNNN>.json convention)
+#                      (filename must follow <name>-<theme>-v<N>.json convention)
 #   dark|light       - Optional XML theme attribute (default: dark)
 #
 # The script auto-increments the version number by querying Splunk for existing
 # views matching <name>-<theme>-v*. If --auto is used, the name and theme are
 # parsed from the JSON filename.
 #
-# Naming convention: <name>-<theme>-v<NNNN>
-#   e.g., splunk-usage-stats-liquidglass-v0001
+# Naming convention: <name>-<theme>-v<N>
+#   e.g., splunk-usage-stats-liquidglass-v1
 #
 # Environment variables:
 #   SPLUNK_HOST  - Splunk host (default: localhost)
@@ -38,7 +38,7 @@ if [[ $# -lt 2 ]]; then
     echo ""
     echo "Examples:"
     echo "  $0 apps/splunk-ninja/dashboards/my-dash.json my-dash liquidglass"
-    echo "  $0 apps/splunk-ninja/dashboards/my-dash-liquidglass-v0001.json --auto"
+    echo "  $0 apps/splunk-ninja/dashboards/my-dash-liquidglass-v1.json --auto"
     exit 1
 fi
 
@@ -74,14 +74,14 @@ ENDPOINT="/servicesNS/nobody/${SPLUNK_APP}/data/ui/views"
 if [[ "$1" == "--auto" ]]; then
     shift
     XML_THEME="${1:-dark}"
-    # Parse from filename: <name>-<theme>-v<NNNN>.json
+    # Parse from filename: <name>-<theme>-v<N>.json
     BASENAME=$(basename "$JSON_FILE" .json)
-    if [[ "$BASENAME" =~ ^(.+)-([a-z][a-z0-9-]*)-v([0-9]{4})$ ]]; then
+    if [[ "$BASENAME" =~ ^(.+)-([a-z][a-z0-9-]*)-v([0-9]+)$ ]]; then
         DASH_BASE="${BASH_REMATCH[1]}"
         DASH_THEME="${BASH_REMATCH[2]}"
         echo "Auto-detected: base=$DASH_BASE theme=$DASH_THEME"
     else
-        echo "Error: Filename '$BASENAME' doesn't match <name>-<theme>-v<NNNN> convention."
+        echo "Error: Filename '$BASENAME' doesn't match <name>-<theme>-v<N> convention."
         echo "Use explicit: $0 <file> <name> <theme>"
         exit 1
     fi
@@ -104,7 +104,7 @@ try:
     data = json.load(sys.stdin)
     entries = data.get('entry', [])
     versions = []
-    pattern = re.compile(r'-v(\d{4})$')
+    pattern = re.compile(r'-v(\d+)$')
     for e in entries:
         m = pattern.search(e['name'])
         if m:
@@ -115,8 +115,8 @@ except:
 " 2>/dev/null)
 
 NEXT_VERSION=$((MAX_VERSION + 1))
-DASH_NAME=$(printf "%s-%s-v%04d" "$DASH_BASE" "$DASH_THEME" "$NEXT_VERSION")
-echo "Deploying as: ${DASH_NAME} (version $(printf "v%04d" "$NEXT_VERSION"))"
+DASH_NAME=$(printf "%s-%s-v%d" "$DASH_BASE" "$DASH_THEME" "$NEXT_VERSION")
+echo "Deploying as: ${DASH_NAME} (version $(printf "v%d" "$NEXT_VERSION"))"
 
 # --- Validate input ---
 if [[ ! -f "$JSON_FILE" ]]; then
@@ -188,7 +188,7 @@ if [[ "$RESP_CODE" == "200" || "$RESP_CODE" == "201" ]]; then
     echo "Success! Dashboard deployed."
     echo ""
     echo "  Name:    ${DASH_NAME}"
-    echo "  Version: $(printf "v%04d" "$NEXT_VERSION")"
+    echo "  Version: $(printf "v%d" "$NEXT_VERSION")"
     echo "  View at: http://${SPLUNK_HOST}:8000/app/${SPLUNK_APP}/${DASH_NAME}"
 else
     echo "Error (HTTP ${RESP_CODE}):"

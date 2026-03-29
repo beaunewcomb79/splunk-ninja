@@ -11,7 +11,7 @@
       | eval updated=strftime(strptime(updated, "%Y-%m-%dT%H:%M:%S%z"), "%Y-%m-%d %H:%M")
       | eval raw_xml=coalesce('eai:data', "")
       | eval is_studio=if(match(raw_xml, "dashboard.*version.*2"), "Studio", "Classic")
-      | rex field=name "^(?&lt;base_name&gt;.+?)-(?&lt;theme&gt;[a-z][\w-]*)-v(?&lt;version&gt;\d{4})$"
+      | rex field=name "^(?&lt;base_name&gt;.+?)-(?&lt;theme&gt;[a-z][\w-]*)-v(?&lt;version&gt;\d+)$"
       | eval base_name=coalesce(base_name, name)
       | eval theme=coalesce(theme, "-")
       | eval version=coalesce(version, "-")
@@ -96,7 +96,7 @@
         <p style="color: #999; font-size: 13px; text-align: center; padding: 10px;">
           Click any row to open that dashboard. Dashboards are deployed via
           <code>/dash:studio:deploy</code> in Claude Code. Naming convention:
-          <code>&lt;name&gt;-&lt;theme&gt;-v&lt;NNNN&gt;</code>
+          <code>&lt;name&gt;-&lt;theme&gt;-v&lt;N&gt;</code>
         </p>
       </html>
     </panel>

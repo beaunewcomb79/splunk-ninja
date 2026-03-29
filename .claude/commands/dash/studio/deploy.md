@@ -10,11 +10,11 @@ If no file path provided, list `apps/**/dashboards/*.json` and ask which to depl
 
 ## Naming Convention
 
-Dashboard names follow the format: `<name>-<theme>-v<NNNN>`
+Dashboard names follow the format: `<name>-<theme>-v<N>`
 
 - `<name>`: dashboard base name (lowercase, hyphens)
 - `<theme>`: theme name (lowercase, hyphens), or "default" if unthemed
-- `v<NNNN>`: auto-incremented version per name+theme pair
+- `v<N>`: auto-incremented version number (no leading zeroes) per name+theme pair
 
 The deploy script auto-increments the version by querying Splunk REST for existing views.
 
