@@ -1,16 +1,14 @@
 [ninja_ml_gateway]
-param.gateway_url = <string>
-    * URL of the Ninja ML Agent Gateway
-    * Default: https://agent-gateway:8443
+param.connection = <string>
+    * Name of the gateway connection to use (from Configuration page)
+    * Maps to a record in the ninja_gateway_connections KV Store collection
+    * Default: default
 
 param.module = <string>
-    * Target module for analysis (drift, data_quality, ml_lifecycle, es, feedback)
-    * Default: drift
+    * Target module: auto, drift, data_quality, ml_lifecycle, es, feedback
+    * "auto" lets the gateway decide based on search content
+    * Default: auto
 
 param.severity_threshold = <string>
     * Minimum severity to report (info, low, medium, high, critical)
     * Default: medium
-
-param.gateway_token = <string>
-    * Bearer token for gateway authentication
-    * Optional: can also be set via GATEWAY_TOKEN environment variable

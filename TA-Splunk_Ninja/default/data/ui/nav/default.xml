@@ -1,0 +1,5 @@
+<nav search_view="search">
+  <view name="status" default="true" label="Status" />
+  <view name="setup" label="Configuration" />
+  <view name="search" />
+</nav>
