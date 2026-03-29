@@ -166,11 +166,76 @@
                 }
             ]
         },
-        "viz_readme": {
+        "viz_intro": {
             "type": "splunk.markdown",
             "options": {
-                "markdown": "# Splunk Ninja\n\n**Specialized agents for Splunk engineering \u2014 dashboards, ML analytics, and data operations.**\n\nSplunk Ninja is a system of highly specialized agents trained on official Splunk specs, guides, and best practices, and working together to help you do more of what you love to do. Engineer. Really. Cool. Stuff.\n\n---\n\n## ML Analytics Suite\n\nYour Splunk data is already telling you what's wrong. This suite makes sure you hear it.\n\nA Docker-based Agent Gateway sits alongside your Splunk environment and listens for alert webhooks. When a scheduled search fires, the TA-Splunk\\_Ninja alert action ships the results to the gateway, where a hook router dispatches them to the right analytical module. Claude drives a full ML investigation \u2014 choosing which statistical tests to run, calling Python functions to do the math, interpreting what the numbers mean, and writing structured findings back into Splunk via HEC. The results land in `index=ml_analytics`, immediately searchable, alertable, and dashboardable alongside everything else. Claude does the thinking. Python does the math.\n\n```\nSplunk Scheduled Search \u2192 Alert fires \u2192 Custom Alert Action (TA-Splunk_Ninja) \u2192\n  Agent Gateway (Docker, FastAPI + Claude tool runner) \u2192\n    Hook Router dispatches to module agent \u2192\n      Claude reasons with ML tools \u2192 findings written to Splunk via HEC\n```\n\n### Modules\n\n| Module | What it does |\n| ------ | ------------ |\n| **Drift Detection** | The foundation module. Watches any saved search for statistical drift in field distributions, volumes, and cardinality over time. Auto-profiles every field (numeric, categorical, text, timestamp) and runs the right test for each \u2014 KS tests and PSI for continuous fields, chi-squared for categorical, z-score for volume. Detects changepoints with PELT, spots seasonality shifts with FFT decomposition, and computes Jensen-Shannon divergence and Wasserstein distance to quantify exactly how much a distribution has moved. Baselines roll forward in KV Store so the system adapts to legitimate change while flagging the surprises. |\n| **Anomaly Detection** | Profiles your data with Isolation Forest, Z-Score, MAD, DBSCAN, and Local Outlier Factor. For deeper signals, optional autoencoder models catch reconstruction anomalies that statistical methods miss, and LSTM sequence models learn your normal temporal patterns so deviations stand out. Graceful degradation \u2014 if PyTorch isn't installed, the core sklearn-based detectors run without it. |\n| **Log Intelligence** | Mines log templates from raw events using Drain3, clusters semantically similar messages with sentence-transformer embeddings, extracts entities (IPs, hostnames, paths, error codes) and regex patterns automatically, and surfaces TF-IDF and vocabulary shifts that indicate something new is happening in your log stream. Template drift detection compares current log structure against baseline \u2014 new templates appearing or old ones vanishing is often the earliest signal of a deployment problem. |\n| **Causal Analysis** | Goes beyond correlation. Granger causality tests (implemented with numpy OLS, no statsmodels dependency) establish temporal precedence between metrics. Bayesian networks map probable root-cause chains. NetworkX correlation graphs rank nodes by PageRank to surface the fields most likely *driving* an anomaly rather than just reacting to it. When drift is detected across multiple fields, the causal layer tells you which one started it. |\n\n### Architecture\n\nThe gateway is a single Docker container running FastAPI + the Anthropic tool runner. Each module is a Python class that defines a Claude system prompt and a set of `@beta_tool`-decorated functions wrapping the ML library. When a task arrives, the router spawns a Claude session with that module's prompt and tools. Claude decides which analyses to run, calls them, interprets the results, and writes findings \u2014 all in one agentic loop. An asyncio semaphore caps concurrent agents (default 3) so API rate limits are never an issue.\n\n**ML library (14 modules, ~3,700 lines):**\n\n| Layer | Modules | Dependencies |\n| ----- | ------- | ------------ |\n| **Core** | statistics, drift, anomaly, timeseries, features | numpy, scipy, scikit-learn |\n| **Deep Learning** | autoencoder, sequence, embeddings | torch, sentence-transformers (optional) |\n| **NLP** | log\\_clustering, text\\_analysis, similarity | drain3 (optional) |\n| **Causal** | causality, correlation\\_graph, bayesian | networkx, pgmpy (optional) |\n\nInstall what you need: `pip install ninja-ml[deep,nlp,causal]` or just `pip install ninja-ml` for the core.\n\n### Commands\n\n```\n/ml:gateway:start          # Start the Agent Gateway Docker container\n/ml:gateway:status         # Check gateway health and module status\n/ml:drift:watch <search>   # Put a saved search under continuous drift monitoring\n/ml:drift:status           # Show all active monitors and recent findings\n/ml:drift:report <search>  # Generate an ad-hoc drift report on demand\n```\n\n---\n\n## Dashboard Creator\n\nA four-agent pipeline that turns a prompt into a deployed, production-ready dashboard:\n\n| Agent | What it does |\n| ----- | ------------ |\n| **Builder** | Kicks off with an interactive planning session. Then queries Splunk to discover available indexes and fields, asks focused questions about panels, filters, tabs, and thresholds, then confirms a plan. Provide it specific searches and it'll build on them, or derive its own from your intent. Constructs the initial data layer panel layout. |\n| **Viz Tuner** | Reads every panel's title, underLabel, and query shape to classify its intent \u2014 error, latency, volume, ranking, trend, composition \u2014 then maps that intent to the right visualization options automatically. A latency KPI gets an absolute trend delta, not a percentage. A stacked status chart becomes stacked100 so proportion isn't buried by volume. Ships with 14 hard-coded anti-pattern fixes that run silently \u2014 including the one that catches nearly everyone: sparklines on stats-based single values have no `_time` field and are always blank. Flags the things it can't infer rather than guessing. |\n| **Optimizer** | Holistically analyzes every data source in the dashboard and consolidates into as few as possible, then creates and connects chain searches to each panel. Optimizer then uses an algorithm and live-tests the searches using your live Splunk environment, to set an optimal default time range. The outcome is a dashboard that loads quick and lights up like a christmas tree right out of the gate. Optimizer also removes dead data sources, makes IDs meaningful, and cleans up cruft Dashboard Studio otherwise leaves around. Run your existing dashboards through it and see the difference! |\n| **Theme Builder** | Creates production themes from a text description, a hex seed, or a URL to a color palette \u2014 via a three-stage pipeline: Color Science (OKLCH hue rotation, perceptual contrast), Design Trend (translates a style like \"neumorphic\" or \"glassmorphic\" into a swappable rule set the agent executes, so new design languages are data, not code), and Layout & Panels. When applying, it reads every panel's title and query to semantically match colors to meaning and panel intent. |\n| **Validator** | The heart of the iterative self-improvement loop. Gatekeeps quality through strict spec adherence checks, verifying structural facts against Splunk as a golden source of truth. Validator catches the hallucinations and context drift that accumulate across a long pipeline before they ever reach your environment. If a product fails validation, it gets sent back to the agent that did the work to be fixed. Once it passes validation, the worker is notified and updates its specialized memory with the correct approach for next time. |\n\nRun the whole pipeline with one command:\n\n```\n/dash:studio:create a security overview showing failed logins, auth activity, and top offenders\n```\n\nSplunk Ninja confirms a plan with you, then runs build \u2192 optimize \u2192 tune \u2192 theme \u2192 validate and hands you deployment-ready dashboards.\n\n---\n\n## Documentation\n\n| | |\n| --- | --- |\n| **[Setup & Deployment](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/setup.md)** | MCP configuration, all deployment options, and project structure |\n| **[Agents](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/agents.md)** | How each pipeline agent works, how the system improves itself, and the context engineering that keeps agents sharp |\n| **[Commands](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/commands.md)** | Full command reference \u2014 dashboard pipeline, themes, metadata, deployment |\n| **[Themes & Templates](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/themes.md)** | 9 built-in themes including the aurora/neumorphic design system, and 7 starter templates |\n\n---\n\n## Roadmap\n\n- **Design Assistant** \u2014 Screenshot a dashboard, get visual critique translated into agent directives automatically\n- **Deep Feedback** \u2014 Turn \"this feels off\" into a structured change spec through guided probing questions\n- **Git CI/CD** \u2014 Pre-commit validation, push-triggered testing, merge-triggered deploy \u2014 no new manual steps\n- **Environment Setup Wizard** \u2014 Zero-friction first run: detect environment, configure MCP, warm metadata cache, confirm everything works\n- ~~Prompt-Driven Themes~~ \u2713 shipped in v0.0.4\n- **Positive Pattern Reinforcement** \u2014 Rewrite agent anti-pattern rules as positive construction patterns so the system scales without degrading\n- **The Hive** \u2014 Community-shared patterns, sanitized dashboard layouts, and aggregated diagnostics that improve every installation",
-                "textColor": "#E8EEF2"
+                "markdown": "A four-agent pipeline that turns a prompt into a deployed, production-ready dashboard. Describe what you need in plain language — the Builder connects to your Splunk environment, discovers what data is available, and walks you through a planning conversation. Once you confirm the plan, the pipeline runs automatically.\n\n**Describe** → **Plan** → **Build** → **Optimize** → **Theme** → **Validate** → **Deploy**",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_agent_builder": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Builder\n\nKicks off with an interactive planning session. Queries Splunk to discover available indexes and fields, asks focused questions about panels, filters, tabs, and thresholds, then confirms a plan. Provide it specific searches and it'll build on them, or derive its own from your intent. Constructs the initial data layer and panel layout.",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_agent_tuner": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Viz Tuner\n\nReads every panel's title, underLabel, and query shape to classify its intent — error, latency, volume, ranking, trend, composition — then maps that intent to the right visualization options automatically. A latency KPI gets an absolute trend delta, not a percentage. A stacked status chart becomes stacked100 so proportion isn't buried by volume. Ships with 14 anti-pattern fixes that run silently.",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_agent_optimizer": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Optimizer\n\nHolistically analyzes every data source and consolidates into as few as possible, then creates and connects chain searches to each panel. Live-tests searches against your Splunk environment to set an optimal default time range. Removes dead data sources, makes IDs meaningful, and cleans up cruft Dashboard Studio otherwise leaves around.",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_agent_theme": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Theme Builder\n\nCreates production themes from a text description, a hex seed, or a URL to a color palette — via a three-stage pipeline: Color Science (OKLCH hue rotation, perceptual contrast), Design Trend (translates styles like \"neumorphic\" or \"glassmorphic\" into swappable rule sets), and Layout & Panels. When applying, it reads every panel's title and query to semantically match colors to meaning.",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_agent_validator": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Validator\n\nGatekeeps quality through strict spec adherence checks, verifying structural facts against Splunk as a golden source of truth. Catches the hallucinations and context drift that accumulate across a long pipeline before they reach your environment. If a product fails validation, it gets sent back to the agent that did the work to be fixed. Once it passes, the agent updates its specialized memory with the correct approach for next time.",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_commands": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Commands\n\n**/dash:studio:create** — Build a new dashboard from a text description. Runs the full pipeline: plan → build → optimize → tune → theme → validate.\n\n**/dash:studio:update** — Modify an existing dashboard with specific changes (add panels, change queries, swap themes).\n\n**/dash:studio:optimize** — Consolidate searches, remove orphans, rename IDs, and benchmark time ranges on an existing dashboard.\n\n**/dash:studio:theme** — Browse, apply, or create color themes. Supports built-in themes, custom generation from prompts or palette URLs.\n\n**/dash:studio:validate** — Run structural validation, optionally testing against the live Splunk REST API.\n\n**/dash:studio:fix** — Diagnose and fix dashboard issues. Entry point for the self-learning feedback loop.\n\n**/dash:studio:deploy** — Deploy to Splunk with a validation gate. Handles app creation, nav registration, and reload.\n\n**/dash:studio:pull** — Pull a deployed dashboard from Splunk back to local files.",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_output_desc": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Builder Output\n\nThe **Builder Output** tab lists every dashboard deployed to this app. Dashboards follow the naming convention `name--theme--vN` so each theme variant and version is tracked separately.\n\nUse the **Dashboard** and **Theme** dropdowns to filter. Click any row to open that dashboard in a new tab.",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
+            }
+        },
+        "viz_docs": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Documentation\n\n- [Command Reference](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/commands.md) — full list of all commands with usage examples\n- [Agent Documentation](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/agents.md) — how each pipeline agent works\n- [Themes & Templates](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/themes.md) — built-in themes and starter templates\n- [Setup & Deployment](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/setup.md) — MCP configuration and project structure",
+                "textColor": "#E8EEF2",
+                "backgroundColor": "#141A1E"
             }
         }
     },
@@ -231,13 +296,93 @@
                 },
                 "structure": [
                     {
-                        "item": "viz_readme",
+                        "item": "viz_intro",
                         "type": "block",
                         "position": {
                             "x": 0,
                             "y": 0,
                             "w": 1440,
-                            "h": 2800
+                            "h": 120
+                        }
+                    },
+                    {
+                        "item": "viz_agent_builder",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 130,
+                            "w": 720,
+                            "h": 260
+                        }
+                    },
+                    {
+                        "item": "viz_agent_tuner",
+                        "type": "block",
+                        "position": {
+                            "x": 720,
+                            "y": 130,
+                            "w": 720,
+                            "h": 260
+                        }
+                    },
+                    {
+                        "item": "viz_agent_optimizer",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 400,
+                            "w": 720,
+                            "h": 240
+                        }
+                    },
+                    {
+                        "item": "viz_agent_theme",
+                        "type": "block",
+                        "position": {
+                            "x": 720,
+                            "y": 400,
+                            "w": 720,
+                            "h": 240
+                        }
+                    },
+                    {
+                        "item": "viz_agent_validator",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 650,
+                            "w": 1440,
+                            "h": 200
+                        }
+                    },
+                    {
+                        "item": "viz_commands",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 860,
+                            "w": 1440,
+                            "h": 380
+                        }
+                    },
+                    {
+                        "item": "viz_output_desc",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 1250,
+                            "w": 720,
+                            "h": 220
+                        }
+                    },
+                    {
+                        "item": "viz_docs",
+                        "type": "block",
+                        "position": {
+                            "x": 720,
+                            "y": 1250,
+                            "w": 720,
+                            "h": 220
                         }
                     }
                 ]
