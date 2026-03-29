@@ -1,261 +1,195 @@
-<dashboard version="1.1" hideEdit="true">
-  <label>Dashboard Builder</label>
-  <description>Build, theme, and manage production-ready Splunk dashboards.</description>
-
-  <search id="base_dashboards">
-    <query>
-      | rest /servicesNS/-/splunk-ninja/data/ui/views splunk_server=local
-      | search isDashboard=1 isVisible=1 eai:type="views" eai:acl.app="splunk-ninja"
-      | eval label=coalesce(label, title)
-      | eval name=title
-      | eval updated=strftime(strptime(updated, "%Y-%m-%dT%H:%M:%S%z"), "%Y-%m-%d %H:%M")
-      | eval raw_xml=coalesce('eai:data', "")
-      | eval is_studio=if(match(raw_xml, "dashboard.*version.*2"), "Studio", "Classic")
-      | rex field=name "^(?&lt;base_name&gt;.+?)--(?&lt;theme&gt;.+?)--v(?&lt;version&gt;\d+)$"
-      | eval base_name=coalesce(base_name, name)
-      | eval theme=coalesce(theme, "-")
-      | eval version=coalesce(version, "-")
-      | eval view_url="/app/splunk-ninja/".name
-      | where name!="ml_data_monitoring" AND name!="dashboard_builder" AND name!="builder_output" AND name!="setup" AND name!="status" AND name!="search"
-      | sort base_name theme -version
-      | table base_name label theme version is_studio updated view_url name
-    </query>
-    <earliest>-24h</earliest>
-    <latest>now</latest>
-  </search>
-
-  <!-- Tab selector -->
-  <fieldset submitButton="false" autoRun="true">
-    <input type="radio" token="tab" searchWhenChanged="true">
-      <label></label>
-      <choice value="overview">Overview</choice>
-      <choice value="dashboards">Builder Output</choice>
-      <default>overview</default>
-    </input>
-  </fieldset>
-
-  <!-- ============================================================ -->
-  <!-- Tab 1: Dashboard Builder overview                            -->
-  <!-- ============================================================ -->
-  <row depends="$show_overview$">
-    <panel>
-      <html>
-        <div style="max-width: 800px; margin: 0 auto; padding: 10px 0;">
-          <h1 style="font-size: 26px; color: #333; margin-bottom: 8px;">Dashboard Builder</h1>
-          <p style="font-size: 15px; color: #666; line-height: 1.7; margin-bottom: 30px;">
-            Describe what you want to see and the pipeline builds it. A team of specialized agents handles everything from
-            data discovery to deployment — each focused on one thing and doing it well.
-          </p>
-
-          <div style="background: #f7f8fa; border-radius: 8px; padding: 24px; margin-bottom: 24px;">
-            <h2 style="font-size: 18px; color: #333; margin-top: 0;">How it works</h2>
-            <p style="color: #555; line-height: 1.7;">
-              You describe what you need in plain language. The Builder agent connects to your Splunk environment,
-              discovers what data is available, and walks you through a planning conversation — asking about
-              the panels, filters, and thresholds that matter to you. Once you confirm the plan, the pipeline runs automatically.
-            </p>
-            <div style="display: flex; align-items: center; gap: 12px; margin: 20px 0; flex-wrap: wrap;">
-              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Describe</span>
-              <span style="color: #999;">&#8594;</span>
-              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Plan</span>
-              <span style="color: #999;">&#8594;</span>
-              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Build</span>
-              <span style="color: #999;">&#8594;</span>
-              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Optimize</span>
-              <span style="color: #999;">&#8594;</span>
-              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Theme</span>
-              <span style="color: #999;">&#8594;</span>
-              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Validate</span>
-              <span style="color: #999;">&#8594;</span>
-              <span style="background: #53a051; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Deploy</span>
-            </div>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
-            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
-              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Intelligent Search Architecture</h3>
-              <p style="color: #555; font-size: 14px; line-height: 1.6;">
-                Every query is tested against your live Splunk environment before it makes it into a panel.
-                The Optimizer consolidates duplicate searches into a shared architecture so dashboards
-                load fast — then benchmarks each search across multiple time windows to find the
-                tightest range where everything still renders.
-              </p>
-            </div>
-            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
-              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Semantic Color and Design</h3>
-              <p style="color: #555; font-size: 14px; line-height: 1.6;">
-                Colors aren't random. The Theme Builder reads each panel's purpose — what it measures
-                and why it matters — then assigns colors that reinforce meaning. Errors get attention.
-                Healthy metrics blend in. Choose from built-in themes or describe your own style and
-                get a complete design system generated from a single prompt.
-              </p>
-            </div>
-            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
-              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Visualization Tuning</h3>
-              <p style="color: #555; font-size: 14px; line-height: 1.6;">
-                Each panel gets visualization options matched to what it's showing. A latency KPI
-                gets an absolute trend delta, not a percentage. A status breakdown uses proportional
-                stacking so you see the ratio, not just the volume. Known anti-patterns are caught
-                and fixed automatically before you ever see them.
-              </p>
-            </div>
-            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
-              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Versioning and Reproducibility</h3>
-              <p style="color: #555; font-size: 14px; line-height: 1.6;">
-                Every build saves a plan file so dashboards can be recreated or updated later.
-                Each deployment is versioned — apply a new theme and it ships as a new version
-                alongside the original. Nothing is ever overwritten.
-              </p>
-            </div>
-          </div>
-
-          <div style="background: #f0f5ff; border-radius: 8px; padding: 20px; border-left: 4px solid #0070c0; margin-bottom: 24px;">
-            <h3 style="font-size: 15px; color: #333; margin-top: 0;">Commands</h3>
-            <p style="color: #555; font-size: 14px; line-height: 1.6;">
-              Open Claude Code in the Splunk Ninja project directory and run:
-            </p>
-            <div style="margin: 12px 0;">
-              <p style="color: #555; font-size: 13px; margin-bottom: 4px; font-weight: 600;">Build a dashboard:</p>
-              <code style="background: #e8eef5; padding: 6px 12px; border-radius: 4px; font-size: 13px; display: block;">
-                /dash:studio:create monitoring dashboard showing event volume, error rates, and top sourcetypes
-              </code>
-            </div>
-            <div style="margin: 12px 0;">
-              <p style="color: #555; font-size: 13px; margin-bottom: 4px; font-weight: 600;">Create a custom theme:</p>
-              <code style="background: #e8eef5; padding: 6px 12px; border-radius: 4px; font-size: 13px; display: block;">
-                /dash:studio:theme create a dark neumorphic theme with deep blue accents
-              </code>
-            </div>
-          </div>
-
-          <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
-            <h3 style="font-size: 15px; color: #333; margin-top: 0;">Documentation</h3>
-            <p style="color: #555; font-size: 14px; line-height: 1.8;">
-              <a href="https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/commands.md" target="_blank" style="color: #0070c0;">Command Reference</a> — full list of all dashboard and theme commands<br/>
-              <a href="https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/agents.md" target="_blank" style="color: #0070c0;">Agent Documentation</a> — how the pipeline agents work and the context engineering behind them<br/>
-              <a href="https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/themes.md" target="_blank" style="color: #0070c0;">Themes &amp; Templates</a> — built-in themes, design systems, and starter templates
-            </p>
-          </div>
-        </div>
-      </html>
-    </panel>
-  </row>
-
-  <!-- ============================================================ -->
-  <!-- Tab 2: Dashboards listing                                    -->
-  <!-- ============================================================ -->
-
-  <!-- Filters -->
-  <row depends="$show_dashboards$">
-    <panel>
-      <input type="dropdown" token="filter_dashboard" searchWhenChanged="true">
-        <label>Dashboard</label>
-        <choice value="*">All</choice>
-        <default>*</default>
-        <search base="base_dashboards">
-          <query>| stats count by base_name | fields base_name</query>
-        </search>
-        <fieldForLabel>base_name</fieldForLabel>
-        <fieldForValue>base_name</fieldForValue>
-      </input>
-      <input type="dropdown" token="filter_theme" searchWhenChanged="true">
-        <label>Theme</label>
-        <choice value="*">All</choice>
-        <default>*</default>
-        <search base="base_dashboards">
-          <query>| search theme!= "-" | stats count by theme | fields theme</query>
-        </search>
-        <fieldForLabel>theme</fieldForLabel>
-        <fieldForValue>theme</fieldForValue>
-      </input>
-    </panel>
-  </row>
-
-  <!-- Summary stats -->
-  <row depends="$show_dashboards$">
-    <panel>
-      <single>
-        <search base="base_dashboards">
-          <query>| stats dc(base_name) as count</query>
-        </search>
-        <option name="underLabel">Dashboards</option>
-        <option name="colorMode">block</option>
-        <option name="rangeColors">["#53a051","#53a051"]</option>
-        <option name="rangeValues">[0]</option>
-        <option name="useColors">true</option>
-      </single>
-    </panel>
-    <panel>
-      <single>
-        <search base="base_dashboards">
-          <query>| stats count</query>
-        </search>
-        <option name="underLabel">Total Versions</option>
-      </single>
-    </panel>
-    <panel>
-      <single>
-        <search base="base_dashboards">
-          <query>| stats dc(theme) as count | where count > 0</query>
-        </search>
-        <option name="underLabel">Themes</option>
-      </single>
-    </panel>
-    <panel>
-      <single>
-        <search base="base_dashboards">
-          <query>| sort -updated | head 1 | eval count=updated | fields count</query>
-        </search>
-        <option name="underLabel">Last Updated</option>
-      </single>
-    </panel>
-  </row>
-
-  <!-- Dashboard table -->
-  <row depends="$show_dashboards$">
-    <panel>
-      <title>Dashboards</title>
-      <table>
-        <search base="base_dashboards">
-          <query>
-            | search base_name="$filter_dashboard$" theme="$filter_theme$"
-            | eval Label=label
-            | eval Theme=theme
-            | eval Version="v".version
-            | eval Type=is_studio
-            | eval Updated=updated
-            | table Label Theme Version Type Updated name
-          </query>
-        </search>
-        <option name="count">50</option>
-        <option name="drilldown">row</option>
-        <option name="rowNumbers">false</option>
-        <option name="wrap">true</option>
-        <drilldown>
-          <link target="_blank">/app/splunk-ninja/$row.name$</link>
-        </drilldown>
-      </table>
-    </panel>
-  </row>
-
-  <!-- Token logic: radio value drives show/hide tokens -->
-  <init>
-    <set token="show_overview">true</set>
-    <unset token="show_dashboards"></unset>
-  </init>
-
-  <search id="tab_handler">
-    <query>| makeresults | eval tab="$tab$"</query>
-    <done>
-      <condition match="$result.tab$==&quot;overview&quot;">
-        <set token="show_overview">true</set>
-        <unset token="show_dashboards"></unset>
-      </condition>
-      <condition match="$result.tab$==&quot;dashboards&quot;">
-        <unset token="show_overview"></unset>
-        <set token="show_dashboards">true</set>
-      </condition>
-    </done>
-  </search>
-
+<dashboard version="2" theme="dark">
+    <label>Dashboard Builder</label>
+    <description>Build, theme, and manage production-ready Splunk dashboards.</description>
+    <definition><![CDATA[
+{
+    "dataSources": {
+        "ds_dashboards": {
+            "type": "ds.search",
+            "options": {
+                "query": "| rest /servicesNS/-/splunk-ninja/data/ui/views splunk_server=local | search isDashboard=1 isVisible=1 eai:type=\"views\" eai:acl.app=\"splunk-ninja\" | eval label=coalesce(label, title) | eval name=title | eval updated=strftime(strptime(updated, \"%Y-%m-%dT%H:%M:%S%z\"), \"%Y-%m-%d %H:%M\") | eval raw_xml=coalesce('eai:data', \"\") | eval is_studio=if(match(raw_xml, \"dashboard.*version.*2\"), \"Studio\", \"Classic\") | rex field=name \"^(?<base_name>.+?)--(?<theme>.+?)--v(?<version>\\d+)$\" | eval base_name=coalesce(base_name, name) | eval theme=coalesce(theme, \"-\") | eval version=coalesce(version, \"-\") | where name!=\"ml_data_monitoring\" AND name!=\"dashboard_builder\" AND name!=\"builder_output\" AND name!=\"setup\" AND name!=\"status\" AND name!=\"search\" | sort base_name theme -version | table base_name label theme version is_studio updated name",
+                "queryParameters": {
+                    "earliest": "-24h",
+                    "latest": "now"
+                }
+            },
+            "name": "All Dashboards"
+        },
+        "ds_dashboard_count": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_dashboards",
+                "query": "| stats dc(base_name) as count"
+            },
+            "name": "Dashboard Count"
+        },
+        "ds_version_count": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_dashboards",
+                "query": "| stats count"
+            },
+            "name": "Version Count"
+        },
+        "ds_theme_count": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_dashboards",
+                "query": "| search theme!=\"-\" | stats dc(theme) as count"
+            },
+            "name": "Theme Count"
+        },
+        "ds_last_updated": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_dashboards",
+                "query": "| sort -updated | head 1 | eval count=updated | fields count"
+            },
+            "name": "Last Updated"
+        },
+        "ds_filtered": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_dashboards",
+                "query": "| search base_name=\"$input_dashboard$\" theme=\"$input_theme$\" | eval Label=label, Theme=theme, Version=\"v\".version, Type=is_studio, Updated=updated | table Label Theme Version Type Updated name"
+            },
+            "name": "Filtered Dashboards"
+        },
+        "ds_dashboard_names": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_dashboards",
+                "query": "| stats count by base_name | fields base_name"
+            },
+            "name": "Dashboard Names"
+        },
+        "ds_theme_names": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_dashboards",
+                "query": "| search theme!=\"-\" | stats count by theme | fields theme"
+            },
+            "name": "Theme Names"
+        }
+    },
+    "visualizations": {
+        "viz_overview": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "# Dashboard Builder\n\nDescribe what you want to see and the pipeline builds it. A team of specialized agents handles everything from data discovery to deployment — each focused on one thing and doing it well.\n\n---\n\n## How it works\n\nYou describe what you need in plain language. The Builder agent connects to your Splunk environment, discovers what data is available, and walks you through a planning conversation — asking about the panels, filters, and thresholds that matter to you. Once you confirm the plan, the pipeline runs automatically.\n\n**Describe** → **Plan** → **Build** → **Optimize** → **Theme** → **Validate** → **Deploy**\n\n---\n\n## What the pipeline does\n\n### Intelligent Search Architecture\nEvery query is tested against your live Splunk environment before it makes it into a panel. The Optimizer consolidates duplicate searches into a shared architecture so dashboards load fast — then benchmarks each search across multiple time windows to find the tightest range where everything still renders.\n\n### Semantic Color and Design\nColors aren't random. The Theme Builder reads each panel's purpose — what it measures and why it matters — then assigns colors that reinforce meaning. Errors get attention. Healthy metrics blend in. Choose from built-in themes or describe your own style and get a complete design system generated from a single prompt.\n\n### Visualization Tuning\nEach panel gets visualization options matched to what it's showing. A latency KPI gets an absolute trend delta, not a percentage. A status breakdown uses proportional stacking so you see the ratio, not just the volume. Known anti-patterns are caught and fixed automatically before you ever see them.\n\n### Versioning and Reproducibility\nEvery build saves a plan file so dashboards can be recreated or updated later. Each deployment is versioned — apply a new theme and it ships as a new version alongside the original. Nothing is ever overwritten.\n\n---\n\n## Commands\n\n**Build a dashboard:**\n```\n/dash:studio:create monitoring dashboard showing event volume, error rates, and top sourcetypes\n```\n\n**Create a custom theme:**\n```\n/dash:studio:theme create a dark neumorphic theme with deep blue accents\n```\n\n---\n\n## Documentation\n\n- [Command Reference](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/commands.md) — full list of all dashboard and theme commands\n- [Agent Documentation](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/agents.md) — how the pipeline agents work and the context engineering behind them\n- [Themes & Templates](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/themes.md) — built-in themes, design systems, and starter templates"
+            }
+        },
+        "viz_kpi_dashboards": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_dashboard_count" },
+            "options": { "underLabel": "Dashboards" }
+        },
+        "viz_kpi_versions": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_version_count" },
+            "options": { "underLabel": "Total Versions" }
+        },
+        "viz_kpi_themes": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_theme_count" },
+            "options": { "underLabel": "Themes" }
+        },
+        "viz_kpi_updated": {
+            "type": "splunk.singlevalue",
+            "dataSources": { "primary": "ds_last_updated" },
+            "options": { "underLabel": "Last Updated" }
+        },
+        "viz_table": {
+            "type": "splunk.table",
+            "dataSources": { "primary": "ds_filtered" },
+            "options": {
+                "count": 50
+            }
+        }
+    },
+    "inputs": {
+        "input_dashboard": {
+            "type": "input.dropdown",
+            "options": {
+                "items": [
+                    { "label": "All", "value": "*" }
+                ],
+                "defaultValue": "*",
+                "token": "input_dashboard"
+            },
+            "dataSources": { "primary": "ds_dashboard_names" },
+            "title": "Dashboard"
+        },
+        "input_theme": {
+            "type": "input.dropdown",
+            "options": {
+                "items": [
+                    { "label": "All", "value": "*" }
+                ],
+                "defaultValue": "*",
+                "token": "input_theme"
+            },
+            "dataSources": { "primary": "ds_theme_names" },
+            "title": "Theme"
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_overview", "label": "Overview" },
+                { "layoutId": "layout_output", "label": "Builder Output" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_overview": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_overview",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 1440, "h": 1400 }
+                    }
+                ]
+            },
+            "layout_output": {
+                "type": "grid",
+                "options": {
+                    "submitOnDashboardLoad": true
+                },
+                "globalInputs": ["input_dashboard", "input_theme"],
+                "structure": [
+                    {
+                        "item": "viz_kpi_dashboards",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 360, "h": 120 }
+                    },
+                    {
+                        "item": "viz_kpi_versions",
+                        "type": "block",
+                        "position": { "x": 360, "y": 0, "w": 360, "h": 120 }
+                    },
+                    {
+                        "item": "viz_kpi_themes",
+                        "type": "block",
+                        "position": { "x": 720, "y": 0, "w": 360, "h": 120 }
+                    },
+                    {
+                        "item": "viz_kpi_updated",
+                        "type": "block",
+                        "position": { "x": 1080, "y": 0, "w": 360, "h": 120 }
+                    },
+                    {
+                        "item": "viz_table",
+                        "type": "block",
+                        "position": { "x": 0, "y": 120, "w": 1440, "h": 500 }
+                    }
+                ]
+            }
+        }
+    },
+    "description": "Build, theme, and manage production-ready Splunk dashboards.",
+    "title": "Dashboard Builder"
+}
+    ]]></definition>
 </dashboard>
