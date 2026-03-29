@@ -212,14 +212,19 @@ scripts/                validate-dashboard.py, deploy-dashboard.sh
 
 ### Output Files
 
-All output is organized by Splunk app context under `apps/`:
+All output follows the naming convention: `<name>-<theme>-v<NNNN>`
 
-- JSON definition: `apps/<app>/dashboards/<dashboard_name>.json`
-- XML deployment file: `apps/<app>/dashboards/<dashboard_name>.xml`
+- `<name>`: dashboard base name (lowercase, hyphens, no underscores)
+- `<theme>`: applied theme name (lowercase, hyphens), or `default` if unthemed
+- `v<NNNN>`: zero-padded 4-digit version, auto-incremented per base name + theme pair
 
-Example: `apps/search/dashboards/splunk-health-monitor.json`
+Examples:
+- JSON: `apps/<app>/dashboards/splunk-usage-stats-liquidglass-v0001.json`
+- XML: `apps/<app>/dashboards/splunk-usage-stats-liquidglass-v0001.xml`
 
-Future agent outputs will follow the same pattern (e.g., `apps/<app>/saved_searches/`, `apps/<app>/lookups/`).
+The deploy script (`scripts/deploy-dashboard.sh`) auto-increments the version by querying Splunk REST for existing views matching `<name>-<theme>-v*`.
+
+Future agent outputs will follow the same app-context pattern (e.g., `apps/<app>/saved_searches/`, `apps/<app>/lookups/`).
 
 ### Validation
 
@@ -235,7 +240,9 @@ The validator catches: invalid viz/input/ds types, broken cross-references, circ
 ### Deployment
 
 ```bash
-SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json <dashboard_name> [theme]
+SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json <base-name> <theme-name> [dark|light]
+# or auto-detect from filename:
+SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>-<theme>-v<NNNN>.json --auto [dark|light]
 ```
 
 Or manually via filesystem copy + reload (preferred — no restart needed):

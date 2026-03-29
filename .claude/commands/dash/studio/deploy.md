@@ -3,9 +3,20 @@ Deploy a Dashboard Studio dashboard to Splunk: $ARGUMENTS
 ## Parse Arguments
 
 - **File path** (optional): Path to a `.json` file in `apps/<app>/dashboards/`
-- **--name** (optional): Override the dashboard ID (defaults to filename)
+- **--name** (optional): Override the dashboard base name (defaults to filename-derived name)
+- **--theme** (optional): Override the theme name (defaults to filename-derived theme)
 
 If no file path provided, list `apps/**/dashboards/*.json` and ask which to deploy.
+
+## Naming Convention
+
+Dashboard names follow the format: `<name>-<theme>-v<NNNN>`
+
+- `<name>`: dashboard base name (lowercase, hyphens)
+- `<theme>`: theme name (lowercase, hyphens), or "default" if unthemed
+- `v<NNNN>`: auto-incremented version per name+theme pair
+
+The deploy script auto-increments the version by querying Splunk REST for existing views.
 
 ## Steps
 
@@ -13,7 +24,13 @@ Use the Agent tool with `subagent_type: "Dashboard Deploy"`:
 
 ```
 Deploy this dashboard: <FILEPATH>
-<if --name>Dashboard name: <NAME></if>
+<if --name>Dashboard base name: <NAME></if>
+<if --theme>Theme: <THEME></if>
+
+The deploy script handles version auto-increment. Use:
+  SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh <FILEPATH> <name> <theme>
+  or if the filename follows the convention:
+  SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh <FILEPATH> --auto
 ```
 
-Report the live URL back to the user when done.
+Report the live URL (including the versioned name) back to the user when done.

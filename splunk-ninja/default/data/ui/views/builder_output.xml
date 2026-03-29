@@ -4,20 +4,21 @@
 
   <search id="base_dashboards">
     <query>
-      | rest /servicesNS/-/splunk_ninja/data/ui/views splunk_server=local
+      | rest /servicesNS/-/splunk-ninja/data/ui/views splunk_server=local
       | search isDashboard=1 isVisible=1 eai:type="views"
       | eval label=coalesce(label, title)
       | eval name=title
       | eval updated=strftime(strptime(updated, "%Y-%m-%dT%H:%M:%S%z"), "%Y-%m-%d %H:%M")
-      | eval version=coalesce('eai:data', "")
-      | eval is_studio=if(match(version, "dashboard.*version.*2"), "Studio", "Classic")
-      | rex field=name "^(?&lt;base_name>[^_]+(?:_[^_]+)*?)(?:_(?&lt;variant>[a-z][\w-]*))?$"
+      | eval raw_xml=coalesce('eai:data', "")
+      | eval is_studio=if(match(raw_xml, "dashboard.*version.*2"), "Studio", "Classic")
+      | rex field=name "^(?&lt;base_name&gt;.+?)-(?&lt;theme&gt;[a-z][\w-]*)-v(?&lt;version&gt;\d{4})$"
       | eval base_name=coalesce(base_name, name)
-      | eval variant=coalesce(variant, "default")
-      | eval view_url="/app/splunk_ninja/".name
-      | where name!="ml_data_monitoring" AND name!="dashboard_builder" AND name!="builder_output" AND name!="setup" AND name!="status" AND name!="search"
-      | sort base_name variant
-      | table base_name label variant is_studio updated view_url name
+      | eval theme=coalesce(theme, "-")
+      | eval version=coalesce(version, "-")
+      | eval view_url="/app/splunk-ninja/".name
+      | where name!="builder_output" AND name!="setup" AND name!="status" AND name!="search"
+      | sort base_name version desc
+      | table base_name label theme version is_studio updated view_url name
     </query>
     <earliest>-24h</earliest>
     <latest>now</latest>
@@ -71,11 +72,11 @@
         <search base="base_dashboards">
           <query>
             | eval Dashboard=base_name
-            | eval Version=variant
+            | eval Theme=theme
+            | eval Version=version
             | eval Type=is_studio
             | eval Updated=updated
-            | eval Link="[Open](#".view_url.")"
-            | table Dashboard Version Type Updated name
+            | table Dashboard Theme Version Type Updated name
           </query>
         </search>
         <option name="count">50</option>
@@ -83,7 +84,7 @@
         <option name="rowNumbers">false</option>
         <option name="wrap">true</option>
         <drilldown>
-          <link target="_blank">/app/splunk_ninja/$row.name$</link>
+          <link target="_blank">/app/splunk-ninja/$row.name$</link>
         </drilldown>
       </table>
     </panel>
@@ -94,7 +95,8 @@
       <html>
         <p style="color: #999; font-size: 13px; text-align: center; padding: 10px;">
           Click any row to open that dashboard. Dashboards are deployed via
-          <code>/dash:studio:deploy</code> in Claude Code. Each theme variant appears as a separate version.
+          <code>/dash:studio:deploy</code> in Claude Code. Naming convention:
+          <code>&lt;name&gt;-&lt;theme&gt;-v&lt;NNNN&gt;</code>
         </p>
       </html>
     </panel>
