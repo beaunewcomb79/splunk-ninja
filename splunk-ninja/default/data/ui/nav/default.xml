@@ -2,7 +2,7 @@
   <view name="ml_data_monitoring" default="true" label="ML Data Monitoring" />
   <collection label="Dashboard Builder">
     <view name="dashboard_builder" label="Overview" />
-    <view name="builder_output" label="Builder Output" />
+    <view name="builder_output" label="Dashboard Builder" />
     <view name="setup" label="Setup" />
   </collection>
   <collection label="Reports">
