@@ -1,0 +1,102 @@
+<dashboard version="1.1">
+  <label>Builder Output</label>
+  <description>All dashboards built by the Splunk Ninja pipeline, grouped by name with version history.</description>
+
+  <search id="base_dashboards">
+    <query>
+      | rest /servicesNS/-/splunk_ninja/data/ui/views splunk_server=local
+      | search isDashboard=1 isVisible=1 eai:type="views"
+      | eval label=coalesce(label, title)
+      | eval name=title
+      | eval updated=strftime(strptime(updated, "%Y-%m-%dT%H:%M:%S%z"), "%Y-%m-%d %H:%M")
+      | eval version=coalesce('eai:data', "")
+      | eval is_studio=if(match(version, "dashboard.*version.*2"), "Studio", "Classic")
+      | rex field=name "^(?&lt;base_name>[^_]+(?:_[^_]+)*?)(?:_(?&lt;variant>[a-z][\w-]*))?$"
+      | eval base_name=coalesce(base_name, name)
+      | eval variant=coalesce(variant, "default")
+      | eval view_url="/app/splunk_ninja/".name
+      | where name!="ml_data_monitoring" AND name!="dashboard_builder" AND name!="builder_output" AND name!="setup" AND name!="status" AND name!="search"
+      | sort base_name variant
+      | table base_name label variant is_studio updated view_url name
+    </query>
+    <earliest>-24h</earliest>
+    <latest>now</latest>
+  </search>
+
+  <!-- Summary stats -->
+  <row>
+    <panel>
+      <single>
+        <search base="base_dashboards">
+          <query>| stats dc(base_name) as count</query>
+        </search>
+        <option name="underLabel">Dashboard Groups</option>
+        <option name="colorMode">block</option>
+        <option name="rangeColors">["#53a051","#53a051"]</option>
+        <option name="rangeValues">[0]</option>
+        <option name="useColors">true</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <search base="base_dashboards">
+          <query>| stats count</query>
+        </search>
+        <option name="underLabel">Total Versions</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <search base="base_dashboards">
+          <query>| stats count(eval(is_studio="Studio")) as count</query>
+        </search>
+        <option name="underLabel">Dashboard Studio</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <search base="base_dashboards">
+          <query>| head 1 | eval count=updated | fields count</query>
+        </search>
+        <option name="underLabel">Last Updated</option>
+      </single>
+    </panel>
+  </row>
+
+  <!-- Dashboard groups with versions -->
+  <row>
+    <panel>
+      <title>Dashboards by Group</title>
+      <table>
+        <search base="base_dashboards">
+          <query>
+            | eval Dashboard=base_name
+            | eval Version=variant
+            | eval Type=is_studio
+            | eval Updated=updated
+            | eval Link="[Open](#".view_url.")"
+            | table Dashboard Version Type Updated name
+          </query>
+        </search>
+        <option name="count">50</option>
+        <option name="drilldown">row</option>
+        <option name="rowNumbers">false</option>
+        <option name="wrap">true</option>
+        <drilldown>
+          <link target="_blank">/app/splunk_ninja/$row.name$</link>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <html>
+        <p style="color: #999; font-size: 13px; text-align: center; padding: 10px;">
+          Click any row to open that dashboard. Dashboards are deployed via
+          <code>/dash:studio:deploy</code> in Claude Code. Each theme variant appears as a separate version.
+        </p>
+      </html>
+    </panel>
+  </row>
+</dashboard>

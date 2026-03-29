@@ -1,6 +1,9 @@
 <nav search_view="search">
   <view name="ml_data_monitoring" default="true" label="ML Data Monitoring" />
-  <view name="dashboard_builder" label="Dashboard Builder" />
+  <collection label="Dashboard Builder">
+    <view name="dashboard_builder" />
+    <view name="builder_output" label="Builder Output" />
+  </collection>
   <view name="setup" label="Configuration" />
   <collection label="Reports">
     <view source="reports" />
