@@ -247,36 +247,62 @@
         "input_dashboard": {
             "type": "input.dropdown",
             "options": {
-                "items": [
-                    {
-                        "label": "All",
-                        "value": "*"
-                    }
-                ],
-                "defaultValue": "*",
-                "token": "input_dashboard"
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "input_dashboard",
+                "defaultValue": "*"
             },
             "dataSources": {
                 "primary": "ds_dashboard_names"
             },
-            "title": "Dashboard"
+            "title": "Dashboard",
+            "context": {
+                "formattedConfig": {
+                    "number": {
+                        "prefix": ""
+                    }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "statics": [
+                    [
+                        "All"
+                    ],
+                    [
+                        "*"
+                    ]
+                ],
+                "label": ">primary | seriesByName(\"base_name\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "value": ">primary | seriesByName(\"base_name\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+            }
         },
         "input_theme": {
             "type": "input.dropdown",
             "options": {
-                "items": [
-                    {
-                        "label": "All",
-                        "value": "*"
-                    }
-                ],
-                "defaultValue": "*",
-                "token": "input_theme"
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "input_theme",
+                "defaultValue": "*"
             },
             "dataSources": {
                 "primary": "ds_theme_names"
             },
-            "title": "Theme"
+            "title": "Theme",
+            "context": {
+                "formattedConfig": {
+                    "number": {
+                        "prefix": ""
+                    }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "statics": [
+                    [
+                        "All"
+                    ],
+                    [
+                        "*"
+                    ]
+                ],
+                "label": ">primary | seriesByName(\"theme\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "value": ">primary | seriesByName(\"theme\") | renameSeries(\"value\") | formatByType(formattedConfig)"
+            }
         }
     },
     "layout": {
