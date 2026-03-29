@@ -17,6 +17,7 @@ services:
       GATEWAY_PORT: "${GATEWAY_PORT:-8443}"
       GATEWAY_TOKEN: "${GATEWAY_TOKEN}"
       MAX_CONCURRENT_AGENTS: "${MAX_CONCURRENT_AGENTS:-3}"
+      MAX_PAYLOAD_MB: "${MAX_PAYLOAD_MB:-10}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
     env_file:
       - path: .env

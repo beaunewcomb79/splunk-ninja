@@ -42,6 +42,11 @@ class GatewayConfig(BaseSettings):
         alias="LOG_LEVEL",
         description="Logging level (DEBUG, INFO, WARNING, ERROR)",
     )
+    max_payload_mb: float = Field(
+        default=10.0,
+        alias="MAX_PAYLOAD_MB",
+        description="Maximum alert payload size in MB (default 10MB). Rejects payloads larger than this before agent processing.",
+    )
 
 
 class AnthropicConfig(BaseSettings):

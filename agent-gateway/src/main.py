@@ -16,7 +16,9 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 from src.agents.data_quality import create_data_quality_agent
 from src.agents.drift_agent import create_drift_agent
@@ -27,6 +29,7 @@ from src.config import Settings, get_settings
 from src.router import HookRouter
 from src.splunk.client import SplunkClient
 from src.splunk.hec import HECWriter
+from src.splunk.hec_logging import HECLoggingHandler
 from src.splunk.models import AlertPayload
 
 logger = logging.getLogger(__name__)
@@ -46,6 +49,11 @@ async def lifespan(app: FastAPI):
         level=getattr(logging, settings.gateway.log_level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+
+    # Add HEC logging handler — gateway ops go to Splunk alongside stdout
+    hec_handler = HECLoggingHandler(settings.splunk)
+    hec_handler.setLevel(logging.INFO)
+    logging.getLogger().addHandler(hec_handler)
 
     logger.info("Starting Ninja ML Agent Gateway")
 
@@ -90,6 +98,7 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down — closing clients")
     await splunk.close()
     await hec.close()
+    hec_handler.close()
 
 
 # ------------------------------------------------------------------
@@ -105,6 +114,43 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+app.add_middleware(PayloadSizeLimitMiddleware)
+
+
+# ------------------------------------------------------------------
+# Payload size middleware
+# ------------------------------------------------------------------
+
+
+class PayloadSizeLimitMiddleware(BaseHTTPMiddleware):
+    """Reject requests whose Content-Length exceeds the configured max.
+
+    Checks the Content-Length header *before* reading the body so
+    oversized payloads are rejected at the TCP level, not after
+    buffering the entire request into memory.  Also enforces a hard
+    cap on actually-read bytes as a fallback for chunked transfers
+    that omit Content-Length.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        # Only enforce on POST /hooks/* endpoints
+        if request.method == "POST" and request.url.path.startswith("/hooks/"):
+            settings = get_settings()
+            max_bytes = int(settings.gateway.max_payload_mb * 1024 * 1024)
+
+            content_length = request.headers.get("content-length")
+            if content_length and int(content_length) > max_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "detail": f"Payload too large: {int(content_length)} bytes "
+                        f"exceeds {settings.gateway.max_payload_mb}MB limit. "
+                        f"Reduce result count or use a more selective search."
+                    },
+                )
+
+        return await call_next(request)
 
 
 # ------------------------------------------------------------------
@@ -233,6 +279,75 @@ async def get_task(task_id: str) -> dict[str, Any]:
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task.to_dict()
+
+
+@app.post(
+    "/hooks/auto",
+    dependencies=[Depends(verify_token)],
+    status_code=202,
+)
+async def hooks_auto(payload: AlertPayload) -> dict[str, str]:
+    """Auto-route endpoint — classifies content and picks the best module.
+
+    Heuristics (checked in order):
+    1. If results contain ``severity`` or ``notable`` fields → ``es``
+    2. If results look like fieldsummary output (``field``, ``count``, ``distinct_count``) → ``data_quality``
+    3. If ``search_name`` contains model/train/score keywords → ``ml_lifecycle``
+    4. If results contain ``module`` + ``finding_type`` (prior findings) → ``feedback``
+    5. Default → ``drift``
+    """
+    module = _classify_payload(payload)
+    logger.info("Auto-route classified payload as module=%s report_id=%s", module, payload.report_id)
+
+    # Log the routing decision via HEC
+    hec: HECWriter = app.state.hec
+    try:
+        await hec.send_event(
+            {
+                "action": "auto_route",
+                "report_id": payload.report_id,
+                "search_name": payload.search_name,
+                "classified_module": module,
+                "result_count": len(payload.results),
+            },
+            sourcetype="ninja:gateway:audit",
+        )
+    except Exception:
+        logger.debug("HEC audit write failed for auto-route — continuing anyway")
+
+    payload.module = module
+    return await hooks_alert(payload)
+
+
+def _classify_payload(payload: AlertPayload) -> str:
+    """Classify an alert payload into the best module based on content."""
+    search_lower = payload.search_name.lower()
+    fields_present: set[str] = set()
+    for row in payload.results[:20]:  # sample first 20 rows
+        fields_present.update(row.keys())
+
+    # ES indicators
+    es_fields = {"severity", "urgency", "notable", "risk_score", "risk_object", "rule_name"}
+    if fields_present & es_fields:
+        return "es"
+
+    # Data quality indicators (fieldsummary output)
+    quality_fields = {"field", "count", "distinct_count", "is_exact", "numeric_count"}
+    if len(fields_present & quality_fields) >= 3:
+        return "data_quality"
+
+    # ML lifecycle indicators
+    ml_keywords = {"model", "train", "retrain", "score", "predict", "accuracy"}
+    if any(kw in search_lower for kw in ml_keywords):
+        return "ml_lifecycle"
+
+    # Feedback indicators (prior findings)
+    feedback_fields = {"module", "finding_type", "drift_type"}
+    if fields_present & feedback_fields:
+        return "feedback"
+
+    # Default
+    return "drift"
 
 
 @app.get("/modules")

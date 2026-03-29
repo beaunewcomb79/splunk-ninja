@@ -24,6 +24,10 @@ class AlertMetadata(BaseModel):
     result_count: int = Field(default=0, description="Number of results returned by the search")
     run_time: float = Field(default=0.0, description="Search execution time in seconds")
     server_host: str = Field(default="", description="Splunk server hostname that fired the alert")
+    payload_size_bytes: int = Field(
+        default=0,
+        description="Size of the results payload in bytes, reported by the alert action for early rejection",
+    )
 
 
 class AlertPayload(BaseModel):
@@ -48,6 +52,10 @@ class AlertPayload(BaseModel):
     metadata: AlertMetadata = Field(default_factory=AlertMetadata)
     params: dict[str, Any] = Field(
         default_factory=dict, description="Alert action parameters (thresholds, flags, etc.)"
+    )
+    hec_config: dict[str, Any] = Field(
+        default_factory=dict,
+        description="HEC return path config from the TA connection (url, token, index, verify_ssl)",
     )
 
 

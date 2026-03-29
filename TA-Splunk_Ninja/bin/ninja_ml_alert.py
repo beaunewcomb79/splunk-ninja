@@ -314,6 +314,9 @@ def main():
     report_id = report_id.replace("ninja_ml___", "").replace("ninja_ml_", "")
 
     # ---- Build gateway payload ----
+    results_json = json.dumps(results)
+    payload_size_bytes = len(results_json.encode("utf-8"))
+
     gateway_payload = {
         "module": module,
         "report_id": report_id,
@@ -328,6 +331,7 @@ def main():
             "server_host": payload.get("server_host", ""),
             "connection": connection_name,
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "payload_size_bytes": payload_size_bytes,
         },
         "params": {
             "severity_threshold": severity_threshold,
