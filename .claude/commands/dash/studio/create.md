@@ -28,7 +28,7 @@ curl -k -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/app
   -d name=<app_name> -d label="<App Label>" -d visible=true
 ```
 
-Dashboard filename follows the naming convention: `<name>-<theme>-v<N>`
+Dashboard filename follows the naming convention: `<name>--<theme>--v<N>` (double hyphens separate the three parts)
 - `<name>`: derive from the human-readable title using lowercase-with-hyphens (spaces and underscores to hyphens, remove special characters)
 - `<theme>`: the selected theme name (lowercase, hyphens), or `default` if no theme
 - `v<N>`: auto-incremented version number (no leading zeroes) per name+theme pair
@@ -188,12 +188,12 @@ Query Splunk REST to find the next version number for this base name + theme com
 ```bash
 curl -sk -u admin:$SPLUNK_PASS \
   "https://localhost:8089/servicesNS/nobody/<SPLUNK_APP>/data/ui/views" \
-  -d output_mode=json -d "search=name=<BASE_NAME>-<THEME_NAME>-v*" -d count=0
+  -d output_mode=json -d "search=name=<BASE_NAME>--<THEME_NAME>--v*" -d count=0
 ```
 
 Parse the results to find the highest version number and increment by 1. If no matches, start at `v1`.
 
-Set `DASHBOARD_NAME` = `<BASE_NAME>-<THEME_NAME>-v<N>` (e.g., `splunk-usage-stats-liquidglass-v1`).
+Set `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>` (e.g., `splunk-usage-stats--liquidglass--v1`).
 
 ### Step 5: Create Output Directory
 

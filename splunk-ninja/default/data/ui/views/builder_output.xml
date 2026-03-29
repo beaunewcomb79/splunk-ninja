@@ -1,6 +1,6 @@
 <dashboard version="1.1">
   <label>Builder Output</label>
-  <description>All dashboards built by the Splunk Ninja pipeline, grouped by name with version history.</description>
+  <description>All dashboards built by the Splunk Ninja pipeline, with version history.</description>
 
   <search id="base_dashboards">
     <query>
@@ -11,18 +11,42 @@
       | eval updated=strftime(strptime(updated, "%Y-%m-%dT%H:%M:%S%z"), "%Y-%m-%d %H:%M")
       | eval raw_xml=coalesce('eai:data', "")
       | eval is_studio=if(match(raw_xml, "dashboard.*version.*2"), "Studio", "Classic")
-      | rex field=name "^(?&lt;base_name&gt;.+?)-(?&lt;theme&gt;[a-z][\w-]*)-v(?&lt;version&gt;\d+)$"
+      | rex field=name "^(?&lt;base_name&gt;.+?)--(?&lt;theme&gt;.+?)--v(?&lt;version&gt;\d+)$"
       | eval base_name=coalesce(base_name, name)
       | eval theme=coalesce(theme, "-")
       | eval version=coalesce(version, "-")
       | eval view_url="/app/splunk-ninja/".name
-      | where name!="builder_output" AND name!="setup" AND name!="status" AND name!="search"
-      | sort base_name version desc
+      | where name!="ml_data_monitoring" AND name!="dashboard_builder" AND name!="builder_output" AND name!="setup" AND name!="status" AND name!="search"
+      | sort base_name theme -version
       | table base_name label theme version is_studio updated view_url name
     </query>
     <earliest>-24h</earliest>
     <latest>now</latest>
   </search>
+
+  <!-- Filters -->
+  <fieldset submitButton="false" autoRun="true">
+    <input type="dropdown" token="filter_dashboard" searchWhenChanged="true">
+      <label>Dashboard</label>
+      <choice value="*">All</choice>
+      <default>*</default>
+      <search base="base_dashboards">
+        <query>| stats count by base_name | fields base_name</query>
+      </search>
+      <fieldForLabel>base_name</fieldForLabel>
+      <fieldForValue>base_name</fieldForValue>
+    </input>
+    <input type="dropdown" token="filter_theme" searchWhenChanged="true">
+      <label>Theme</label>
+      <choice value="*">All</choice>
+      <default>*</default>
+      <search base="base_dashboards">
+        <query>| search theme!= "-" | stats count by theme | fields theme</query>
+      </search>
+      <fieldForLabel>theme</fieldForLabel>
+      <fieldForValue>theme</fieldForValue>
+    </input>
+  </fieldset>
 
   <!-- Summary stats -->
   <row>
@@ -31,7 +55,7 @@
         <search base="base_dashboards">
           <query>| stats dc(base_name) as count</query>
         </search>
-        <option name="underLabel">Dashboard Groups</option>
+        <option name="underLabel">Dashboards</option>
         <option name="colorMode">block</option>
         <option name="rangeColors">["#53a051","#53a051"]</option>
         <option name="rangeValues">[0]</option>
@@ -49,34 +73,35 @@
     <panel>
       <single>
         <search base="base_dashboards">
-          <query>| stats count(eval(is_studio="Studio")) as count</query>
+          <query>| stats dc(theme) as count | where count > 0</query>
         </search>
-        <option name="underLabel">Dashboard Studio</option>
+        <option name="underLabel">Themes</option>
       </single>
     </panel>
     <panel>
       <single>
         <search base="base_dashboards">
-          <query>| head 1 | eval count=updated | fields count</query>
+          <query>| sort -updated | head 1 | eval count=updated | fields count</query>
         </search>
         <option name="underLabel">Last Updated</option>
       </single>
     </panel>
   </row>
 
-  <!-- Dashboard groups with versions -->
+  <!-- Dashboard table with filters -->
   <row>
     <panel>
-      <title>Dashboards by Group</title>
+      <title>Dashboards</title>
       <table>
         <search base="base_dashboards">
           <query>
-            | eval Dashboard=base_name
+            | search base_name="$filter_dashboard$" theme="$filter_theme$"
+            | eval Label=label
             | eval Theme=theme
-            | eval Version=version
+            | eval Version="v".version
             | eval Type=is_studio
             | eval Updated=updated
-            | table Dashboard Theme Version Type Updated name
+            | table Label Theme Version Type Updated name
           </query>
         </search>
         <option name="count">50</option>
@@ -94,9 +119,9 @@
     <panel>
       <html>
         <p style="color: #999; font-size: 13px; text-align: center; padding: 10px;">
-          Click any row to open that dashboard. Dashboards are deployed via
-          <code>/dash:studio:deploy</code> in Claude Code. Naming convention:
-          <code>&lt;name&gt;-&lt;theme&gt;-v&lt;N&gt;</code>
+          Click any row to open that dashboard. Naming convention:
+          <code>&lt;name&gt;--&lt;theme&gt;--v&lt;N&gt;</code>
+          (double hyphens separate name, theme, and version)
         </p>
       </html>
     </panel>
