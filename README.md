@@ -30,6 +30,40 @@ Splunk Ninja confirms a plan with you, then runs build → optimize → tune →
 
 ---
 
+## ML Analytics Suite
+
+Your Splunk data is already telling you what's wrong. This suite makes sure you hear it.
+
+A Docker-based Agent Gateway sits alongside your Splunk environment and listens for alert webhooks. When a scheduled search fires, the payload arrives at the gateway, gets routed to the right analytical module, and Claude drives a full ML investigation — calling Python functions to run the math, interpreting what they mean, and writing structured findings back into Splunk via HEC. The results land in a searchable index, fully integrated with your existing dashboards and alerts. Claude does the thinking. Python does the math.
+
+```
+Splunk Scheduled Search → Alert fires → Custom Alert Action (TA-Splunk_Ninja) →
+  Agent Gateway (Docker, FastAPI + Claude Agent SDK) →
+    Module Agent runs ML analysis →
+      Findings written back to Splunk via HEC (index=ml_analytics)
+```
+
+### Analytics Modules
+
+| Module | What it does |
+| ------ | ------------ |
+| **Drift Monitor** | Watches any saved search for statistical drift in field distributions, volumes, and cardinality over time. Runs KS tests, Chi², Population Stability Index, Jensen-Shannon divergence, and Wasserstein distance. Detects changepoints with PELT, spots seasonality shifts with FFT decomposition, and flags ADWIN concept drift as it happens — not after the fact. |
+| **Anomaly Detection** | Profiles your data with Isolation Forest, Z-Score, MAD, DBSCAN, and Local Outlier Factor. For deeper signals, autoencoders catch reconstruction anomalies that statistical methods miss, and LSTM sequence models learn your normal temporal patterns so deviations stand out. |
+| **Log Intelligence** | Mines log templates from raw events using Drain3, clusters semantically similar messages with sentence-transformer embeddings, extracts entities and regex patterns, and surfaces TF-IDF shifts that indicate something new is happening in your log stream. |
+| **Causal Analysis** | Goes beyond correlation. Granger causality tests establish temporal precedence between metrics. Bayesian networks map probable root-cause chains. NetworkX correlation graphs rank nodes by PageRank to surface the fields most likely driving an anomaly rather than just reacting to it. |
+
+### Commands
+
+```
+/ml:gateway:start          # Start the Agent Gateway Docker container
+/ml:gateway:status         # Check gateway health and module status
+/ml:drift:watch <search>   # Put a saved search under continuous drift monitoring
+/ml:drift:status           # Show all active monitors and recent findings
+/ml:drift:report <search>  # Generate an ad-hoc drift report on demand
+```
+
+---
+
 ## Quickstart
 
 **You'll need:** [Claude Code](https://claude.ai/claude-code) · Splunk Enterprise 9.x+ with Dashboard Studio · [Splunk MCP Server](https://splunkbase.splunk.com/app/7931) on your Search Head
