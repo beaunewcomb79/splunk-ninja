@@ -17,66 +17,90 @@
         },
         "ds_dashboard_count": {
             "type": "ds.chain",
-            "options": {
-                "extend": "ds_dashboards",
-                "query": "| stats dc(base_name) as count"
-            },
+            "options": { "extend": "ds_dashboards", "query": "| stats dc(base_name) as count" },
             "name": "Dashboard Count"
         },
         "ds_version_count": {
             "type": "ds.chain",
-            "options": {
-                "extend": "ds_dashboards",
-                "query": "| stats count"
-            },
+            "options": { "extend": "ds_dashboards", "query": "| stats count" },
             "name": "Version Count"
         },
         "ds_theme_count": {
             "type": "ds.chain",
-            "options": {
-                "extend": "ds_dashboards",
-                "query": "| search theme!=\"-\" | stats dc(theme) as count"
-            },
+            "options": { "extend": "ds_dashboards", "query": "| search theme!=\"-\" | stats dc(theme) as count" },
             "name": "Theme Count"
         },
         "ds_last_updated": {
             "type": "ds.chain",
-            "options": {
-                "extend": "ds_dashboards",
-                "query": "| sort -updated | head 1 | eval count=updated | fields count"
-            },
+            "options": { "extend": "ds_dashboards", "query": "| sort -updated | head 1 | eval count=updated | fields count" },
             "name": "Last Updated"
         },
         "ds_filtered": {
             "type": "ds.chain",
             "options": {
                 "extend": "ds_dashboards",
-                "query": "| search base_name=\"$input_dashboard$\" theme=\"$input_theme$\" | eval Label=label, Theme=theme, Version=\"v\".version, Type=is_studio, Updated=updated | table Label Theme Version Type Updated name"
+                "query": "| search base_name=\"$input_dashboard$\" theme=\"$input_theme$\" | eval Label=label, Theme=theme, Version=\"v\".version, Type=is_studio, Updated=updated, View=\"Open\" | table Label Theme Version Type Updated View name"
             },
             "name": "Filtered Dashboards"
         },
         "ds_dashboard_names": {
             "type": "ds.chain",
-            "options": {
-                "extend": "ds_dashboards",
-                "query": "| stats count by base_name | fields base_name"
-            },
+            "options": { "extend": "ds_dashboards", "query": "| stats count by base_name | fields base_name" },
             "name": "Dashboard Names"
         },
         "ds_theme_names": {
             "type": "ds.chain",
-            "options": {
-                "extend": "ds_dashboards",
-                "query": "| search theme!=\"-\" | stats count by theme | fields theme"
-            },
+            "options": { "extend": "ds_dashboards", "query": "| search theme!=\"-\" | stats count by theme | fields theme" },
             "name": "Theme Names"
         }
     },
     "visualizations": {
-        "viz_overview": {
+        "viz_intro": {
             "type": "splunk.markdown",
             "options": {
-                "markdown": "# Dashboard Builder\n\nDescribe what you want to see and the pipeline builds it. A team of specialized agents handles everything from data discovery to deployment — each focused on one thing and doing it well.\n\n---\n\n## How it works\n\nYou describe what you need in plain language. The Builder agent connects to your Splunk environment, discovers what data is available, and walks you through a planning conversation — asking about the panels, filters, and thresholds that matter to you. Once you confirm the plan, the pipeline runs automatically.\n\n**Describe** → **Plan** → **Build** → **Optimize** → **Theme** → **Validate** → **Deploy**\n\n---\n\n## What the pipeline does\n\n### Intelligent Search Architecture\nEvery query is tested against your live Splunk environment before it makes it into a panel. The Optimizer consolidates duplicate searches into a shared architecture so dashboards load fast — then benchmarks each search across multiple time windows to find the tightest range where everything still renders.\n\n### Semantic Color and Design\nColors aren't random. The Theme Builder reads each panel's purpose — what it measures and why it matters — then assigns colors that reinforce meaning. Errors get attention. Healthy metrics blend in. Choose from built-in themes or describe your own style and get a complete design system generated from a single prompt.\n\n### Visualization Tuning\nEach panel gets visualization options matched to what it's showing. A latency KPI gets an absolute trend delta, not a percentage. A status breakdown uses proportional stacking so you see the ratio, not just the volume. Known anti-patterns are caught and fixed automatically before you ever see them.\n\n### Versioning and Reproducibility\nEvery build saves a plan file so dashboards can be recreated or updated later. Each deployment is versioned — apply a new theme and it ships as a new version alongside the original. Nothing is ever overwritten.\n\n---\n\n## Commands\n\n**Build a dashboard:**\n```\n/dash:studio:create monitoring dashboard showing event volume, error rates, and top sourcetypes\n```\n\n**Create a custom theme:**\n```\n/dash:studio:theme create a dark neumorphic theme with deep blue accents\n```\n\n---\n\n## Documentation\n\n- [Command Reference](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/commands.md) — full list of all dashboard and theme commands\n- [Agent Documentation](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/agents.md) — how the pipeline agents work and the context engineering behind them\n- [Themes & Templates](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/themes.md) — built-in themes, design systems, and starter templates"
+                "markdown": "Describe what you want to see and the pipeline builds it. A team of specialized agents handles everything from data discovery to deployment — each focused on one thing and doing it well.\n\nYou describe what you need in plain language. The Builder agent connects to your Splunk environment, discovers what data is available, and walks you through a planning conversation — asking about the panels, filters, and thresholds that matter to you. Once you confirm the plan, the pipeline runs automatically."
+            }
+        },
+        "viz_pipeline": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "**Describe** &nbsp;→&nbsp; **Plan** &nbsp;→&nbsp; **Build** &nbsp;→&nbsp; **Optimize** &nbsp;→&nbsp; **Theme** &nbsp;→&nbsp; **Validate** &nbsp;→&nbsp; **Deploy**"
+            }
+        },
+        "viz_card_search": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Intelligent Search Architecture\n\nEvery query is tested against your live Splunk environment before it makes it into a panel. The Optimizer consolidates duplicate searches into a shared architecture so dashboards load fast — then benchmarks each search across multiple time windows to find the tightest range where everything still renders."
+            }
+        },
+        "viz_card_color": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Semantic Color and Design\n\nColors aren't random. The Theme Builder reads each panel's purpose — what it measures and why it matters — then assigns colors that reinforce meaning. Errors get attention. Healthy metrics blend in. Choose from built-in themes or describe your own style and get a complete design system generated from a single prompt."
+            }
+        },
+        "viz_card_viz": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Visualization Tuning\n\nEach panel gets visualization options matched to what it's showing. A latency KPI gets an absolute trend delta, not a percentage. A status breakdown uses proportional stacking so you see the ratio, not just the volume. Known anti-patterns are caught and fixed automatically before you ever see them."
+            }
+        },
+        "viz_card_version": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Versioning and Reproducibility\n\nEvery build saves a plan file so dashboards can be recreated or updated later. Each deployment is versioned — apply a new theme and it ships as a new version alongside the original. Nothing is ever overwritten."
+            }
+        },
+        "viz_commands": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Commands\n\n**Build a dashboard:**\n```\n/dash:studio:create monitoring dashboard showing event volume, error rates, and top sourcetypes\n```\n\n**Create a custom theme:**\n```\n/dash:studio:theme create a dark neumorphic theme with deep blue accents\n```"
+            }
+        },
+        "viz_docs": {
+            "type": "splunk.markdown",
+            "options": {
+                "markdown": "### Documentation\n\n- [Command Reference](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/commands.md) — all dashboard and theme commands\n- [Agent Documentation](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/agents.md) — how the pipeline agents work\n- [Themes & Templates](https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/themes.md) — built-in themes and starter templates"
             }
         },
         "viz_kpi_dashboards": {
@@ -104,16 +128,24 @@
             "dataSources": { "primary": "ds_filtered" },
             "options": {
                 "count": 50
-            }
+            },
+            "eventHandlers": [
+                {
+                    "type": "drilldown.linkToDashboard",
+                    "options": {
+                        "app": "splunk-ninja",
+                        "dashboard": "row.name.value",
+                        "newTab": true
+                    }
+                }
+            ]
         }
     },
     "inputs": {
         "input_dashboard": {
             "type": "input.dropdown",
             "options": {
-                "items": [
-                    { "label": "All", "value": "*" }
-                ],
+                "items": [{ "label": "All", "value": "*" }],
                 "defaultValue": "*",
                 "token": "input_dashboard"
             },
@@ -123,9 +155,7 @@
         "input_theme": {
             "type": "input.dropdown",
             "options": {
-                "items": [
-                    { "label": "All", "value": "*" }
-                ],
+                "items": [{ "label": "All", "value": "*" }],
                 "defaultValue": "*",
                 "token": "input_theme"
             },
@@ -146,9 +176,44 @@
                 "options": {},
                 "structure": [
                     {
-                        "item": "viz_overview",
+                        "item": "viz_intro",
                         "type": "block",
-                        "position": { "x": 0, "y": 0, "w": 1440, "h": 1400 }
+                        "position": { "x": 0, "y": 0, "w": 1440, "h": 180 }
+                    },
+                    {
+                        "item": "viz_pipeline",
+                        "type": "block",
+                        "position": { "x": 0, "y": 180, "w": 1440, "h": 50 }
+                    },
+                    {
+                        "item": "viz_card_search",
+                        "type": "block",
+                        "position": { "x": 0, "y": 250, "w": 720, "h": 220 }
+                    },
+                    {
+                        "item": "viz_card_color",
+                        "type": "block",
+                        "position": { "x": 720, "y": 250, "w": 720, "h": 220 }
+                    },
+                    {
+                        "item": "viz_card_viz",
+                        "type": "block",
+                        "position": { "x": 0, "y": 470, "w": 720, "h": 220 }
+                    },
+                    {
+                        "item": "viz_card_version",
+                        "type": "block",
+                        "position": { "x": 720, "y": 470, "w": 720, "h": 220 }
+                    },
+                    {
+                        "item": "viz_commands",
+                        "type": "block",
+                        "position": { "x": 0, "y": 710, "w": 720, "h": 260 }
+                    },
+                    {
+                        "item": "viz_docs",
+                        "type": "block",
+                        "position": { "x": 720, "y": 710, "w": 720, "h": 260 }
                     }
                 ]
             },
@@ -188,8 +253,7 @@
             }
         }
     },
-    "description": "Build, theme, and manage production-ready Splunk dashboards.",
-    "title": "Dashboard Builder"
+    "description": "Build, theme, and manage production-ready Splunk dashboards."
 }
     ]]></definition>
 </dashboard>
