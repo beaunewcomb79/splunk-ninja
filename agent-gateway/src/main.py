@@ -21,6 +21,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from src.agents.data_quality import create_data_quality_agent
 from src.agents.drift_agent import create_drift_agent
 from src.agents.es_agent import create_es_agent
+from src.agents.feedback import create_feedback_agent
 from src.agents.ml_lifecycle import create_ml_lifecycle_agent
 from src.config import Settings, get_settings
 from src.router import HookRouter
@@ -64,6 +65,12 @@ async def lifespan(app: FastAPI):
 
     es = create_es_agent(settings, splunk, hec)
     router.register(es)
+
+    # Feedback agent is registered LAST — it needs the router reference
+    # so it can dispatch internal requests to other modules.
+    feedback = create_feedback_agent(settings, splunk, hec)
+    feedback.set_router(router)
+    router.register(feedback)
 
     # Store on app.state so route handlers can access them.
     app.state.router = router
@@ -204,6 +211,17 @@ async def hooks_retrain(payload: AlertPayload) -> dict[str, str]:
 async def hooks_es(payload: AlertPayload) -> dict[str, str]:
     """Convenience endpoint — forces ``module`` to ``"es"``."""
     payload.module = "es"
+    return await hooks_alert(payload)
+
+
+@app.post(
+    "/hooks/feedback",
+    dependencies=[Depends(verify_token)],
+    status_code=202,
+)
+async def hooks_feedback(payload: AlertPayload) -> dict[str, str]:
+    """Convenience endpoint — forces ``module`` to ``"feedback"``."""
+    payload.module = "feedback"
     return await hooks_alert(payload)
 
 
