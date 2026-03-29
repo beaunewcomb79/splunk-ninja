@@ -1,0 +1,141 @@
+<dashboard version="1.1">
+  <label>Status</label>
+  <description>Ninja ML Gateway status, recent findings, and active monitors</description>
+
+  <fieldset submitButton="false" autoRun="true">
+    <input type="time" token="time_range" searchWhenChanged="true">
+      <label>Time Range</label>
+      <default>
+        <earliest>-24h@h</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+    <input type="dropdown" token="module_filter" searchWhenChanged="true">
+      <label>Module</label>
+      <default>*</default>
+      <choice value="*">All Modules</choice>
+      <choice value="drift">Drift Detection</choice>
+      <choice value="data_quality">Data Quality</choice>
+      <choice value="ml_lifecycle">ML Lifecycle</choice>
+      <choice value="es">Enterprise Security</choice>
+      <choice value="feedback">Feedback</choice>
+    </input>
+  </fieldset>
+
+  <row>
+    <panel>
+      <title>Gateway Connections</title>
+      <table>
+        <search>
+          <query>| inputlookup ninja_gateway_connections
+| table name, gateway_url, is_default
+| sort - is_default, name</query>
+          <earliest>$time_range.earliest$</earliest>
+          <latest>$time_range.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">10</option>
+        <format type="color" field="is_default">
+          <colorPalette type="map">{"true":#65a637,"false":#999999}</colorPalette>
+        </format>
+      </table>
+    </panel>
+    <panel>
+      <title>Active Monitors</title>
+      <table>
+        <search>
+          <query>| rest /servicesNS/nobody/splunk_ninja/saved/searches splunk_server=local
+| search action.ninja_ml_gateway=1
+| eval status=if(disabled=0, "Active", "Disabled")
+| table title, action.ninja_ml_gateway.param.module, cron_schedule, status
+| rename title as "Search Name", action.ninja_ml_gateway.param.module as "Module", cron_schedule as "Schedule"
+| sort status, "Search Name"</query>
+          <earliest>$time_range.earliest$</earliest>
+          <latest>$time_range.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">20</option>
+        <format type="color" field="status">
+          <colorPalette type="map">{"Active":#65a637,"Disabled":#999999}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Findings by Severity</title>
+      <chart>
+        <search>
+          <query>index=ml_analytics sourcetype=ninja:*:finding module=$module_filter$
+| timechart span=1h count by severity</query>
+          <earliest>$time_range.earliest$</earliest>
+          <latest>$time_range.latest$</latest>
+        </search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.legend.placement">bottom</option>
+        <option name="charting.fieldColors">{"info":#2196F3,"low":#65a637,"medium":#f7bc38,"high":#f58f39,"critical":#d93f3c}</option>
+      </chart>
+    </panel>
+    <panel>
+      <title>Findings by Module</title>
+      <chart>
+        <search>
+          <query>index=ml_analytics sourcetype=ninja:*:finding module=$module_filter$
+| timechart span=1h count by module</query>
+          <earliest>$time_range.earliest$</earliest>
+          <latest>$time_range.latest$</latest>
+        </search>
+        <option name="charting.chart">area</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.drilldown">none</option>
+        <option name="charting.legend.placement">bottom</option>
+      </chart>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Recent Findings</title>
+      <table>
+        <search>
+          <query>index=ml_analytics sourcetype=ninja:*:finding module=$module_filter$
+| table _time, module, severity, type, field, summary, recommendation, status
+| sort - _time
+| head 50</query>
+          <earliest>$time_range.earliest$</earliest>
+          <latest>$time_range.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">20</option>
+        <option name="refresh.display">progressbar</option>
+        <format type="color" field="severity">
+          <colorPalette type="map">{"info":#2196F3,"low":#65a637,"medium":#f7bc38,"high":#f58f39,"critical":#d93f3c}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Alert Action Activity</title>
+      <table>
+        <search>
+          <query>index=_internal sourcetype=splunkd component=sendmodalert action="ninja_ml_gateway"
+| table _time, sid, app, status, message
+| sort - _time
+| head 25</query>
+          <earliest>$time_range.earliest$</earliest>
+          <latest>$time_range.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">10</option>
+        <format type="color" field="status">
+          <colorPalette type="map">{"success":#65a637,"error":#d93f3c}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+</dashboard>

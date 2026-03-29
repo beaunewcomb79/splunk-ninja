@@ -1,0 +1,21 @@
+<dashboard version="1.1">
+  <label>Dashboard Builder</label>
+  <description>Build production-ready Dashboard Studio dashboards with AI-powered agents.</description>
+  <row>
+    <panel>
+      <html>
+        <div style="text-align: center; padding: 60px 20px;">
+          <h1 style="font-size: 28px; color: #333;">Dashboard Builder</h1>
+          <p style="font-size: 16px; color: #666; max-width: 600px; margin: 20px auto;">
+            The Dashboard Builder pipeline runs in Claude Code. Use the
+            <code>/dash:studio:create</code> command to build dashboards interactively.
+            Completed dashboards are deployed to this app automatically.
+          </p>
+          <p style="font-size: 14px; color: #999;">
+            Built dashboards appear in the Dashboards section of the navigation bar.
+          </p>
+        </div>
+      </html>
+    </panel>
+  </row>
+</dashboard>

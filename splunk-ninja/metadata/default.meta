@@ -1,0 +1,27 @@
+[]
+access = read : [ * ], write : [ admin ]
+export = system
+
+[alert_actions/ninja_ml_gateway]
+access = read : [ * ], write : [ admin ]
+export = system
+
+[views]
+access = read : [ * ], write : [ admin ]
+export = system
+
+[views/setup]
+access = read : [ admin ], write : [ admin ]
+
+[collections]
+access = read : [ * ], write : [ admin ]
+export = system
+
+[transforms]
+export = system
+
+[props]
+export = system
+
+[savedsearches]
+export = system

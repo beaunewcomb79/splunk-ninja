@@ -1,0 +1,21 @@
+<dashboard version="1.1">
+  <label>ML Data Monitoring</label>
+  <description>Monitor data drift, quality, and ML model performance across your Splunk environment.</description>
+  <row>
+    <panel>
+      <html>
+        <div style="text-align: center; padding: 60px 20px;">
+          <h1 style="font-size: 28px; color: #333;">ML Data Monitoring</h1>
+          <p style="font-size: 16px; color: #666; max-width: 600px; margin: 20px auto;">
+            This page will show real-time drift detection findings, data quality alerts,
+            ML model accuracy tracking, and Enterprise Security enrichment status.
+          </p>
+          <p style="font-size: 14px; color: #999;">
+            Connect an Agent Gateway to start monitoring.
+            <a href="setup">Configure connections &#8594;</a>
+          </p>
+        </div>
+      </html>
+    </panel>
+  </row>
+</dashboard>

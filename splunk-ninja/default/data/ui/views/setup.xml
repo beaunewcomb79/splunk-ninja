@@ -1,0 +1,119 @@
+<dashboard version="1.1">
+  <label>Configuration</label>
+  <description>Manage Ninja ML Gateway connections and credentials</description>
+
+  <fieldset submitButton="false">
+    <input type="text" token="new_name" searchWhenChanged="false">
+      <label>Connection Name</label>
+      <default>default</default>
+    </input>
+    <input type="text" token="new_gateway_url" searchWhenChanged="false">
+      <label>Gateway URL</label>
+      <default>https://localhost:8443</default>
+    </input>
+    <input type="dropdown" token="new_verify_ssl" searchWhenChanged="false">
+      <label>Verify SSL</label>
+      <default>false</default>
+      <choice value="true">Yes</choice>
+      <choice value="false">No</choice>
+    </input>
+    <input type="text" token="new_timeout" searchWhenChanged="false">
+      <label>Timeout (seconds)</label>
+      <default>30</default>
+    </input>
+    <input type="text" token="new_hec_url" searchWhenChanged="false">
+      <label>HEC URL</label>
+      <default>https://localhost:8088</default>
+    </input>
+    <input type="text" token="new_hec_index" searchWhenChanged="false">
+      <label>HEC Index</label>
+      <default>ml_analytics</default>
+    </input>
+    <input type="dropdown" token="new_hec_verify_ssl" searchWhenChanged="false">
+      <label>HEC Verify SSL</label>
+      <default>false</default>
+      <choice value="true">Yes</choice>
+      <choice value="false">No</choice>
+    </input>
+  </fieldset>
+
+  <row>
+    <panel>
+      <title>Configured Gateway Connections</title>
+      <table>
+        <search>
+          <query>| inputlookup ninja_gateway_connections
+| eval status=if(isnull(gateway_url) OR gateway_url="", "Incomplete", "Configured")
+| table name, gateway_url, verify_ssl, timeout, hec_url, hec_index, hec_verify_ssl, is_default, status
+| sort - is_default, name</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="count">20</option>
+        <format type="color" field="status">
+          <colorPalette type="map">{"Configured":#65a637,"Incomplete":#d93f3c}</colorPalette>
+        </format>
+        <format type="color" field="is_default">
+          <colorPalette type="map">{"true":#65a637,"false":#999999}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Connection Health Check</title>
+      <html>
+        <p>Use the saved search <b>Ninja ML - Gateway Health Check</b> to test connectivity, or run the query below manually.</p>
+        <p>To add or update connections, use the Splunk REST API or the KV Store endpoints:</p>
+        <pre>
+# Add a connection via REST:
+curl -k -u admin:changeme \
+  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/collections/data/ninja_gateway_connections \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "production",
+    "gateway_url": "https://ninja-prod.internal:8443",
+    "verify_ssl": "true",
+    "timeout": "60",
+    "hec_url": "https://localhost:8088",
+    "hec_index": "ml_analytics",
+    "hec_verify_ssl": "false",
+    "is_default": "false"
+  }'
+
+# Store the auth token:
+curl -k -u admin:changeme \
+  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/passwords \
+  -d name=production -d realm=splunk_ninja -d password=YOUR_BEARER_TOKEN
+
+# Store the HEC token:
+curl -k -u admin:changeme \
+  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/passwords \
+  -d name=production_hec -d realm=splunk_ninja -d password=YOUR_HEC_TOKEN
+        </pre>
+      </html>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Stored Credentials</title>
+      <table>
+        <search>
+          <query>| rest /servicesNS/nobody/splunk_ninja/storage/passwords splunk_server=local
+| search realm="splunk_ninja"
+| eval token_preview=substr(clear_password, 1, 8)."********"
+| table username, realm, token_preview
+| rename username as "Connection Name", realm as "Realm", token_preview as "Token (preview)"</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">20</option>
+      </table>
+    </panel>
+  </row>
+</dashboard>
