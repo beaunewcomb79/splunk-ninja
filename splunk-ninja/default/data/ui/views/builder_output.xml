@@ -5,7 +5,7 @@
   <search id="base_dashboards">
     <query>
       | rest /servicesNS/-/splunk-ninja/data/ui/views splunk_server=local
-      | search isDashboard=1 isVisible=1 eai:type="views"
+      | search isDashboard=1 isVisible=1 eai:type="views" eai:acl.app="splunk-ninja"
       | eval label=coalesce(label, title)
       | eval name=title
       | eval updated=strftime(strptime(updated, "%Y-%m-%dT%H:%M:%S%z"), "%Y-%m-%d %H:%M")
