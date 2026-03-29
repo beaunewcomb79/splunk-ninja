@@ -229,7 +229,7 @@
         "viz_output_desc": {
             "type": "splunk.markdown",
             "options": {
-                "markdown": "### Builder Output\n\nThe **Builder Output** tab lists every dashboard deployed to this app. Dashboards follow the naming convention `name--theme--vN` so each theme variant and version is tracked separately.\n\nUse the **Dashboard** and **Theme** dropdowns to filter. Click any row to open that dashboard in a new tab.",
+                "markdown": "### Gallery\n\nThe **Gallery** tab shows every dashboard deployed to this app, organized by name and theme. Each version is tracked separately so you can browse, compare, and preview any build.\n\nUse the **Dashboard** and **Theme** dropdowns to filter. Click any row to open that dashboard in a new tab.",
                 "textColor": "#E8EEF2",
                 "backgroundColor": "#141A1E"
             }
@@ -314,7 +314,7 @@
                 },
                 {
                     "layoutId": "layout_output",
-                    "label": "Builder Output"
+                    "label": "Gallery"
                 }
             ]
         },
