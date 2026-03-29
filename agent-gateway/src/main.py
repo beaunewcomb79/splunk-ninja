@@ -20,6 +20,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 
 from src.agents.data_quality import create_data_quality_agent
 from src.agents.drift_agent import create_drift_agent
+from src.agents.ml_lifecycle import create_ml_lifecycle_agent
 from src.config import Settings, get_settings
 from src.router import HookRouter
 from src.splunk.client import SplunkClient
@@ -56,6 +57,9 @@ async def lifespan(app: FastAPI):
 
     quality = create_data_quality_agent(settings, splunk, hec)
     router.register(quality)
+
+    ml_lifecycle = create_ml_lifecycle_agent(settings, splunk, hec)
+    router.register(ml_lifecycle)
 
     # Store on app.state so route handlers can access them.
     app.state.router = router
