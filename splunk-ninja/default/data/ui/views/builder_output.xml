@@ -28,8 +28,8 @@
   <fieldset submitButton="false" autoRun="true">
     <input type="radio" token="tab" searchWhenChanged="true">
       <label></label>
-      <choice value="overview">Dashboard Builder</choice>
-      <choice value="dashboards">Dashboards</choice>
+      <choice value="overview">Overview</choice>
+      <choice value="dashboards">Builder Output</choice>
       <default>overview</default>
     </input>
   </fieldset>
