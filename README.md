@@ -145,7 +145,8 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
 - **Git CI/CD** — Pre-commit validation, push-triggered testing, merge-triggered deploy — no new manual steps
 - **Environment Setup Wizard** — Zero-friction first run: detect environment, configure MCP, warm metadata cache, confirm everything works
 - ~~**Prompt-Driven Themes** — Describe a color palette or paste a Coolors URL and get a complete theme~~ ✓ shipped in v0.0.4
-- **The Hive** — Community-shared anti-patterns, sanitized dashboard layouts, and aggregated diagnostics that improve every installation
+- **Positive Pattern Reinforcement** — Rewrite agent anti-pattern rules as positive construction patterns ("stacked percentage charts use `nullValueDisplay: gaps`" instead of "never use zero with stacked100"). Attention-based models represent prohibited patterns to avoid them, and accumulated prohibitions can reintroduce the very mistakes they're trying to prevent. Refactor the `/fix` learning loop to strengthen correct patterns rather than catalog failures, so the system scales without degrading
+- **The Hive** — Community-shared patterns, sanitized dashboard layouts, and aggregated diagnostics that improve every installation
 
 ---
 
