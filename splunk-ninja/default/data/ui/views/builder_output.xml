@@ -1,6 +1,6 @@
-<dashboard version="1.1">
-  <label>Builder Output</label>
-  <description>All dashboards built by the Splunk Ninja pipeline, with version history.</description>
+<dashboard version="1.1" hideEdit="true">
+  <label>Dashboard Builder</label>
+  <description>Build, theme, and manage production-ready Splunk dashboards.</description>
 
   <search id="base_dashboards">
     <query>
@@ -24,32 +24,155 @@
     <latest>now</latest>
   </search>
 
-  <!-- Filters -->
+  <!-- Tab selector -->
   <fieldset submitButton="false" autoRun="true">
-    <input type="dropdown" token="filter_dashboard" searchWhenChanged="true">
-      <label>Dashboard</label>
-      <choice value="*">All</choice>
-      <default>*</default>
-      <search base="base_dashboards">
-        <query>| stats count by base_name | fields base_name</query>
-      </search>
-      <fieldForLabel>base_name</fieldForLabel>
-      <fieldForValue>base_name</fieldForValue>
-    </input>
-    <input type="dropdown" token="filter_theme" searchWhenChanged="true">
-      <label>Theme</label>
-      <choice value="*">All</choice>
-      <default>*</default>
-      <search base="base_dashboards">
-        <query>| search theme!= "-" | stats count by theme | fields theme</query>
-      </search>
-      <fieldForLabel>theme</fieldForLabel>
-      <fieldForValue>theme</fieldForValue>
+    <input type="radio" token="tab" searchWhenChanged="true">
+      <label></label>
+      <choice value="overview">Dashboard Builder</choice>
+      <choice value="dashboards">Dashboards</choice>
+      <default>overview</default>
     </input>
   </fieldset>
 
+  <!-- ============================================================ -->
+  <!-- Tab 1: Dashboard Builder overview                            -->
+  <!-- ============================================================ -->
+  <row depends="$show_overview$">
+    <panel>
+      <html>
+        <div style="max-width: 800px; margin: 0 auto; padding: 10px 0;">
+          <h1 style="font-size: 26px; color: #333; margin-bottom: 8px;">Dashboard Builder</h1>
+          <p style="font-size: 15px; color: #666; line-height: 1.7; margin-bottom: 30px;">
+            Describe what you want to see and the pipeline builds it. A team of specialized agents handles everything from
+            data discovery to deployment — each focused on one thing and doing it well.
+          </p>
+
+          <div style="background: #f7f8fa; border-radius: 8px; padding: 24px; margin-bottom: 24px;">
+            <h2 style="font-size: 18px; color: #333; margin-top: 0;">How it works</h2>
+            <p style="color: #555; line-height: 1.7;">
+              You describe what you need in plain language. The Builder agent connects to your Splunk environment,
+              discovers what data is available, and walks you through a planning conversation — asking about
+              the panels, filters, and thresholds that matter to you. Once you confirm the plan, the pipeline runs automatically.
+            </p>
+            <div style="display: flex; align-items: center; gap: 12px; margin: 20px 0; flex-wrap: wrap;">
+              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Describe</span>
+              <span style="color: #999;">&#8594;</span>
+              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Plan</span>
+              <span style="color: #999;">&#8594;</span>
+              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Build</span>
+              <span style="color: #999;">&#8594;</span>
+              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Optimize</span>
+              <span style="color: #999;">&#8594;</span>
+              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Theme</span>
+              <span style="color: #999;">&#8594;</span>
+              <span style="background: #0070c0; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Validate</span>
+              <span style="color: #999;">&#8594;</span>
+              <span style="background: #53a051; color: white; padding: 6px 14px; border-radius: 16px; font-size: 13px;">Deploy</span>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
+            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
+              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Intelligent Search Architecture</h3>
+              <p style="color: #555; font-size: 14px; line-height: 1.6;">
+                Every query is tested against your live Splunk environment before it makes it into a panel.
+                The Optimizer consolidates duplicate searches into a shared architecture so dashboards
+                load fast — then benchmarks each search across multiple time windows to find the
+                tightest range where everything still renders.
+              </p>
+            </div>
+            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
+              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Semantic Color and Design</h3>
+              <p style="color: #555; font-size: 14px; line-height: 1.6;">
+                Colors aren't random. The Theme Builder reads each panel's purpose — what it measures
+                and why it matters — then assigns colors that reinforce meaning. Errors get attention.
+                Healthy metrics blend in. Choose from built-in themes or describe your own style and
+                get a complete design system generated from a single prompt.
+              </p>
+            </div>
+            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
+              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Visualization Tuning</h3>
+              <p style="color: #555; font-size: 14px; line-height: 1.6;">
+                Each panel gets visualization options matched to what it's showing. A latency KPI
+                gets an absolute trend delta, not a percentage. A status breakdown uses proportional
+                stacking so you see the ratio, not just the volume. Known anti-patterns are caught
+                and fixed automatically before you ever see them.
+              </p>
+            </div>
+            <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
+              <h3 style="font-size: 15px; color: #333; margin-top: 0;">Versioning and Reproducibility</h3>
+              <p style="color: #555; font-size: 14px; line-height: 1.6;">
+                Every build saves a plan file so dashboards can be recreated or updated later.
+                Each deployment is versioned — apply a new theme and it ships as a new version
+                alongside the original. Nothing is ever overwritten.
+              </p>
+            </div>
+          </div>
+
+          <div style="background: #f0f5ff; border-radius: 8px; padding: 20px; border-left: 4px solid #0070c0; margin-bottom: 24px;">
+            <h3 style="font-size: 15px; color: #333; margin-top: 0;">Commands</h3>
+            <p style="color: #555; font-size: 14px; line-height: 1.6;">
+              Open Claude Code in the Splunk Ninja project directory and run:
+            </p>
+            <div style="margin: 12px 0;">
+              <p style="color: #555; font-size: 13px; margin-bottom: 4px; font-weight: 600;">Build a dashboard:</p>
+              <code style="background: #e8eef5; padding: 6px 12px; border-radius: 4px; font-size: 13px; display: block;">
+                /dash:studio:create monitoring dashboard showing event volume, error rates, and top sourcetypes
+              </code>
+            </div>
+            <div style="margin: 12px 0;">
+              <p style="color: #555; font-size: 13px; margin-bottom: 4px; font-weight: 600;">Create a custom theme:</p>
+              <code style="background: #e8eef5; padding: 6px 12px; border-radius: 4px; font-size: 13px; display: block;">
+                /dash:studio:theme create a dark neumorphic theme with deep blue accents
+              </code>
+            </div>
+          </div>
+
+          <div style="background: #f7f8fa; border-radius: 8px; padding: 20px;">
+            <h3 style="font-size: 15px; color: #333; margin-top: 0;">Documentation</h3>
+            <p style="color: #555; font-size: 14px; line-height: 1.8;">
+              <a href="https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/commands.md" target="_blank" style="color: #0070c0;">Command Reference</a> — full list of all dashboard and theme commands<br/>
+              <a href="https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/agents.md" target="_blank" style="color: #0070c0;">Agent Documentation</a> — how the pipeline agents work and the context engineering behind them<br/>
+              <a href="https://github.com/beaunewcomb79/splunk-ninja/blob/main/docs/themes.md" target="_blank" style="color: #0070c0;">Themes &amp; Templates</a> — built-in themes, design systems, and starter templates
+            </p>
+          </div>
+        </div>
+      </html>
+    </panel>
+  </row>
+
+  <!-- ============================================================ -->
+  <!-- Tab 2: Dashboards listing                                    -->
+  <!-- ============================================================ -->
+
+  <!-- Filters -->
+  <row depends="$show_dashboards$">
+    <panel>
+      <input type="dropdown" token="filter_dashboard" searchWhenChanged="true">
+        <label>Dashboard</label>
+        <choice value="*">All</choice>
+        <default>*</default>
+        <search base="base_dashboards">
+          <query>| stats count by base_name | fields base_name</query>
+        </search>
+        <fieldForLabel>base_name</fieldForLabel>
+        <fieldForValue>base_name</fieldForValue>
+      </input>
+      <input type="dropdown" token="filter_theme" searchWhenChanged="true">
+        <label>Theme</label>
+        <choice value="*">All</choice>
+        <default>*</default>
+        <search base="base_dashboards">
+          <query>| search theme!= "-" | stats count by theme | fields theme</query>
+        </search>
+        <fieldForLabel>theme</fieldForLabel>
+        <fieldForValue>theme</fieldForValue>
+      </input>
+    </panel>
+  </row>
+
   <!-- Summary stats -->
-  <row>
+  <row depends="$show_dashboards$">
     <panel>
       <single>
         <search base="base_dashboards">
@@ -88,8 +211,8 @@
     </panel>
   </row>
 
-  <!-- Dashboard table with filters -->
-  <row>
+  <!-- Dashboard table -->
+  <row depends="$show_dashboards$">
     <panel>
       <title>Dashboards</title>
       <table>
@@ -115,15 +238,24 @@
     </panel>
   </row>
 
-  <row>
-    <panel>
-      <html>
-        <p style="color: #999; font-size: 13px; text-align: center; padding: 10px;">
-          Click any row to open that dashboard. Naming convention:
-          <code>&lt;name&gt;--&lt;theme&gt;--v&lt;N&gt;</code>
-          (double hyphens separate name, theme, and version)
-        </p>
-      </html>
-    </panel>
-  </row>
+  <!-- Token logic: radio value drives show/hide tokens -->
+  <init>
+    <set token="show_overview">true</set>
+    <unset token="show_dashboards"></unset>
+  </init>
+
+  <search id="tab_handler">
+    <query>| makeresults | eval tab="$tab$"</query>
+    <done>
+      <condition match="$result.tab$==&quot;overview&quot;">
+        <set token="show_overview">true</set>
+        <unset token="show_dashboards"></unset>
+      </condition>
+      <condition match="$result.tab$==&quot;dashboards&quot;">
+        <unset token="show_overview"></unset>
+        <set token="show_dashboards">true</set>
+      </condition>
+    </done>
+  </search>
+
 </dashboard>
