@@ -180,4 +180,153 @@ Pre-push hygiene. Scans the repository for secrets and artifacts before committi
 
 ---
 
+## ML Analytics Suite
+
+```
+    Alert fires ──► TA-Splunk_Ninja ──► Agent Gateway ──► Module Agent ──► Findings → Splunk
+                                              │
+                                         Hook Router
+                                     ┌───┬───┬───┬───┐
+                                   drift qual model es feedback
+```
+
+---
+
+### ML commands
+
+| Command | Purpose |
+| ------- | ------- |
+| `/ml:gateway:start` | Start the Agent Gateway Docker container |
+| `/ml:gateway:status` | Check gateway health, registered modules, active tasks |
+| `/ml:drift:watch` | Put a saved search under continuous drift monitoring |
+| `/ml:drift:status` | Show all active drift monitors and recent findings |
+| `/ml:drift:report` | Generate an ad-hoc drift report on demand |
+| `/ml:quality:check` | Run an ad-hoc data quality check on an index+sourcetype |
+| `/ml:quality:status` | Show quality monitors and recent quality findings |
+| `/ml:model:train` | Interactive ML model training session |
+| `/ml:model:list` | List all registered ML models with status and accuracy |
+| `/ml:model:score` | Score data against a trained model |
+| `/ml:es:enrich` | Enrich a notable event with ML context and risk scoring |
+| `/ml:es:baseline` | Build or view the behavioral baseline for an entity |
+| `/ml:feedback:review` | Review cross-module findings and execute feedback actions |
+
+---
+
+### Detailed Usage
+
+### `/ml:gateway:start`
+
+Start the Agent Gateway Docker container. Checks Docker availability, builds from Dockerfile if needed, waits for health check.
+
+```
+/ml:gateway:start
+```
+
+### `/ml:gateway:status`
+
+Check gateway health and show module status, active tasks, and recent completions.
+
+```
+/ml:gateway:status
+```
+
+### `/ml:drift:watch`
+
+Configure drift monitoring for a Splunk saved search. Validates the search exists, asks which fields to focus on, creates a watch configuration in KV Store, and builds an initial baseline.
+
+```
+/ml:drift:watch "Auth Failure Trend"
+/ml:drift:watch "Error Rate by Host" --fields src,status,component
+```
+
+### `/ml:drift:status`
+
+Show all active drift monitors and recent findings.
+
+```
+/ml:drift:status
+/ml:drift:status --severity high
+```
+
+### `/ml:drift:report`
+
+Generate an ad-hoc drift report for a search or report ID.
+
+```
+/ml:drift:report auth_failure_trend
+/ml:drift:report "index=_audit action=login status=failure | stats count by src, user"
+```
+
+### `/ml:quality:check`
+
+Run an ad-hoc data quality check on a specific index and sourcetype.
+
+```
+/ml:quality:check _internal splunkd
+/ml:quality:check main access_combined
+```
+
+### `/ml:quality:status`
+
+Show all active quality monitors and recent quality findings.
+
+```
+/ml:quality:status
+```
+
+### `/ml:model:train`
+
+Interactive ML model training session. Asks what to predict, which data source, and which model type.
+
+```
+/ml:model:train predict auth failures using _audit data
+/ml:model:train cluster user behavior from authentication logs
+```
+
+### `/ml:model:list`
+
+List all registered ML models.
+
+```
+/ml:model:list
+/ml:model:list --status active
+```
+
+### `/ml:model:score`
+
+Score data against a trained model.
+
+```
+/ml:model:score auth_anomaly "index=_audit action=login | stats count by user, src"
+```
+
+### `/ml:es:enrich`
+
+Enrich a specific notable event with ML context — risk score, baseline deviation, recommended urgency.
+
+```
+/ml:es:enrich <notable_event_id>
+```
+
+### `/ml:es:baseline`
+
+Build or view the behavioral baseline for a user, host, or IP.
+
+```
+/ml:es:baseline user admin
+/ml:es:baseline host splunk-sh01
+/ml:es:baseline ip 10.0.3.15
+```
+
+### `/ml:feedback:review`
+
+Trigger a review of recent findings across all modules. Displays correlated findings and recommended actions for approval.
+
+```
+/ml:feedback:review
+/ml:feedback:review --time-range -4h --severity high
+```
+
+---
+
 ← [README](../README.md) · [Agents](agents.md) · [Themes & Templates](themes.md) · [Setup & Deployment](setup.md)

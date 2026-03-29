@@ -216,4 +216,120 @@ When `/dash:studio:fix` resolves an issue, it updates the relevant agent files s
 
 ---
 
+---
+
+# ML Analytics Suite Agents
+
+The ML Analytics Suite runs as a separate Docker service (the Agent Gateway) alongside Splunk. Each module is a Python class that inherits from `BaseModule` and follows the same pattern: define a Claude system prompt, define tools as `@beta_tool` closures wrapping the ML library, and register with the gateway's hook router.
+
+When a Splunk alert action fires, the TA ships search results to the gateway. The router dispatches to the right module. Claude drives the analysis — choosing which tools to call, interpreting the statistical output, and writing structured findings back to Splunk via HEC.
+
+---
+
+## Drift Detection Agent
+
+The foundation module. Watches Splunk reports for statistical drift in field distributions, volumes, cardinality, and temporal patterns.
+
+**What it does:**
+
+- Auto-profiles every field in the search results (numeric, categorical, text, timestamp) using the ML library's `features.profile_fields()`
+- Fetches the historical baseline from KV Store (`ninja_ml_baselines`) and compares against current data
+- Runs the right drift test per field type: KS test + PSI for continuous fields, chi-squared for categorical, z-score for volume
+- Detects changepoints (PELT algorithm), seasonality shifts (FFT decomposition), and computes Jensen-Shannon divergence and Wasserstein distance
+- Runs anomaly detection (Isolation Forest, z-score, MAD) when drift is detected to identify specific outlier events
+- Writes findings to `index=ml_analytics sourcetype=ninja:drift:finding` with human-readable explanations and statistical evidence
+- Updates rolling baselines in KV Store so the system adapts to legitimate change
+
+**8 tools:** `profile_fields_tool`, `get_baseline`, `compute_drift`, `detect_anomalies_tool`, `analyze_timeseries_tool`, `check_volume_drift`, `write_finding`, `update_baseline`
+
+---
+
+## Data Quality Agent
+
+Monitors the structural health of data pipelines — catches problems that drift detection wouldn't see because they're about the shape of the data, not its values.
+
+**What it does:**
+
+- Profiles the schema of incoming results: field names, types, coverage percentages, cardinality per field
+- Compares against the schema baseline stored in KV Store (keyed as `quality:{report_id}`)
+- Detects schema drift: new fields appearing, existing fields disappearing, type changes (numeric → string)
+- Flags null rate spikes: a field going from 2% null to 40% null is a pipeline problem
+- Detects cardinality explosions (>3x increase) and collapses (>50% decrease)
+- Monitors event volume with quality-weighted severity — volume drops are more concerning than spikes
+- Writes findings to `index=ml_analytics sourcetype=ninja:quality:finding`
+
+**Key difference from Drift:** Drift detects "auth failures changed pattern." Quality detects "the auth log stopped sending the `src_ip` field."
+
+**8 tools:** `profile_schema`, `get_schema_baseline`, `detect_schema_changes`, `check_null_rates`, `check_volume`, `check_cardinality`, `write_quality_finding`, `update_schema_baseline`
+
+---
+
+## ML Model Lifecycle Agent
+
+Manages the full lifecycle of ML models — training on Splunk data, versioning, deployment, accuracy monitoring, and champion/challenger testing.
+
+**What it does:**
+
+- Pulls training data from Splunk via SPL queries (up to 50K rows)
+- Trains sklearn models: Random Forest, Gradient Boosting, Logistic Regression (supervised), Isolation Forest, KMeans (unsupervised)
+- Splits data 80/20 train/test and computes accuracy metrics (accuracy/F1, MSE/R², silhouette score)
+- Versions model artifacts with metadata (training data hash, feature list, metrics)
+- Registers models in KV Store (`ninja_ml_models`) with status tracking (active, shadow, retired)
+- Supports champion/challenger A/B testing: train a new version, compare against the current champion, promote if better
+- Deploys models as scoring lookup CSVs that Splunk searches can join against
+- Writes lifecycle events to `index=ml_analytics sourcetype=ninja:model:event`
+
+**10 tools:** `pull_training_data`, `train_model`, `evaluate_model`, `register_model`, `list_models`, `compare_models`, `promote_model`, `score_data`, `deploy_as_lookup`, `write_lifecycle_event`
+
+---
+
+## Enterprise Security Agent
+
+Enhances Splunk Enterprise Security with ML-powered threat scoring, behavioral anomaly detection, and notable event enrichment.
+
+**What it does:**
+
+- Builds behavioral baselines per entity (users, hosts, IPs) across 8 dimensions: login frequency, data volume, unique destinations, time-of-day entropy, geographic spread, failed auth rate, privileged access rate, new process rate
+- Scores entities against their baseline using z-scores per dimension, combined into a 0-100 risk score compatible with ES's risk framework
+- Detects behavioral anomalies across entity populations using Isolation Forest on multi-dimensional behavior vectors
+- Enriches notable events with ML context: risk score, deviation explanation, recommended urgency
+- Analyzes event sequences for multi-stage attack patterns mapped to MITRE ATT&CK (recon → credential access → lateral movement → exfiltration)
+- Suggests threshold adjustments for correlation searches based on false positive rate analysis
+- Writes to `sourcetype=ninja:es:enrichment` and `sourcetype=ninja:es:risk`
+
+**9 tools:** `build_entity_baseline`, `score_entity`, `detect_behavior_anomaly`, `enrich_notable`, `analyze_attack_sequence`, `suggest_threshold_adjustment`, `get_threat_intel_context`, `write_es_finding`, `update_risk_score`
+
+---
+
+## Feedback Loop Agent
+
+The meta-agent that reads findings from all other modules and orchestrates automated responses. The "immune system" of the suite.
+
+**What it does:**
+
+- Queries `index=ml_analytics` for recent findings across all modules
+- Correlates findings cross-module: drift + quality issues on the same report = pipeline problem; ES anomalies during data quality drops = cascading impact
+- Creates prioritized action plans based on correlated findings
+- Executes actions: trigger model retraining (dispatches to ML Lifecycle module), pause affected models, adjust watch thresholds, create new monitoring searches
+- Maintains a full audit trail — every action is logged to `sourcetype=ninja:feedback:action`
+- Conservative by design: recommends rather than acts for high-impact changes; only auto-executes clearly safe responses
+
+**8 tools:** `query_recent_findings`, `correlate_findings`, `trigger_model_retrain`, `pause_model`, `update_watch_config`, `create_action_plan`, `execute_action`, `write_feedback_event`
+
+---
+
+## Context Engineering (ML Suite)
+
+The ML suite follows the same context isolation principles as the dashboard pipeline, adapted for the Agent Gateway pattern:
+
+**Fresh context per task:** Each alert payload spawns a new Claude Agent SDK session. The module's system prompt and tools are loaded fresh — no accumulated context from prior analyses.
+
+**Tools as the reasoning interface:** Claude doesn't call Python directly. ML library functions are exposed as `@beta_tool`-decorated closures. Claude chooses which tests to run based on what it observes in the data, and the tool runner executes them automatically. This means Claude can chain analyses ("the drift test flagged this field, let me run anomaly detection on it") without any hardcoded analysis pipeline.
+
+**Graceful degradation:** Extended ML modules (deep learning, NLP, causal) check for their dependencies at import time. If PyTorch isn't installed, those tools simply aren't registered. Claude adapts to whatever tools are available — a core-only install still provides powerful analysis.
+
+**Splunk as persistence layer:** All state (baselines, model metadata, findings, watch configs) lives in Splunk KV Store. All analytical output goes to `index=ml_analytics` via HEC. No separate database needed — everything integrates with existing Splunk dashboards and alerts.
+
+---
+
 ← [README](../README.md) · [Commands](commands.md) · [Themes & Templates](themes.md) · [Setup & Deployment](setup.md)
