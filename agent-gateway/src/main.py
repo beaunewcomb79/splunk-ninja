@@ -18,6 +18,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 
+from src.agents.data_quality import create_data_quality_agent
 from src.agents.drift_agent import create_drift_agent
 from src.config import Settings, get_settings
 from src.router import HookRouter
@@ -52,6 +53,9 @@ async def lifespan(app: FastAPI):
     # Register module agents
     drift = create_drift_agent(settings, splunk, hec)
     router.register(drift)
+
+    quality = create_data_quality_agent(settings, splunk, hec)
+    router.register(quality)
 
     # Store on app.state so route handlers can access them.
     app.state.router = router
@@ -159,6 +163,17 @@ async def hooks_alert(payload: AlertPayload) -> dict[str, str]:
 async def hooks_drift(payload: AlertPayload) -> dict[str, str]:
     """Convenience endpoint — forces ``module`` to ``"drift"``."""
     payload.module = "drift"
+    return await hooks_alert(payload)
+
+
+@app.post(
+    "/hooks/quality",
+    dependencies=[Depends(verify_token)],
+    status_code=202,
+)
+async def hooks_quality(payload: AlertPayload) -> dict[str, str]:
+    """Convenience endpoint — forces ``module`` to ``"data_quality"``."""
+    payload.module = "data_quality"
     return await hooks_alert(payload)
 
 
