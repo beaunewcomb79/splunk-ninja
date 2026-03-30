@@ -1,0 +1,14 @@
+app
+Operations
+Splunk_AI_Assistant_Cloud
+Splunk_MCP_Server
+coalesce('eai:acl.app', "unknown")
+coalesce(app, "unknown")
+ninja_test
+search
+splunk-rolling-upgrade
+splunk_archiver
+splunk_content_manager
+splunk_instrumentation
+splunk_rapid_diag
+system
