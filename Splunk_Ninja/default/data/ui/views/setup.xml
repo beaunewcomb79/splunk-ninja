@@ -1,50 +1,15 @@
 <dashboard version="1.1">
-  <label>Configuration</label>
-  <description>Manage Ninja ML Gateway connections and credentials</description>
-
-  <fieldset submitButton="false">
-    <input type="text" token="new_name" searchWhenChanged="false">
-      <label>Connection Name</label>
-      <default>default</default>
-    </input>
-    <input type="text" token="new_gateway_url" searchWhenChanged="false">
-      <label>Gateway URL</label>
-      <default>https://localhost:8443</default>
-    </input>
-    <input type="dropdown" token="new_verify_ssl" searchWhenChanged="false">
-      <label>Verify SSL</label>
-      <default>false</default>
-      <choice value="true">Yes</choice>
-      <choice value="false">No</choice>
-    </input>
-    <input type="text" token="new_timeout" searchWhenChanged="false">
-      <label>Timeout (seconds)</label>
-      <default>30</default>
-    </input>
-    <input type="text" token="new_hec_url" searchWhenChanged="false">
-      <label>HEC URL</label>
-      <default>https://localhost:8088</default>
-    </input>
-    <input type="text" token="new_hec_index" searchWhenChanged="false">
-      <label>HEC Index</label>
-      <default>ml_analytics</default>
-    </input>
-    <input type="dropdown" token="new_hec_verify_ssl" searchWhenChanged="false">
-      <label>HEC Verify SSL</label>
-      <default>false</default>
-      <choice value="true">Yes</choice>
-      <choice value="false">No</choice>
-    </input>
-  </fieldset>
+  <label>Telemetry</label>
+  <description>Under the hood — gateway connections, agent activity, and system health</description>
 
   <row>
     <panel>
-      <title>Configured Gateway Connections</title>
+      <title>Gateway Connections</title>
       <table>
         <search>
           <query>| inputlookup ninja_gateway_connections
-| eval status=if(isnull(gateway_url) OR gateway_url="", "Incomplete", "Configured")
-| table name, gateway_url, verify_ssl, timeout, hec_url, hec_index, hec_verify_ssl, is_default, status
+| eval status=if(isnull(gateway_url) OR gateway_url="", "Inactive", "Active")
+| table name, gateway_url, verify_ssl, timeout, hec_url, hec_index, is_default, status
 | sort - is_default, name</query>
           <earliest>-24h@h</earliest>
           <latest>now</latest>
@@ -53,7 +18,7 @@
         <option name="refresh.display">progressbar</option>
         <option name="count">20</option>
         <format type="color" field="status">
-          <colorPalette type="map">{"Configured":#65a637,"Incomplete":#d93f3c}</colorPalette>
+          <colorPalette type="map">{"Active":#65a637,"Inactive":#d93f3c}</colorPalette>
         </format>
         <format type="color" field="is_default">
           <colorPalette type="map">{"true":#65a637,"false":#999999}</colorPalette>
@@ -64,56 +29,88 @@
 
   <row>
     <panel>
-      <title>Connection Health Check</title>
-      <html>
-        <p>Use the saved search <b>Ninja ML - Gateway Health Check</b> to test connectivity, or run the query below manually.</p>
-        <p>To add or update connections, use the Splunk REST API or the KV Store endpoints:</p>
-        <pre>
-# Add a connection via REST:
-curl -k -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/collections/data/ninja_gateway_connections \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "production",
-    "gateway_url": "https://ninja-prod.internal:8443",
-    "verify_ssl": "true",
-    "timeout": "60",
-    "hec_url": "https://localhost:8088",
-    "hec_index": "ml_analytics",
-    "hec_verify_ssl": "false",
-    "is_default": "false"
-  }'
-
-# Store the auth token:
-curl -k -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/passwords \
-  -d name=production -d realm=splunk_ninja -d password=YOUR_BEARER_TOKEN
-
-# Store the HEC token:
-curl -k -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/passwords \
-  -d name=production_hec -d realm=splunk_ninja -d password=YOUR_HEC_TOKEN
-        </pre>
-      </html>
-    </panel>
-  </row>
-
-  <row>
-    <panel>
-      <title>Stored Credentials</title>
+      <title>Registered Credentials</title>
       <table>
         <search>
-          <query>| rest /servicesNS/nobody/splunk_ninja/storage/passwords splunk_server=local
-| search realm="splunk_ninja"
+          <query>| rest /servicesNS/nobody/Splunk_Ninja/storage/passwords splunk_server=local
+| search realm="Splunk_Ninja"
 | eval token_preview=substr(clear_password, 1, 8)."********"
 | table username, realm, token_preview
-| rename username as "Connection Name", realm as "Realm", token_preview as "Token (preview)"</query>
+| rename username as "Connection", realm as "Realm", token_preview as "Token (preview)"</query>
           <earliest>-24h@h</earliest>
           <latest>now</latest>
         </search>
         <option name="drilldown">none</option>
         <option name="count">20</option>
       </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Gateway Audit Trail</title>
+      <table>
+        <search>
+          <query>index=ml_analytics sourcetype=ninja:gateway:audit
+| sort -_time
+| table _time, action, report_id, search_name, classified_module, result_count
+| rename _time as "Time", action as "Action", report_id as "Report", search_name as "Search", classified_module as "Routed To", result_count as "Results"</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">20</option>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Gateway Logs</title>
+      <table>
+        <search>
+          <query>index=ml_analytics sourcetype=ninja:gateway:log
+| sort -_time
+| table _time, level, logger, message
+| rename _time as "Time", level as "Level", logger as "Component", message as "Message"</query>
+          <earliest>-4h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">30</option>
+        <format type="color" field="Level">
+          <colorPalette type="map">{"ERROR":#d93f3c,"WARNING":#f8be34,"INFO":#65a637,"DEBUG":#999999}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Alert Action Activity</title>
+      <table>
+        <search>
+          <query>index=_internal sourcetype=splunkd component=sendmodalert action=ninja_ml_gateway
+| sort -_time
+| table _time, sid, app, status
+| rename _time as "Time", sid as "Search ID", app as "App", status as "Status"</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">20</option>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <html>
+        <p style="color: #999; font-size: 13px; text-align: center; padding: 10px;">
+          Gateway connections are managed via KV Store. Use <code>/ml:gateway:status</code> in Claude Code to check health,
+          or <code>/ml:gateway:start</code> to start the Docker container.
+        </p>
+      </html>
     </panel>
   </row>
 </dashboard>
