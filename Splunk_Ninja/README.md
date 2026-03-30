@@ -8,7 +8,7 @@ Two companion apps handle indexer-tier and HEC-tier concerns:
 
 | App | Package ID | Deploy To | Purpose |
 |-----|-----------|-----------|---------|
-| `splunk-ninja` | `splunk_ninja` | Search Heads | Dashboards, saved searches, alert actions, KV Store, search-time props |
+| `Splunk_Ninja` | `splunk_ninja` | Search Heads | Dashboards, saved searches, alert actions, KV Store, search-time props |
 | `ta_splunk_ninja_idx` | `ta_splunk_ninja_idx` | Indexers | Index definition (`ml_analytics`), index-time props |
 | `ta_splunk_ninja_hwf` | `ta_splunk_ninja_hwf` | HWF / HEC receiver | HEC input, parsing props |
 
@@ -58,14 +58,14 @@ token = <your-actual-HEC-token>
 /opt/splunk/bin/splunk restart
 ```
 
-### 3. Search Head — `splunk-ninja`
+### 3. Search Head — `Splunk_Ninja`
 
 Deploy last, after the index exists and HEC is configured.
 
 ```bash
-tar czf splunk-ninja.tgz splunk-ninja/
+tar czf Splunk_Ninja.tgz Splunk_Ninja/
 # Transfer, then:
-tar xzf splunk-ninja.tgz -C /opt/splunk/etc/apps/
+tar xzf Splunk_Ninja.tgz -C /opt/splunk/etc/apps/
 
 # Reload (no restart needed — search-time configs only)
 curl -sk -u admin:changeme \
@@ -79,7 +79,7 @@ curl -sk -u admin:changeme \
 On a Search Head Cluster, use the deployer:
 
 ```bash
-tar xzf splunk-ninja.tgz -C /opt/splunk/etc/shcluster/apps/
+tar xzf Splunk_Ninja.tgz -C /opt/splunk/etc/shcluster/apps/
 /opt/splunk/bin/splunk apply shcluster-bundle -target https://<shc-member>:8089
 ```
 

@@ -26,8 +26,8 @@ import time
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-APP_NAME = "splunk_ninja"
-REALM = "splunk_ninja"
+APP_NAME = "Splunk_Ninja"
+REALM = "Splunk_Ninja"
 SPLUNK_REST = "https://localhost:8089"
 KV_COLLECTION = "ninja_gateway_connections"
 LOG_PREFIX = "ninja_ml_alert"
@@ -151,7 +151,7 @@ def get_credential(session_key, username):
     """
     Read an auth token from storage/passwords for the given username.
 
-    Pattern: realm=splunk_ninja, username=<connection_name>
+    Pattern: realm=Splunk_Ninja, username=<connection_name>
     Returns the clear_password string, or empty string if not found.
     """
     path = (

@@ -26,7 +26,7 @@
 #   SPLUNK_PORT  - Splunk management port (default: 8089)
 #   SPLUNK_USER  - Splunk username (default: admin)
 #   SPLUNK_PASS  - Splunk password (required, or will prompt)
-#   SPLUNK_APP   - Target app (default: splunk-ninja)
+#   SPLUNK_APP   - Target app (default: Splunk_Ninja)
 #
 
 set -euo pipefail
@@ -37,8 +37,8 @@ if [[ $# -lt 2 ]]; then
     echo "       $0 <dashboard.json> --auto [dark|light]"
     echo ""
     echo "Examples:"
-    echo "  $0 apps/splunk-ninja/dashboards/my-dash.json my-dash liquidglass"
-    echo "  $0 apps/splunk-ninja/dashboards/my-dash--liquidglass--v1.json --auto"
+    echo "  $0 apps/Splunk_Ninja/dashboards/my-dash.json my-dash liquidglass"
+    echo "  $0 apps/Splunk_Ninja/dashboards/my-dash--liquidglass--v1.json --auto"
     exit 1
 fi
 
@@ -49,7 +49,7 @@ shift
 SPLUNK_HOST="${SPLUNK_HOST:-localhost}"
 SPLUNK_PORT="${SPLUNK_PORT:-8089}"
 SPLUNK_USER="${SPLUNK_USER:-admin}"
-SPLUNK_APP="${SPLUNK_APP:-splunk-ninja}"
+SPLUNK_APP="${SPLUNK_APP:-Splunk_Ninja}"
 
 # Derive app lookups dir from JSON file path (apps/<app>/dashboards/<name>.json)
 JSON_DIR=$(dirname "$JSON_FILE")

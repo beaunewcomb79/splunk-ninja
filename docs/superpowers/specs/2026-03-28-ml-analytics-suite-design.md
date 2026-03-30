@@ -2,7 +2,7 @@
 
 ## Context
 
-The splunk-ninja project has a mature dashboard pipeline (9 agents, 15 commands, 5 Python scripts) but zero ML/analytics infrastructure. The user wants to build a suite of ML-powered agents that actively monitor Splunk data for drift, anomalies, and quality issues — with deep learning, NLP, and causal analysis capabilities. This is the foundation module of a broader ML agent suite that will eventually include model lifecycle management, Enterprise Security integration, and automated feedback loops.
+The Splunk_Ninja project has a mature dashboard pipeline (9 agents, 15 commands, 5 Python scripts) but zero ML/analytics infrastructure. The user wants to build a suite of ML-powered agents that actively monitor Splunk data for drift, anomalies, and quality issues — with deep learning, NLP, and causal analysis capabilities. This is the foundation module of a broader ML agent suite that will eventually include model lifecycle management, Enterprise Security integration, and automated feedback loops.
 
 **Design decisions (user-approved):**
 - Execution: Splunk-native scheduling → custom alert action → webhook → Agent SDK
@@ -37,7 +37,7 @@ The Agent Gateway is a persistent Python service that:
 ## Project Structure
 
 ```
-splunk-ninja/
+Splunk_Ninja/
 ├── agent-gateway/                      # NEW: Agent Gateway service
 │   ├── Dockerfile
 │   ├── docker-compose.yml

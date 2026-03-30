@@ -44,7 +44,7 @@ Add a `.mcp.json` to the project root (or `~/.claude/mcp.json` for global):
 ### 2. Open the Project in Claude Code
 
 ```bash
-cd /path/to/splunk-ninja
+cd /path/to/Splunk_Ninja
 claude
 ```
 
@@ -196,7 +196,7 @@ Open Dashboard Studio, create a new dashboard, switch to the source editor, and 
 ## Project Structure
 
 ```
-splunk-ninja/
+Splunk_Ninja/
 ├── .claude/
 │   ├── agents/
 │   │   ├── dashboard-builder.md      Structure + SPL; outputs #000000 placeholders

@@ -86,8 +86,8 @@ Splunk Ninja confirms a plan with you, then runs build → optimize → tune →
 ### 1. Clone and open
 
 ```bash
-git clone https://github.com/beaunewcomb79/splunk-ninja.git
-cd splunk-ninja
+git clone https://github.com/beaunewcomb79/Splunk_Ninja.git
+cd Splunk_Ninja
 claude
 ```
 

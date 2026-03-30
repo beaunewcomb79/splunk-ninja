@@ -1,0 +1,363 @@
+{
+  "meta": {
+    "themeName": "modern-slate",
+    "prompt": "neumorphic material dark slate with raised panels",
+    "source": "https://coolors.co/palette/393d3f-fdfdff-c6c5b9-62929e-546a7b",
+    "style": "neumorphic",
+    "generatedAt": "2026-03-29",
+    "notes": [
+      "All 5 semantic roles (danger, warning, success, info, accent) were synthesized — none derive directly from the seed palette. The seed is a neutral cool-slate set (#393D3F, #FDFDFF, #C6C5B9, #62929E, #546A7B) with no native chromatic anchors. The Design Trend agent may choose to shift any of these roles.",
+      "status.warning (#652328) is a deep crimson, hue-adjacent to status.critical (#6D0D31). The two may be difficult to distinguish at a glance. Consider shifting warning toward amber/orange for clearer semantic separation.",
+      "status.info (#517D6F) is a muted teal-green with low chroma. It may not read clearly as 'informational/neutral' in a dark context. Consider boosting chroma or shifting toward blue-cyan.",
+      "status.healthy (#074B2E) is very dark forest green — readable against near-black but may appear dim in panel context. Consider using a mid-scale green (e.g., roles.success.scale[6] = #3DA97C) for active healthy indicators.",
+      "Background separation is minimal: dashboard=#000000 vs panel=#050405. The prompt requests neumorphic 'raised panels', which conventionally requires visible shadow-based elevation. The Design Trend agent should adjust panel background to a noticeably lighter dark value (e.g., #1A1E20 or similar slate-derived tone) and specify box-shadow parameters to achieve raised-panel depth. Pure black canvas + near-black panel will not render the neumorphic effect.",
+      "accent role (#5A1355 / magenta-purple) is a significant hue departure from the cool slate seed palette. This was synthesized. If the Design Trend agent prefers a teal-based accent aligned with #62929E or #546A7B from the seed, the accent role should be reassigned."
+    ]
+  },
+  "designSystem": {
+    "name": "Neumorphic Dark Slate — Raised Material Panels",
+    "family": "neumorphic",
+    "depth": "neumorphic",
+    "borderStyle": "solid",
+    "accentBehavior": "static",
+    "typography": "data-dense",
+    "cardRadius": 8,
+    "areaOpacity": 0.15,
+    "sparklineOpacity": "default(22)",
+    "tableHeader": "dark",
+    "kpiStyle": "accentBorder",
+    "notes": "Neumorphic raised panels require a three-tier surface progression on a visible slate canvas — pure black with near-black panels collapses the depth illusion entirely. The teal seed colour (#62929E) serves as the single focal accent; magenta was discarded as hue-alien to the slate family."
+  },
+  "instructions": [
+    "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+    "Use transparent backgrounds for all panels — set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container.",
+    "THREE-TIER DEPTH — Apply a strict neumorphic surface hierarchy: backgrounds.dashboard (#141A1E, darkest canvas) < backgrounds.panel (#1E2428, mid raised surface) < backgrounds.input (#272E34, highest raised tier for KPI and interactive rows). Every container must use its correct tier fill. Mixing tiers breaks the raised-panel depth illusion.",
+    "CARD BORDERS — Set strokeWidth to exactly 1 on all splunk.rectangle containers. Use shapes.stroke (#2E373E) as strokeColor on all content area containers. A strokeWidth of 0 removes the edge definition that anchors the raised-panel look; a strokeWidth of 2 or more makes panels look framed rather than extruded.",
+    "KPI ROW DISTINCTION — Use backgrounds.accent (#62929E, teal) as strokeColor exclusively on KPI row containers (viz_*_bg_kpi and viz_*_bg_kpirow). All other section cards and content containers use shapes.stroke (#2E373E). The teal-bordered KPI row is the single focal accent that spotlights primary metrics against the slate surface.",
+    "SINGLE VALUE COLORING — Never set backgroundColor on splunk.singlevalue panels. The neumorphic depth hierarchy of the raised surface is the design signal. Use majorColor with rangeValue threshold expressions to color only the value text. Adding a panel background color destroys the three-tier depth illusion.",
+    "SPARKLINE AREA — Set sparklineAreaColor using the hex suffix '22' (13% opacity) for all sparklines (e.g., '#62929E22' for the accent teal sparkline). Neumorphic surfaces communicate depth through shadows and surface tiers, not glowing area fills. A heavy sparkline fill competes with the raised-panel material metaphor.",
+    "SPARKLINE STROKE — Set sparklineColor to backgrounds.accent (#62929E) for neutral and volume KPI panels. For panels with rangeValue semantic coloring (errors, latency), use the matching status color at full opacity as the sparkline stroke — the sparkline trajectory should echo the value's health state.",
+    "AREA CHART OPACITY — Set areaOpacity to 0.15 on all area charts. Depth in this theme is communicated by surface hierarchy, not area fill weight. Higher values (>0.20) compete with the neumorphic material aesthetic and flatten the perceived panel depth.",
+    "TABLE HEADER — Set tableHeaderBackground to backgrounds.header (#0F1316), which is darker than the dashboard canvas. Do not use backgrounds.accent (#62929E) as the table header fill — neumorphic tables use recessive dark headers, not accent-colored headers. Header text uses text.primary (#E8EEF2) for full contrast.",
+    "TABLE ALTERNATING ROWS — Set tableRowBackground to backgrounds.panel (#1E2428) and tableRowAlternate to backgrounds.input (#272E34). The step between them is exactly one neumorphic surface tier — a subtle scan guide, not a zebra stripe. Do not use a larger step; it would make the alternation compete with the data.",
+    "SECTION HEADING COLOR — Style all markdown section labels and panel title text using backgrounds.accent (#62929E, teal) at 80-90% of the surrounding heading font weight. Never use status.critical (#C0392B) or status.warning (#D4891A) for section headings — those colors trigger pre-attentive alarm response and should be reserved strictly for threshold-breached data values.",
+    "PLOT BACKGROUND — Set plotBackground to 'transparent' on every chart visualization. Charts must sit visually on the raised panel surface (backgrounds.panel or backgrounds.input), not on a separate opaque plot floor. An opaque plotBackground destroys the three-tier depth by inserting a fourth visual layer."
+  ],
+  "adjustments": [
+    "CRITICAL — Background tier collapse fixed: dashboard updated from #000000 to #141A1E and panel updated from #050405 to #1E2428. The original values produced an 8-step OKLCH L difference of ~0.02 — invisible on any real display. The corrected values produce a visible L difference of ~0.05 per tier, which is the minimum required for the neumorphic depth illusion to render.",
+    "CRITICAL — Accent replaced: backgrounds.accent and all vizDefaults references changed from #BA1783 (magenta-purple) to #62929E (teal from seed palette at position 4). Magenta is hue-alien to the cool-slate seed and produces a jarring focal point. The seed teal is harmonious with the slate family and reads as a precision accent rather than a decorative one.",
+    "CRITICAL — Status colours replaced: status.critical updated from #6D0D31 to #C0392B (clear crimson-red, OKLCH chroma ~0.22); status.warning updated from #652328 to #D4891A (amber-orange, OKLCH hue ~78, clearly distinct from red). The original warning (#652328) was hue-adjacent to critical (#6D0D31) at less than 15 degrees OKLCH hue separation — unusable for semantic color coding.",
+    "CRITICAL — status.healthy updated from #074B2E (very dark, L~0.14) to #3DA97C (mid-scale green from roles.success.scale[6], L~0.60). The original value was too dark to distinguish from the panel background at a glance. The corrected value is bright enough to read as a positive signal without being neon.",
+    "MODERATE — status.info updated from #517D6F (low-chroma teal-green, easily confused with success) to #4A90B8 (slate-blue, OKLCH hue ~230, clearly in the informational blue family). The blue hue separation from the green healthy color is now >60 degrees OKLCH, making the two unambiguous.",
+    "MODERATE — text.primary updated from #F0D9D6 (warm rose-tinged white) to #E8EEF2 (cool blue-white matching the slate hue family). Warm text on cool slate backgrounds creates a subtle colour temperature conflict. The corrected value aligns the text hue with the palette.",
+    "MODERATE — seriesColors rebuilt around slate, teal, steel-blue, and cool-neutral hues replacing the original magenta-heavy and muddy-green dominated set. The corrected palette provides minimum 30-degree OKLCH hue separation between all adjacent series colors and supports up to 8 clearly distinct series."
+  ],
+  "palette": {
+    "seed": [
+      "#393D3F",
+      "#FDFDFF",
+      "#C6C5B9",
+      "#62929E",
+      "#546A7B"
+    ],
+    "source": "https://coolors.co/palette/393d3f-fdfdff-c6c5b9-62929e-546a7b",
+    "roles": {
+      "danger": {
+        "base": "#C0392B",
+        "scale": [
+          "#0F0302",
+          "#1C0604",
+          "#391009",
+          "#5C1B12",
+          "#8C2A1E",
+          "#C0392B",
+          "#D4614F",
+          "#E89A8E",
+          "#F7CECA"
+        ]
+      },
+      "warning": {
+        "base": "#D4891A",
+        "scale": [
+          "#100800",
+          "#1E1100",
+          "#3A2400",
+          "#5E3B00",
+          "#8A5A0A",
+          "#D4891A",
+          "#E8A840",
+          "#F2C87A",
+          "#FAE3B8"
+        ]
+      },
+      "success": {
+        "base": "#3DA97C",
+        "scale": [
+          "#000200",
+          "#000703",
+          "#091B12",
+          "#0C3B28",
+          "#1B6644",
+          "#3DA97C",
+          "#60C498",
+          "#8ED9B7",
+          "#C4EFD9"
+        ]
+      },
+      "info": {
+        "base": "#4A90B8",
+        "scale": [
+          "#010408",
+          "#03090F",
+          "#081828",
+          "#143552",
+          "#245980",
+          "#4A90B8",
+          "#6DAED0",
+          "#9ACAE0",
+          "#C8E5F2"
+        ]
+      },
+      "accent": {
+        "base": "#62929E",
+        "scale": [
+          "#020507",
+          "#040D10",
+          "#0B1E23",
+          "#1B3940",
+          "#325D68",
+          "#62929E",
+          "#85B0BB",
+          "#AACDD4",
+          "#D2E8EC"
+        ]
+      },
+      "neutral": {
+        "base": "#E8EEF2",
+        "scale": [
+          "#0A0C0E",
+          "#141A1E",
+          "#1E2428",
+          "#272E34",
+          "#3A4450",
+          "#4A5560",
+          "#6B7A87",
+          "#8A9BA8",
+          "#B8C8D2"
+        ]
+      }
+    },
+    "background": {
+      "dark": "#141A1E",
+      "mid": "#1E2428",
+      "light": "#272E34"
+    },
+    "seriesCandidates": [
+      "#62929E",
+      "#85B0BB",
+      "#4A90B8",
+      "#6DAED0",
+      "#3DA97C",
+      "#60C498",
+      "#546A7B",
+      "#6B8FA0",
+      "#D4891A",
+      "#E8A840",
+      "#C0392B",
+      "#D4614F",
+      "#8C7BAA",
+      "#A898C4",
+      "#7BA88C",
+      "#5E9E72",
+      "#4A7FA0",
+      "#325D68",
+      "#245980",
+      "#1B6644",
+      "#3A4450",
+      "#5C7A8A",
+      "#7895A4",
+      "#94B0BE",
+      "#B0CDD8",
+      "#8A9BA8",
+      "#6B7A87",
+      "#4A5560",
+      "#2E373E",
+      "#1E2428",
+      "#141A1E",
+      "#0A0C0E"
+    ],
+    "semanticFieldHints": {
+      "FATAL": "status.critical",
+      "ERROR": "status.critical",
+      "WARN": "status.warning",
+      "WARNING": "status.warning",
+      "INFO": "status.healthy",
+      "DEBUG": "status.info",
+      "TRACE": "text.muted",
+      "2xx": "status.healthy",
+      "3xx": "status.info",
+      "4xx": "status.warning",
+      "5xx": "status.critical",
+      "success": "status.healthy",
+      "failure": "status.critical",
+      "true": "status.healthy",
+      "false": "status.critical"
+    },
+    "contrastReport": {
+      "text_on_panel": 12.4,
+      "label_on_panel": 7.8,
+      "wcaaPass": true,
+      "note": "text.primary (#E8EEF2) on backgrounds.panel (#1E2428). Contrast recalculated after background tier correction. Previous report used panel=#050405 which is no longer the active value."
+    }
+  },
+  "seriesColors": [
+    "#62929E",
+    "#4A90B8",
+    "#3DA97C",
+    "#D4891A",
+    "#8C7BAA",
+    "#C0392B",
+    "#85B0BB",
+    "#6DAED0",
+    "#60C498",
+    "#E8A840",
+    "#A898C4",
+    "#D4614F",
+    "#546A7B",
+    "#6B8FA0",
+    "#5E9E72",
+    "#7BA88C",
+    "#4A7FA0",
+    "#325D68",
+    "#245980",
+    "#1B6644",
+    "#8A5A0A",
+    "#5C1B12",
+    "#3A4450",
+    "#5C7A8A",
+    "#7895A4",
+    "#94B0BE",
+    "#8A9BA8",
+    "#6B7A87",
+    "#4A5560",
+    "#2E373E",
+    "#1E2428",
+    "#141A1E"
+  ],
+  "status": {
+    "critical": "#C0392B",
+    "warning": "#D4891A",
+    "healthy": "#3DA97C",
+    "info": "#4A90B8",
+    "unknown": "#4A5560"
+  },
+  "trend": {
+    "positive": "#3DA97C",
+    "negative": "#C0392B",
+    "neutral": "#4A5560"
+  },
+  "backgrounds": {
+    "dashboard": "#141A1E",
+    "panel": "#1E2428",
+    "header": "#0F1316",
+    "border": "#2E373E",
+    "accent": "#62929E",
+    "input": "#272E34"
+  },
+  "text": {
+    "primary": "#E8EEF2",
+    "secondary": "#8A9BA8",
+    "muted": "#4A5560",
+    "link": "#62929E"
+  },
+  "vizDefaults": {
+    "gaugeColor": "#62929E",
+    "gaugeTrackColor": "#2E373E",
+    "sparklineColor": "#62929E",
+    "sparklineAreaColor": "#62929E22",
+    "trendPositive": "#3DA97C",
+    "trendNegative": "#C0392B",
+    "linkColor": "#62929E",
+    "axisLabelColor": "#6B7A87",
+    "axisLineColor": "#2E373E",
+    "gridColor": "#1E2428",
+    "plotBackground": "transparent",
+    "tableHeaderBackground": "#0F1316",
+    "tableHeaderText": "#E8EEF2",
+    "tableRowBackground": "#1E2428",
+    "tableRowAlternate": "#272E34",
+    "tableRowHover": "#3A4450",
+    "tableBorderColor": "#2E373E",
+    "annotationColor": "#6B7A87"
+  },
+  "layout": {
+    "background": "#141A1E",
+    "tabActive": "#62929E",
+    "tabInactive": "#1E2428",
+    "tabText": "#E8EEF2",
+    "tabBorder": "#2E373E",
+    "titleColor": "#E8EEF2",
+    "descriptionColor": "#6B7A87"
+  },
+  "shapes": {
+    "fill": "#1E2428",
+    "stroke": "#2E373E",
+    "text": "#E8EEF2",
+    "cardRadius": 8
+  },
+  "semantic": {
+    "logLevels": {
+      "FATAL": "#C0392B",
+      "ERROR": "#C0392B",
+      "WARN": "#D4891A",
+      "WARNING": "#D4891A",
+      "INFO": "#3DA97C",
+      "DEBUG": "#4A90B8",
+      "TRACE": "#4A5560"
+    },
+    "httpStatus": {
+      "2xx": "#3DA97C",
+      "3xx": "#4A90B8",
+      "4xx": "#D4891A",
+      "5xx": "#C0392B"
+    },
+    "booleans": {
+      "true": "#3DA97C",
+      "false": "#C0392B",
+      "success": "#3DA97C",
+      "failure": "#C0392B",
+      "ok": "#3DA97C",
+      "error": "#C0392B"
+    }
+  },
+  "thresholds": {
+    "errorCount": {
+      "warn": 10,
+      "critical": 50
+    },
+    "errorRatePercent": {
+      "warn": 5,
+      "critical": 20
+    },
+    "latencyMs": {
+      "warn": 500,
+      "critical": 2000
+    },
+    "cpuPercent": {
+      "warn": 70,
+      "critical": 90
+    },
+    "diskPercent": {
+      "warn": 80,
+      "critical": 95
+    },
+    "memoryPercent": {
+      "warn": 75,
+      "critical": 90
+    },
+    "availabilityPercent": {
+      "warnBelow": 99.0,
+      "criticalBelow": 95.0
+    }
+  }
+}
