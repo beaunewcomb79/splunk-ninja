@@ -1,0 +1,97 @@
+<dashboard version="1.1">
+  <label>Telemetry</label>
+  <description>Under the hood — gateway connections, agent activity, and system health</description>
+
+  <row>
+    <panel>
+      <title>Gateway Connections</title>
+      <table>
+        <search>
+          <query>| inputlookup ninja_gateway_connections
+| eval status=if(isnull(gateway_url) OR gateway_url="", "Inactive", "Active")
+| table name, gateway_url, verify_ssl, timeout, hec_url, hec_index, is_default, status
+| sort - is_default, name</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="refresh.display">progressbar</option>
+        <option name="count">20</option>
+        <format type="color" field="status">
+          <colorPalette type="map">{"Active":#65a637,"Inactive":#d93f3c}</colorPalette>
+        </format>
+        <format type="color" field="is_default">
+          <colorPalette type="map">{"true":#65a637,"false":#999999}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Gateway Audit Trail</title>
+      <table>
+        <search>
+          <query>index=ml_analytics sourcetype=ninja:gateway:audit
+| sort -_time
+| table _time, action, report_id, search_name, classified_module, result_count
+| rename _time as "Time", action as "Action", report_id as "Report", search_name as "Search", classified_module as "Routed To", result_count as "Results"</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">20</option>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Gateway Logs</title>
+      <table>
+        <search>
+          <query>index=ml_analytics sourcetype=ninja:gateway:log
+| sort -_time
+| table _time, level, logger, message
+| rename _time as "Time", level as "Level", logger as "Component", message as "Message"</query>
+          <earliest>-4h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">30</option>
+        <format type="color" field="Level">
+          <colorPalette type="map">{"ERROR":#d93f3c,"WARNING":#f8be34,"INFO":#65a637,"DEBUG":#999999}</colorPalette>
+        </format>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <title>Alert Action Activity</title>
+      <table>
+        <search>
+          <query>index=_internal sourcetype=splunkd component=sendmodalert action=ninja_ml_gateway
+| sort -_time
+| table _time, sid, app, status
+| rename _time as "Time", sid as "Search ID", app as "App", status as "Status"</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+        <option name="drilldown">none</option>
+        <option name="count">20</option>
+      </table>
+    </panel>
+  </row>
+
+  <row>
+    <panel>
+      <html>
+        <p style="color: #999; font-size: 13px; text-align: center; padding: 10px;">
+          Gateway connections are managed via KV Store. Use <code>/ml:gateway:status</code> in Claude Code to check health,
+          or <code>/ml:gateway:start</code> to start the Docker container.
+        </p>
+      </html>
+    </panel>
+  </row>
+</dashboard>

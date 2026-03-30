@@ -172,6 +172,14 @@ When the fix command (`/fix-studio-dashboard`) resolves an issue, it documents t
 | `/sys:meta:indexes` | Cache index + sourcetype inventory from the live instance |
 | `/sys:meta:fields` | Cache field summary for a specific index+sourcetype |
 | `/sys:meta:apps` | Cache installed app list from the live instance |
+| `/ml:quality:check` | Run ad-hoc data quality check on an index+sourcetype |
+| `/ml:quality:status` | Show quality monitors and recent findings |
+| `/ml:model:train` | Interactive ML model training session |
+| `/ml:model:list` | List all registered ML models |
+| `/ml:model:score` | Score data against a trained model |
+| `/ml:es:enrich` | Enrich a notable event with ML context |
+| `/ml:es:baseline` | Build/view behavioral baseline for an entity |
+| `/ml:feedback:review` | Review findings and execute feedback actions |
 
 ---
 
@@ -204,14 +212,21 @@ scripts/                validate-dashboard.py, deploy-dashboard.sh
 
 ### Output Files
 
-All output is organized by Splunk app context under `apps/`:
+All output follows the naming convention: `<name>--<theme>--v<N>`
 
-- JSON definition: `apps/<app>/dashboards/<dashboard_name>.json`
-- XML deployment file: `apps/<app>/dashboards/<dashboard_name>.xml`
+Double hyphens (`--`) separate the three parts so they can be parsed unambiguously:
 
-Example: `apps/search/dashboards/splunk-health-monitor.json`
+- `<name>`: dashboard base name (lowercase, single hyphens)
+- `<theme>`: applied theme name (lowercase, single hyphens), or `default` if unthemed
+- `v<N>`: version number (no leading zeroes), auto-incremented per base name + theme pair
 
-Future agent outputs will follow the same pattern (e.g., `apps/<app>/saved_searches/`, `apps/<app>/lookups/`).
+Examples:
+- JSON: `apps/<app>/dashboards/splunk-usage-stats--liquidglass--v1.json`
+- XML: `apps/<app>/dashboards/splunk-usage-stats--liquidglass--v1.xml`
+
+The deploy script (`scripts/deploy-dashboard.sh`) auto-increments the version by querying Splunk REST for existing views matching `<name>-<theme>-v*`.
+
+Future agent outputs will follow the same app-context pattern (e.g., `apps/<app>/saved_searches/`, `apps/<app>/lookups/`).
 
 ### Validation
 
@@ -227,7 +242,9 @@ The validator catches: invalid viz/input/ds types, broken cross-references, circ
 ### Deployment
 
 ```bash
-SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json <dashboard_name> [theme]
+SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json <base-name> <theme-name> [dark|light]
+# or auto-detect from filename:
+SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>-<theme>-v<NNNN>.json --auto [dark|light]
 ```
 
 Or manually via filesystem copy + reload (preferred — no restart needed):
@@ -394,3 +411,13 @@ Agents read this file at startup. It contains ~900 lines covering every visualiz
 - **SPL Query Optimizer** — Analyze queries for performance and suggest improvements
 - **Addon/TA Scaffolder** — Generate Technology Add-on boilerplate and configs
 - **Alert Configurator** — Set up correlation searches, alert actions, and notable events
+
+### Shipped: ML Suite
+
+The following ML modules are live via the agent gateway and available via slash commands:
+
+- **Drift Detection** (`/ml:drift:watch`, `/ml:drift:status`, `/ml:drift:report`) — Monitor saved searches for statistical drift in field distributions
+- **Data Quality** (`/ml:quality:check`, `/ml:quality:status`) — Profile index+sourcetype schema, compare against baselines, surface anomalies
+- **ML Model Lifecycle** (`/ml:model:train`, `/ml:model:list`, `/ml:model:score`) — Train, version, and score ML models against Splunk data
+- **Enterprise Security Enrichment** (`/ml:es:enrich`, `/ml:es:baseline`) — Enrich notable events with ML risk scores, build behavioral baselines for users/hosts/IPs
+- **Feedback Loop** (`/ml:feedback:review`) — Correlate findings across modules, recommend and execute automated actions (retrain, baseline refresh, urgency update)

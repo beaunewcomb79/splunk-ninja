@@ -1,0 +1,11 @@
+<nav search_view="search">
+  <view name="ml_data_monitoring" default="true" label="ML Data Monitoring" />
+  <view name="builder_output" label="Dashboard Builder" />
+  <view name="setup" label="Telemetry" />
+  <collection label="Reports">
+    <view source="reports" />
+  </collection>
+  <collection label="Alerts">
+    <view source="alerts" />
+  </collection>
+</nav>

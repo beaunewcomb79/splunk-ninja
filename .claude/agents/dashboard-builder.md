@@ -285,7 +285,7 @@ index=main
 }
 ```
 
-Grid sizing (1440px canvas): full width `w: 1200`, half `w: 600`, third `w: 400`, quarter `w: 300`. Heights: tab-local input `h: 80` min, KPI row `h: 150-250`, chart `h: 300-500`, table `h: 300-600`.
+Grid sizing (1024px canvas — iPad width, ensures dashboards render without horizontal scroll on tablets): full width `w: 1024`, half `w: 512`, third `w: 341`, quarter `w: 256`. Heights: tab-local input `h: 80` min, KPI row `h: 150-250`, chart `h: 300-500`, table `h: 300-600`.
 
 **Absolute layout:**
 ```json
@@ -867,8 +867,8 @@ Show the user:
 
 ## Layout Sizing Quick Reference
 
-Grid layouts (1440px canvas):
-- Full width: `w: 1200` | Half: `w: 600` | Third: `w: 400` | Quarter: `w: 300`
+Grid layouts (1024px canvas — iPad width):
+- Full width: `w: 1024` | Half: `w: 512` | Third: `w: 341` | Quarter: `w: 256`
 - KPI row: `h: 150-250` | Chart: `h: 300-500` | Table: `h: 300-600`
 - **Tab-local inputs: `h: 80` minimum** — anything smaller causes "Too small to render content" error. Start subsequent items at `y: 80`.
 

@@ -1,0 +1,25 @@
+services:
+  agent-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: core
+    ports:
+      - "8443:8443"
+    environment:
+      SPLUNK_HOST: "${SPLUNK_HOST:-splunk}"
+      SPLUNK_REST_PORT: "${SPLUNK_REST_PORT:-8089}"
+      SPLUNK_HEC_PORT: "${SPLUNK_HEC_PORT:-8088}"
+      SPLUNK_USERNAME: "${SPLUNK_USERNAME:-admin}"
+      SPLUNK_PASSWORD: "${SPLUNK_PASSWORD}"
+      SPLUNK_HEC_TOKEN: "${SPLUNK_HEC_TOKEN}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+      GATEWAY_PORT: "${GATEWAY_PORT:-8443}"
+      GATEWAY_TOKEN: "${GATEWAY_TOKEN}"
+      MAX_CONCURRENT_AGENTS: "${MAX_CONCURRENT_AGENTS:-3}"
+      MAX_PAYLOAD_MB: "${MAX_PAYLOAD_MB:-10}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped

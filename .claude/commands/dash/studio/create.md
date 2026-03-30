@@ -28,13 +28,16 @@ curl -k -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/app
   -d name=<app_name> -d label="<App Label>" -d visible=true
 ```
 
-Dashboard filename: derive from the human-readable title using lowercase_with_underscores (spaces and hyphens → underscores, remove special characters).
+Dashboard filename follows the naming convention: `<name>--<theme>--v<N>` (double hyphens separate the three parts)
+- `<name>`: derive from the human-readable title using lowercase-with-hyphens (spaces and underscores to hyphens, remove special characters)
+- `<theme>`: the selected theme name (lowercase, hyphens), or `default` if no theme
+- `v<N>`: auto-incremented version number (no leading zeroes) per name+theme pair
 
 ## Steps
 
 ### Step 1: Parse and Prepare
 
-Determine the dashboard name from `--name` flag or by deriving from the description (first 3-4 meaningful words, lowercase, underscores, no special characters).
+Determine the dashboard base name from `--name` flag or by deriving from the description (first 3-4 meaningful words, lowercase, hyphens, no special characters or underscores).
 
 ### Step 2: Interactive Planning Phase
 
@@ -178,13 +181,27 @@ Save to `apps/<APP_NAME>/plans/<DASHBOARD_NAME>.md` with this format:
 
 Keep it concise — list the inputs, tabs, and panels with short descriptions. Don't include SPL queries or implementation details. This is a requirements document, not a build spec.
 
-### Step 4: Create Output Directory
+### Step 4: Determine Versioned Name
+
+Query Splunk REST to find the next version number for this base name + theme combination:
+
+```bash
+curl -sk -u admin:$SPLUNK_PASS \
+  "https://localhost:8089/servicesNS/nobody/<SPLUNK_APP>/data/ui/views" \
+  -d output_mode=json -d "search=name=<BASE_NAME>--<THEME_NAME>--v*" -d count=0
+```
+
+Parse the results to find the highest version number and increment by 1. If no matches, start at `v1`.
+
+Set `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>` (e.g., `splunk-usage-stats--liquidglass--v1`).
+
+### Step 5: Create Output Directory
 
 ```bash
 mkdir -p apps/<APP_NAME>/dashboards
 ```
 
-### Step 5: Launch the Dashboard Builder Agent
+### Step 6: Launch the Dashboard Builder Agent
 
 Use the Agent tool with `subagent_type: "Dashboard Builder"` and this prompt:
 
@@ -211,7 +228,7 @@ build the dashboard JSON, save both files, then run the validator:
 python3 scripts/validate-dashboard.py apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
-### Step 6: Optimize Searches
+### Step 7: Optimize Searches
 
 After the builder finishes, run the Dashboard Optimizer agent to consolidate data sources, remove orphans, and ensure efficient search architecture (base+chain pattern). This happens BEFORE theming so the optimizer works with clean placeholder colors.
 
@@ -229,7 +246,7 @@ Optimize the dashboard at apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 
 If the optimizer made changes, rebuild the XML envelope before proceeding to viz tuning.
 
-### Step 7: Tune Visualization Options
+### Step 8: Tune Visualization Options
 
 After the optimizer finalizes the search architecture, run the Dashboard Viz Tuner agent to
 intelligently configure all visualization options based on each panel's intent and data semantics.
@@ -249,30 +266,30 @@ Tune visualization options for the dashboard at apps/<APP_NAME>/dashboards/<DASH
 - Re-validate after changes: python3 scripts/validate-dashboard.py <filepath>
 ```
 
-### Step 8: Post-Tuning Theming
+### Step 9: Post-Tuning Theming
 
 After viz options are set, run the Theme Builder agent to apply colors. Colors are applied last
 so they go on top of a fully-configured visualization structure.
 
-### Step 9: Post-Build Validation
+### Step 10: Post-Build Validation
 
 After theming, run a final validation:
 ```bash
 python3 scripts/validate-dashboard.py apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
-### Step 10: Fix if Needed
+### Step 11: Fix if Needed
 
 If validation fails, report the errors and fix them. Re-run validation until it passes.
 
-### Step 11: Capture Lessons Learned
+### Step 12: Capture Lessons Learned
 
 If you had to fix any errors (either from the agent's output or during any step), check whether
 the mistake is already documented in the relevant agent's anti-patterns section. If it's a new
 structural pattern likely to recur, add it to the appropriate agent MD file and/or
 `references/dashboard-studio-schema.md` with a correct/incorrect example.
 
-### Step 12: Present Results
+### Step 13: Present Results
 
 Once validation passes, present to the user:
 - Summary of what was built (panels, data sources, inputs, tabs)
@@ -281,5 +298,5 @@ Once validation passes, present to the user:
 - Output files:
   - `apps/<app>/dashboards/<name>.json` — raw JSON definition (for editing in Dashboard Studio source editor)
   - `apps/<app>/dashboards/<name>.xml` — full XML envelope (for REST API deployment or filesystem copy)
-- Deploy command: `SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json <name>`
+- Deploy command: `SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json --auto`
 - Live validation: `python3 scripts/validate-dashboard.py --live apps/<app>/dashboards/<name>.json`

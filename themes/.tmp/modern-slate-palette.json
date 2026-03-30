@@ -1,0 +1,324 @@
+{
+  "meta": {
+    "themeName": "modern-slate",
+    "prompt": "neumorphic material dark slate with raised panels",
+    "source": "https://coolors.co/palette/393d3f-fdfdff-c6c5b9-62929e-546a7b",
+    "style": "neumorphic",
+    "generatedAt": "2026-03-29",
+    "notes": [
+      "All 5 semantic roles (danger, warning, success, info, accent) were synthesized — none derive directly from the seed palette. The seed is a neutral cool-slate set (#393D3F, #FDFDFF, #C6C5B9, #62929E, #546A7B) with no native chromatic anchors. The Design Trend agent may choose to shift any of these roles.",
+      "status.warning (#652328) is a deep crimson, hue-adjacent to status.critical (#6D0D31). The two may be difficult to distinguish at a glance. Consider shifting warning toward amber/orange for clearer semantic separation.",
+      "status.info (#517D6F) is a muted teal-green with low chroma. It may not read clearly as 'informational/neutral' in a dark context. Consider boosting chroma or shifting toward blue-cyan.",
+      "status.healthy (#074B2E) is very dark forest green — readable against near-black but may appear dim in panel context. Consider using a mid-scale green (e.g., roles.success.scale[6] = #3DA97C) for active healthy indicators.",
+      "Background separation is minimal: dashboard=#000000 vs panel=#050405. The prompt requests neumorphic 'raised panels', which conventionally requires visible shadow-based elevation. The Design Trend agent should adjust panel background to a noticeably lighter dark value (e.g., #1A1E20 or similar slate-derived tone) and specify box-shadow parameters to achieve raised-panel depth. Pure black canvas + near-black panel will not render the neumorphic effect.",
+      "accent role (#5A1355 / magenta-purple) is a significant hue departure from the cool slate seed palette. This was synthesized. If the Design Trend agent prefers a teal-based accent aligned with #62929E or #546A7B from the seed, the accent role should be reassigned."
+    ]
+  },
+  "palette": {
+    "seed": [
+      "#393D3F",
+      "#FDFDFF",
+      "#C6C5B9",
+      "#62929E",
+      "#546A7B"
+    ],
+    "source": "https://coolors.co/palette/393d3f-fdfdff-c6c5b9-62929e-546a7b",
+    "roles": {
+      "danger": {
+        "base": "#6D0D31",
+        "scale": [
+          "#050000",
+          "#100004",
+          "#2C0314",
+          "#4C1D2E",
+          "#8D2651",
+          "#B0446C",
+          "#D46188",
+          "#E49DAC",
+          "#FDD2D4"
+        ]
+      },
+      "warning": {
+        "base": "#652328",
+        "scale": [
+          "#090000",
+          "#0E0103",
+          "#280913",
+          "#560E2A",
+          "#84364D",
+          "#C71365",
+          "#EC3F81",
+          "#F492A8",
+          "#FAD4D4"
+        ]
+      },
+      "success": {
+        "base": "#074B2E",
+        "scale": [
+          "#000200",
+          "#000703",
+          "#091B12",
+          "#0C3B28",
+          "#39614B",
+          "#587E66",
+          "#3DA97C",
+          "#6CD09F",
+          "#BDF0CB"
+        ]
+      },
+      "info": {
+        "base": "#284242",
+        "scale": [
+          "#000101",
+          "#000604",
+          "#061B15",
+          "#23352F",
+          "#326153",
+          "#517D6F",
+          "#10A98D",
+          "#55CFB1",
+          "#B4EFD8"
+        ]
+      },
+      "accent": {
+        "base": "#5A1355",
+        "scale": [
+          "#070002",
+          "#120008",
+          "#260919",
+          "#510F38",
+          "#7D365C",
+          "#BA1783",
+          "#DE41A1",
+          "#EB92B9",
+          "#F8D4D7"
+        ]
+      },
+      "neutral": {
+        "base": "#FDFDFF",
+        "scale": [
+          "#000000",
+          "#050405",
+          "#181516",
+          "#342F2F",
+          "#5C5353",
+          "#7B6F6E",
+          "#9B8B8B",
+          "#C3B0AE",
+          "#F0D9D6"
+        ]
+      }
+    },
+    "background": {
+      "dark": "#000000",
+      "mid": "#050405",
+      "light": "#181516"
+    },
+    "seriesCandidates": [
+      "#BA1783",
+      "#DE41A1",
+      "#7D365C",
+      "#517D6F",
+      "#10A98D",
+      "#326153",
+      "#587E66",
+      "#3DA97C",
+      "#39614B",
+      "#C71365",
+      "#EC3F81",
+      "#84364D",
+      "#B0446C",
+      "#D46188",
+      "#8D2651",
+      "#5E123A",
+      "#630936",
+      "#650531",
+      "#66092D",
+      "#641229",
+      "#601C25",
+      "#5A2522",
+      "#612201",
+      "#4F3400",
+      "#334106",
+      "#254226",
+      "#00462A",
+      "#214032",
+      "#184134",
+      "#124136",
+      "#114139",
+      "#16403A"
+    ],
+    "semanticFieldHints": {
+      "FATAL": "roles.danger.scale[5]",
+      "ERROR": "roles.danger.scale[5]",
+      "WARN": "roles.warning.scale[5]",
+      "WARNING": "roles.warning.scale[5]",
+      "INFO": "roles.success.scale[4]",
+      "DEBUG": "roles.info.scale[4]",
+      "TRACE": "roles.neutral.scale[4]",
+      "2xx": "roles.success.scale[5]",
+      "3xx": "roles.info.scale[5]",
+      "4xx": "roles.warning.scale[5]",
+      "5xx": "roles.danger.scale[5]",
+      "success": "roles.success.scale[5]",
+      "failure": "roles.danger.scale[5]",
+      "true": "roles.success.scale[5]",
+      "false": "roles.danger.scale[5]"
+    },
+    "contrastReport": {
+      "text_on_panel": 15.21,
+      "label_on_panel": 9.88,
+      "wcaaPass": true
+    }
+  },
+  "seriesColors": [
+    "#BA1783",
+    "#DE41A1",
+    "#7D365C",
+    "#517D6F",
+    "#10A98D",
+    "#326153",
+    "#587E66",
+    "#3DA97C",
+    "#39614B",
+    "#C71365",
+    "#EC3F81",
+    "#84364D",
+    "#B0446C",
+    "#D46188",
+    "#8D2651",
+    "#5E123A",
+    "#630936",
+    "#650531",
+    "#66092D",
+    "#641229",
+    "#601C25",
+    "#5A2522",
+    "#612201",
+    "#4F3400",
+    "#334106",
+    "#254226",
+    "#00462A",
+    "#214032",
+    "#184134",
+    "#124136",
+    "#114139",
+    "#16403A"
+  ],
+  "status": {
+    "critical": "#6D0D31",
+    "warning": "#652328",
+    "healthy": "#074B2E",
+    "info": "#517D6F",
+    "unknown": "#342F2F"
+  },
+  "trend": {
+    "positive": "#0C3B28",
+    "negative": "#4C1D2E",
+    "neutral": "#342F2F"
+  },
+  "backgrounds": {
+    "dashboard": "#000000",
+    "panel": "#050405",
+    "header": "#000000",
+    "border": "#181516",
+    "accent": "#BA1783",
+    "input": "#181516"
+  },
+  "text": {
+    "primary": "#F0D9D6",
+    "secondary": "#9B8B8B",
+    "muted": "#5C5353",
+    "link": "#BA1783"
+  },
+  "vizDefaults": {
+    "gaugeColor": "#BA1783",
+    "gaugeTrackColor": "#181516",
+    "sparklineColor": "#BA1783",
+    "sparklineAreaColor": "#BA178322",
+    "trendPositive": "#0C3B28",
+    "trendNegative": "#4C1D2E",
+    "linkColor": "#BA1783",
+    "axisLabelColor": "#7B6F6E",
+    "axisLineColor": "#181516",
+    "gridColor": "#050405",
+    "plotBackground": "transparent",
+    "tableHeaderBackground": "#000000",
+    "tableHeaderText": "#F0D9D6",
+    "tableRowBackground": "#050405",
+    "tableRowAlternate": "#181516",
+    "tableRowHover": "#342F2F",
+    "tableBorderColor": "#181516",
+    "annotationColor": "#7B6F6E"
+  },
+  "layout": {
+    "background": "#000000",
+    "tabActive": "#BA1783",
+    "tabInactive": "#050405",
+    "tabText": "#F0D9D6",
+    "tabBorder": "#181516",
+    "titleColor": "#F0D9D6",
+    "descriptionColor": "#7B6F6E"
+  },
+  "shapes": {
+    "fill": "#050405",
+    "stroke": "#181516",
+    "text": "#F0D9D6",
+    "cardRadius": 8
+  },
+  "semantic": {
+    "logLevels": {
+      "FATAL": "#6D0D31",
+      "ERROR": "#6D0D31",
+      "WARN": "#652328",
+      "WARNING": "#652328",
+      "INFO": "#074B2E",
+      "DEBUG": "#517D6F",
+      "TRACE": "#5C5353"
+    },
+    "httpStatus": {
+      "2xx": "#074B2E",
+      "3xx": "#517D6F",
+      "4xx": "#652328",
+      "5xx": "#6D0D31"
+    },
+    "booleans": {
+      "true": "#074B2E",
+      "false": "#6D0D31",
+      "success": "#074B2E",
+      "failure": "#6D0D31",
+      "ok": "#074B2E",
+      "error": "#6D0D31"
+    }
+  },
+  "thresholds": {
+    "errorCount": {
+      "warn": 10,
+      "critical": 50
+    },
+    "errorRatePercent": {
+      "warn": 5,
+      "critical": 20
+    },
+    "latencyMs": {
+      "warn": 500,
+      "critical": 2000
+    },
+    "cpuPercent": {
+      "warn": 70,
+      "critical": 90
+    },
+    "diskPercent": {
+      "warn": 80,
+      "critical": 95
+    },
+    "memoryPercent": {
+      "warn": 75,
+      "critical": 90
+    },
+    "availabilityPercent": {
+      "warnBelow": 99.0,
+      "criticalBelow": 95.0
+    }
+  }
+}
