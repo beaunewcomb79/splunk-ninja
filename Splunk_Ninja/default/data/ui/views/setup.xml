@@ -29,25 +29,6 @@
 
   <row>
     <panel>
-      <title>Registered Credentials</title>
-      <table>
-        <search>
-          <query>| rest /servicesNS/nobody/Splunk_Ninja/storage/passwords splunk_server=local
-| search realm="Splunk_Ninja"
-| eval token_preview=substr(clear_password, 1, 8)."********"
-| table username, realm, token_preview
-| rename username as "Connection", realm as "Realm", token_preview as "Token (preview)"</query>
-          <earliest>-24h@h</earliest>
-          <latest>now</latest>
-        </search>
-        <option name="drilldown">none</option>
-        <option name="count">20</option>
-      </table>
-    </panel>
-  </row>
-
-  <row>
-    <panel>
       <title>Gateway Audit Trail</title>
       <table>
         <search>
