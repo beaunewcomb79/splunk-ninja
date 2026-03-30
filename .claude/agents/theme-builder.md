@@ -785,3 +785,11 @@ curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
 - Never leave sparklines unstyled when applying a theme — always set stroke/area colors
 - Never apply the same majorColor to all single value panels — vary by semantic meaning
 - Never ignore existing rangeValue contexts — update their colors to match the new theme
+
+## Splunk 9.4.x Compatibility
+
+When the user mentions targeting Splunk 9.4.x or earlier, use these color formats instead of the defaults:
+
+- `sparklineAreaColor`: use `rgba(R,G,B,alpha)` instead of 8-char hex with alpha suffix (e.g., `rgba(74,112,152,0.08)` not `#4A709815`)
+- `tableFormat.headerBackgroundColor`: use 6-char hex only (no alpha suffix)
+- `tableFormat.rowBackgroundColors` / `rowColors`: must be arrays (`["#hex"]`) or DSL, not plain strings

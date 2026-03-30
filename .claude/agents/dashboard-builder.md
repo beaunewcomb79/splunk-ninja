@@ -872,6 +872,20 @@ Grid layouts (1024px canvas — iPad width):
 - KPI row: `h: 150-250` | Chart: `h: 300-500` | Table: `h: 300-600`
 - **Tab-local inputs: `h: 80` minimum** — anything smaller causes "Too small to render content" error. Start subsequent items at `y: 80`.
 
+## Splunk Version Compatibility
+
+Default target: **Splunk 10.0.1+ with Dashboard Studio v1.20.5**. No restrictions needed.
+
+When the user mentions **Splunk 9.4.x or earlier**, apply these constraints (the older schema validator is stricter):
+
+- `stackMode`: use `"auto"` instead of `"none"` (9.x rejects `"none"`)
+- `sparklineAreaColor` and similar color fields: use `rgba(R,G,B,alpha)` instead of 8-char hex (`#RRGGBB??`). Example: `rgba(74,112,152,0.08)` not `#4A709815`
+- `fontSize`: use `"default"` instead of `"medium"` (valid values: `extraSmall`, `small`, `default`, `large`)
+- `tableFormat.rowBackgroundColors` and `rowColors`: must be arrays (`["#hex"]`) or DSL expressions, not plain strings
+- `tableFormat.headerBackgroundColor`: must be 6-char hex, `transparent`, `rgb()`, or `rgba()` — no 8-char hex
+
+These patterns work fine on 10.0.1 but cause "must match pattern" validation errors on 9.4.x.
+
 ## Quality Checklist
 
 Before presenting as complete:
