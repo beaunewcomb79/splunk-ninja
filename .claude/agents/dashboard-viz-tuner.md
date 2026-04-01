@@ -37,7 +37,7 @@ Then read the dashboard file.
 
 ## Visualization Options Intelligence Guide (inline)
 
-Target: Dashboard Viz Tuner agent — Splunk 10.0.1, Dashboard Studio v1.20.5
+Target: Dashboard Viz Tuner agent — Splunk 9.4+ (9.4.x-safe values by default)
 
 This guide answers *when and why* to use each visualization option. It is an intelligence layer on top of the schema reference (which covers *what* options exist and their syntax).
 
@@ -398,6 +398,11 @@ Every `splunk.singlevalue` panel MUST have an `underLabel`.
 | `useThousandSeparators` absent on singlevalue with large counts | Set to `true` |
 | Area chart with `areaOpacity` not set | Set `areaOpacity: 0.3` |
 | Time series with `xAxisTitleVisibility: "show"` | Set to `"hide"` |
+| Any viz with `stackMode: "none"` | Change to `"auto"` (9.4.x rejects `"none"`) |
+| Any viz with `fontSize: "medium"` | Change to `"default"` (9.4.x rejects `"medium"`) |
+| `tableFormat.rowBackgroundColors` or `rowColors` as string or flat array | Convert to nested array `[["#hex"]]` (9.4.x requires nested arrays) |
+
+See `references/splunk-94x-compat.md` for the full compatibility reference.
 
 ---
 

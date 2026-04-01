@@ -1,0 +1,335 @@
+{
+    "name": "Siemens",
+    "description": "Official Siemens Element palette in neumorphic dark — deep-blue surface hierarchy, electric petrol accent, precision status colors from the full brand family",
+    "version": "2",
+    "generation": {
+        "method": "manual-curated",
+        "date": "2026-03-28",
+        "source": "https://element.siemens.io/fundamentals/colors/color-palette/",
+        "style": "neumorphic",
+        "prompt": "Siemens brand palette, neumorphic dark",
+        "notes": [
+            "All hex values sourced exclusively from element.siemens.io/fundamentals/colors/color-palette/",
+            "Deep-blue family (15 stops, #000028→#EBEBEE) provides the full UI chrome and background hierarchy",
+            "Brand.petrol (#009999) is the sole accent — consistent with Siemens monochromatic brand identity",
+            "Series colors drawn across all 8 chromatic families, ordered for max perceptual contrast on #23233C surface",
+            "Status colors: Red.500, Orange.400, Bold-green.500, Brand.focus — the exact semantic assignments Siemens uses internally",
+            "Neumorphic depth via surface-level differentiation: panel=#23233C, raised=#333353, recessed=#161632"
+        ]
+    },
+
+    "palette": {
+        "seed": ["#000028", "#009999", "#00E5AA", "#D72339", "#FF9000"],
+        "source": "https://element.siemens.io/fundamentals/colors/color-palette/",
+        "families": {
+            "brand": {
+                "interactive-coral": "#00CCCC",
+                "light-petrol":      "#00C1B6",
+                "petrol":            "#009999",
+                "teal-90":           "#196269",
+                "teal":              "#005159",
+                "focus":             "#199FFF",
+                "white":             "#FFFFFF",
+                "black":             "#000000"
+            },
+            "deep-blue": {
+                "50":  "#EBEBEE",
+                "100": "#E5E5E9",
+                "200": "#CCCCD4",
+                "300": "#B3B3BE",
+                "400": "#9999A9",
+                "500": "#7D8099",
+                "600": "#66667E",
+                "650": "#4C4C68",
+                "700": "#40405E",
+                "750": "#333353",
+                "775": "#2D2D45",
+                "800": "#23233C",
+                "850": "#161632",
+                "875": "#12122E",
+                "900": "#000028"
+            },
+            "interactive-blue": {
+                "100": "#E0F1F4",
+                "200": "#C2E2E9",
+                "300": "#A9D5DF",
+                "400": "#8EC7D4",
+                "500": "#73BAC9",
+                "600": "#3D95A9",
+                "700": "#006B80",
+                "800": "#004F60",
+                "900": "#00333E"
+            },
+            "bold-green": {
+                "100": "#D1FFF2",
+                "200": "#C2FFEE",
+                "300": "#66FFD5",
+                "400": "#00FFB9",
+                "500": "#00E5AA",
+                "600": "#00997F",
+                "700": "#007369",
+                "800": "#16565C",
+                "900": "#001F39"
+            },
+            "green": {
+                "100": "#C1F2D6",
+                "200": "#99ECBD",
+                "300": "#72E6A3",
+                "400": "#4DD384",
+                "500": "#28BF66",
+                "600": "#229753",
+                "700": "#1C703F",
+                "800": "#17522F",
+                "900": "#12331F"
+            },
+            "blue": {
+                "100": "#D2E2F7",
+                "200": "#A9C7F1",
+                "300": "#81ADEB",
+                "400": "#518DE2",
+                "500": "#206ED9",
+                "600": "#1F60B9",
+                "700": "#1E5299",
+                "800": "#1C4680",
+                "900": "#193966"
+            },
+            "yellow": {
+                "100": "#FFF2BA",
+                "200": "#FFE576",
+                "300": "#FFD732",
+                "400": "#FFD00F",
+                "500": "#EDBF00",
+                "600": "#BA9600",
+                "700": "#876D00",
+                "800": "#4D3901",
+                "900": "#322501"
+            },
+            "orange": {
+                "100": "#FEE1CC",
+                "200": "#FFCD88",
+                "300": "#FFA525",
+                "400": "#FF9000",
+                "500": "#E37200",
+                "600": "#C75300",
+                "700": "#A84100",
+                "800": "#8F3700",
+                "900": "#421A00"
+            },
+            "red": {
+                "100": "#FCCCD7",
+                "200": "#FDA7B0",
+                "300": "#FF8E9C",
+                "400": "#EB5361",
+                "500": "#D72339",
+                "600": "#BF162E",
+                "700": "#A60823",
+                "800": "#650011",
+                "900": "#42000C"
+            },
+            "sand": {
+                "100": "#FAFAFA",
+                "200": "#F5F5F5",
+                "300": "#F0F0EF",
+                "400": "#EDEDED",
+                "500": "#E0E0DE",
+                "600": "#CFCFCB",
+                "700": "#B0B0AB",
+                "800": "#8A8A85",
+                "900": "#5E5E5A"
+            }
+        }
+    },
+
+    "designSystem": {
+        "name": "Siemens Deep Blue Neumorphic",
+        "family": "neumorphic",
+        "depth": "surface-match",
+        "borderStyle": "shadow-only",
+        "accentBehavior": "single-petrol",
+        "cardRadius": 8,
+        "areaOpacity": 0.25,
+        "sparklineOpacity": "default(22)",
+        "tableHeader": "raised",
+        "kpiStyle": "majorColor",
+        "headerStrip": false
+    },
+
+    "panelOverrides": {
+        "splunk.singlevalue": {
+            "kpiRowStyle": "majorColor",
+            "sparklineOpacity": "default",
+            "backgroundColorOnCritical": false
+        },
+        "splunk.area": {
+            "areaOpacity": 0.25,
+            "stackNullHandling": "gaps"
+        },
+        "splunk.table": {
+            "headerStyle": "raised",
+            "stripingIntensity": "standard",
+            "borderVisibility": "row-only"
+        },
+        "splunk.rectangle": {
+            "kpiCard":     { "fillColor": "#333353", "strokeColor": "transparent", "strokeWidth": 0, "rxOverride": 8 },
+            "contentCard": { "fillColor": "#23233C", "strokeColor": "transparent", "strokeWidth": 0, "rxOverride": 8 },
+            "inputRow":    { "fillColor": "#161632", "strokeColor": "transparent", "strokeWidth": 0, "rxOverride": 8 },
+            "headerStrip": { "fillKey": null,        "strokeColor": "transparent", "rxOverride": 0 }
+        }
+    },
+
+    "instructions": [
+        "If a row contains all single value panels, use dynamic majorColor (colored value text) — neumorphic style never uses colored panel backgrounds. Status is communicated through the number color alone.",
+        "SURFACE CONTINUITY — Never use 'transparent' as the fillColor for splunk.rectangle containers. Neumorphic depth requires explicit surface fills from the deep-blue family: KPI cards → #333353 (raised, lighter than panel), content cards → #23233C (flush with panel surface), input rows → #161632 (recessed, darker than panel).",
+        "SINGLE ACCENT RULE — #009999 (brand.petrol) is the only accent color in this theme. Use it for: active tab indicators, sparkline strokes, gauge fills, link text. Never introduce a second accent. The Siemens brand is deliberately monochromatic.",
+        "TABLE HEADERS (RAISED TREATMENT) — Set headerBackgroundColor to #333353 (deep-blue.750, one step lighter than the #23233C panel surface) and headerColor to #E5E5E9. This makes the header appear to lift off the surface without using any accent color — pure neumorphic elevation.",
+        "SPARKLINES — Default sparkline: strokeColor = #009999, sparklineAreaColor = #00999922. Override for alarming panels (error counts, failure rates): strokeColor = #D72339, sparklineAreaColor = #D7233922.",
+        "TREND DIRECTION — trendColor rangeValue: going-up-is-good → positive ≥ 0 = #00997F (bold-green.600), negative < 0 = #BF162E (red.600). Inverted metrics (errors, latency): positive ≥ 0 = #BF162E (up is bad), negative < 0 = #00997F (down is good).",
+        "SERIES EXCLUSIVITY — The 32 seriesColors are exclusively for chart data series rotation. Never use a series color for UI chrome, sparklines, or KPI majorColor. Status and accent colors are drawn from their dedicated semantic keys only.",
+        "KPI CARD LIFT — All singlevalue section container rectangles (viz_*_bg_kpi or equivalent): fillColor = #333353. This is the primary neumorphic depth cue — the KPI section appears to rise one surface tier above the panel background.",
+        "INPUT ROW RECESS — Input container rectangles (viz_*_bg_inputs or equivalent): fillColor = #161632. One step darker than panel surface — the interactive tier appears pressed into the surface.",
+        "AREA OPACITY — Set areaOpacity = 0.25 on all area charts. Higher than glass themes because neumorphic surfaces are solid, not translucent.",
+        "GRID RESTRAINT — gridColor = #2D2D45 (deep-blue.775), axisLineColor = #333353 (deep-blue.750), axisLabelColor = #9999A9 (deep-blue.400). Structural lines should be barely visible — the surface tone hierarchy does the visual work.",
+        "TAB STYLING — Active tab: background or underline accent in #009999. Inactive tabs: #23233C (flush with panel surface). Tab text: #E5E5E9 primary.",
+        "RX CONSISTENCY — rx = ry = 8 on every splunk.rectangle container without exception. The consistent 8px corner radius is the neumorphic card identity across the entire dashboard.",
+        "NO COLORED BACKGROUNDS — Never set backgroundColor on splunk.singlevalue panels. Use majorColor with rangeValue DSL for all threshold panels. Colored singlevalue backgrounds break the surface continuity neumorphic depends on."
+    ],
+
+    "seriesColors": [
+        "#00E5AA",
+        "#199FFF",
+        "#FF9000",
+        "#518DE2",
+        "#FFD00F",
+        "#73BAC9",
+        "#28BF66",
+        "#EB5361",
+        "#00C1B6",
+        "#FFA525",
+        "#81ADEB",
+        "#4DD384",
+        "#009999",
+        "#EDBF00",
+        "#3D95A9",
+        "#C2FFEE",
+        "#206ED9",
+        "#00FFB9",
+        "#FFE576",
+        "#A9D5DF",
+        "#00997F",
+        "#72E6A3",
+        "#1F60B9",
+        "#FFD732",
+        "#D72339",
+        "#8EC7D4",
+        "#005159",
+        "#BA9600",
+        "#C2E2E9",
+        "#196269",
+        "#C75300",
+        "#B3B3BE"
+    ],
+
+    "status": {
+        "critical": "#D72339",
+        "warning":  "#FF9000",
+        "healthy":  "#00E5AA",
+        "info":     "#199FFF",
+        "unknown":  "#66667E"
+    },
+
+    "trend": {
+        "positive": "#00997F",
+        "negative": "#BF162E",
+        "neutral":  "#66667E"
+    },
+
+    "backgrounds": {
+        "dashboard": "#12122E",
+        "panel":     "#23233C",
+        "header":    "#12122E",
+        "border":    "#333353",
+        "accent":    "#009999",
+        "input":     "#161632"
+    },
+
+    "text": {
+        "primary":   "#E5E5E9",
+        "secondary": "#9999A9",
+        "muted":     "#66667E",
+        "link":      "#009999"
+    },
+
+    "vizDefaults": {
+        "gaugeColor":            "#009999",
+        "gaugeTrackColor":       "#161632",
+        "sparklineColor":        "#009999",
+        "sparklineAreaColor":    "#00999922",
+        "trendPositive":         "#00997F",
+        "trendNegative":         "#BF162E",
+        "linkColor":             "#009999",
+        "axisLabelColor":        "#9999A9",
+        "axisLineColor":         "#333353",
+        "gridColor":             "#2D2D45",
+        "plotBackground":        "transparent",
+        "tableHeaderBackground": "#333353",
+        "tableHeaderText":       "#E5E5E9",
+        "tableRowBackground":    "#23233C",
+        "tableRowAlternate":     "#2D2D45",
+        "tableRowHover":         "#333353",
+        "tableBorderColor":      "#2D2D45",
+        "annotationColor":       "#9999A9"
+    },
+
+    "layout": {
+        "background":       "#12122E",
+        "tabActive":        "#009999",
+        "tabInactive":      "#23233C",
+        "tabText":          "#E5E5E9",
+        "tabBorder":        "#333353",
+        "titleColor":       "#E5E5E9",
+        "descriptionColor": "#9999A9"
+    },
+
+    "shapes": {
+        "fill":       "#23233C",
+        "stroke":     "transparent",
+        "text":       "#E5E5E9",
+        "cardRadius": 8
+    },
+
+    "semantic": {
+        "logLevels": {
+            "FATAL":   "#D72339",
+            "ERROR":   "#D72339",
+            "WARN":    "#FF9000",
+            "WARNING": "#FF9000",
+            "INFO":    "#00E5AA",
+            "DEBUG":   "#199FFF",
+            "TRACE":   "#66667E"
+        },
+        "httpStatus": {
+            "2xx": "#00E5AA",
+            "3xx": "#199FFF",
+            "4xx": "#FF9000",
+            "5xx": "#D72339"
+        },
+        "booleans": {
+            "true":    "#00E5AA",
+            "false":   "#D72339",
+            "success": "#00E5AA",
+            "failure": "#D72339",
+            "ok":      "#00E5AA",
+            "error":   "#D72339"
+        }
+    },
+
+    "thresholds": {
+        "errorCount":          { "warn": 10,   "critical": 50   },
+        "errorRatePercent":    { "warn": 5,    "critical": 20   },
+        "latencyMs":           { "warn": 500,  "critical": 2000 },
+        "cpuPercent":          { "warn": 70,   "critical": 90   },
+        "diskPercent":         { "warn": 80,   "critical": 95   },
+        "memoryPercent":       { "warn": 75,   "critical": 90   },
+        "availabilityPercent": { "warnBelow": 99.0, "criticalBelow": 95.0 }
+    }
+}

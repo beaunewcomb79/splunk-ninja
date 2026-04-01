@@ -785,11 +785,17 @@ curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
 - Never leave sparklines unstyled when applying a theme — always set stroke/area colors
 - Never apply the same majorColor to all single value panels — vary by semantic meaning
 - Never ignore existing rangeValue contexts — update their colors to match the new theme
+- Never use 8-char hex (`#RRGGBBAA`) for `sparklineAreaColor` — the schema only accepts 6-char hex, `transparent`, `rgb()`, or `rgba()`. Convert alpha hex to `rgba(R, G, B, alpha)` (e.g., `rgba(0, 229, 170, 0.13)` not `#00E5AA22`) (learned: 2026-03-31)
+- Never use `"medium"` for table `fontSize` — valid values are `extraSmall`, `small`, `default`, `large` only (learned: 2026-03-31)
+- Never use `"none"` for chart `stackMode` — valid values are `auto`, `stacked`, `stacked100` only. Use `"auto"` for unstacked charts (learned: 2026-03-31)
+- Never set `tableFormat.rowBackgroundColors` or `rowColors` as plain strings or flat arrays — they MUST be nested arrays (`[["#hex"]]`) or DSL expressions (`"> table | ..."`). Plain strings and flat arrays (`["#hex"]`) both fail on 9.4.x. The schema requires each element to be an array: `[["#row1"], ["#row2"]]` for alternating, `[["#single"]]` for uniform. Always use nested arrays for universal compatibility (learned: 2026-04-01)
 
-## Splunk 9.4.x Compatibility
+## Universal Property Rules (9.4.x-safe — always apply)
 
-When the user mentions targeting Splunk 9.4.x or earlier, use these color formats instead of the defaults:
+These are NOT conditional — apply them to ALL dashboards. See `references/splunk-94x-compat.md` for the full reference.
 
-- `sparklineAreaColor`: use `rgba(R,G,B,alpha)` instead of 8-char hex with alpha suffix (e.g., `rgba(74,112,152,0.08)` not `#4A709815`)
-- `tableFormat.headerBackgroundColor`: use 6-char hex only (no alpha suffix)
-- `tableFormat.rowBackgroundColors` / `rowColors`: must be arrays (`["#hex"]`) or DSL, not plain strings
+- `sparklineAreaColor` and all alpha colors: ALWAYS use `rgba(R,G,B,alpha)` — never 8-char hex (`#RRGGBBAA`)
+- `tableFormat.headerBackgroundColor`: ALWAYS use 6-char hex, `transparent`, `rgb()`, or `rgba()` — never 8-char hex
+- `tableFormat.rowBackgroundColors` / `rowColors`: ALWAYS use nested arrays (`[["#hex"]]`) or DSL — never plain strings or flat arrays
+- `stackMode`: ALWAYS use `"auto"` — never `"none"`
+- `fontSize`: ALWAYS use `"default"` — never `"medium"`

@@ -2,7 +2,7 @@
 
 Multi-tool Splunk development assistant with specialized agents for building dashboards, validating configurations, and more.
 
-- Target: Splunk 10.0.1 with Dashboard Studio v1.20.5
+- Target: Splunk 9.4+ (9.4.x-safe values used by default — compatible with all versions including 10.x)
 - Connected via MCP tools (`splunk-mcp` and `splunk-remote` servers)
 
 ---

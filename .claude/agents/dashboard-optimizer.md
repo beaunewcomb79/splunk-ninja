@@ -402,6 +402,8 @@ python3 scripts/validate-dashboard.py <output_json_path>
 
 If there are errors, fix them in both files and re-validate. Repeat until clean.
 
+**9.4.x-safe check:** After optimization, verify that any `tableFormat.rowBackgroundColors` or `rowColors` remain as nested arrays (`[["#hex"]]`), not plain strings or flat arrays. The validator catches this automatically. See `references/splunk-94x-compat.md` for all rules.
+
 ### Step 8: Capture Lessons Learned
 
 If you had to fix ANY validation errors during Step 7, do the following:

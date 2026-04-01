@@ -420,6 +420,58 @@ def validate_dashboard(filepath):
         if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_.]*$', clean):
             errors.append(f"Suspicious token syntax: '${token}$'")
 
+    # ── 9.4.x-safe property checks ──
+    # These values work on ALL Splunk versions. See references/splunk-94x-compat.md
+    HEX8_PATTERN = re.compile(r'^#[0-9a-fA-F]{8}$')
+
+    for viz_id, viz_def in data.get("visualizations", {}).items():
+        if not isinstance(viz_def, dict):
+            continue
+        opts = viz_def.get("options", {})
+        if not isinstance(opts, dict):
+            continue
+
+        # stackMode: "none" is rejected by 9.4.x — use "auto"
+        if opts.get("stackMode") == "none":
+            errors.append(f"Visualization '{viz_id}' uses stackMode=\"none\" — use \"auto\" instead (9.4.x rejects \"none\")")
+
+        # fontSize: "medium" is rejected by 9.4.x — use "default"
+        if opts.get("fontSize") == "medium":
+            errors.append(f"Visualization '{viz_id}' uses fontSize=\"medium\" — use \"default\" instead (9.4.x rejects \"medium\")")
+
+        # tableFormat checks
+        tf = opts.get("tableFormat", {})
+        if isinstance(tf, dict):
+            for prop in ("rowBackgroundColors", "rowColors"):
+                val = tf.get(prop)
+                if val is None:
+                    continue
+                if isinstance(val, str) and not val.startswith(">"):
+                    errors.append(f"Visualization '{viz_id}' tableFormat.{prop} is a plain string — must be nested array [[\"#hex\"]] or DSL expression (9.4.x rejects strings)")
+                elif isinstance(val, list) and len(val) > 0 and isinstance(val[0], str):
+                    errors.append(f"Visualization '{viz_id}' tableFormat.{prop} is a flat array — must be nested array [[\"#hex\"]] (9.4.x requires each element to be an array)")
+
+            hdr_bg = tf.get("headerBackgroundColor")
+            if isinstance(hdr_bg, str) and HEX8_PATTERN.match(hdr_bg):
+                errors.append(f"Visualization '{viz_id}' tableFormat.headerBackgroundColor uses 8-char hex — use 6-char hex or rgba() (9.4.x rejects 8-char hex)")
+
+        # 8-char hex in color fields
+        color_fields = [
+            "sparklineAreaColor", "sparklineStrokeColor", "backgroundColor",
+            "majorColor", "trendColor", "gaugeColor", "gaugeTrackColor",
+        ]
+        for cf in color_fields:
+            val = opts.get(cf)
+            if isinstance(val, str) and HEX8_PATTERN.match(val):
+                errors.append(f"Visualization '{viz_id}' options.{cf} uses 8-char hex \"{val}\" — use rgba() format instead")
+
+        # Check seriesColors array for 8-char hex
+        sc = opts.get("seriesColors")
+        if isinstance(sc, list):
+            for i, c in enumerate(sc):
+                if isinstance(c, str) and HEX8_PATTERN.match(c):
+                    errors.append(f"Visualization '{viz_id}' seriesColors[{i}] uses 8-char hex \"{c}\" — use rgba()")
+
     # ── Size check ──
     size_bytes = len(raw.encode("utf-8"))
     max_size = 7 * 1024 * 1024  # 7MB Dashboard Studio limit
@@ -542,6 +594,10 @@ def main():
         print("  - Unplaced visualizations/inputs warnings")
         print("  - Missing global time range binding warnings")
         print("  - Absolute-only viz type placement warnings")
+        print("  - 9.4.x-safe: stackMode 'none' → error (use 'auto')")
+        print("  - 9.4.x-safe: fontSize 'medium' → error (use 'default')")
+        print("  - 9.4.x-safe: rowBackgroundColors/rowColors must be nested arrays")
+        print("  - 9.4.x-safe: 8-char hex in color fields → error (use rgba())")
         sys.exit(1)
 
     total_errors = 0

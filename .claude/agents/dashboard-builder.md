@@ -22,7 +22,7 @@ The Dashboard Studio schema reference is embedded inline below — no file read 
 
 ## Dashboard Studio JSON Schema Reference (inline)
 
-Target: Splunk 10.0.1 with Dashboard Studio v1.20.5
+Target: Splunk 9.4+ (9.4.x-safe values by default — compatible with all versions)
 
 ### XML Deployment Envelope
 
@@ -366,6 +366,20 @@ index=main | stats count by host | fields host
 
 -- Field discovery:
 index=main sourcetype=access_combined | head 1000 | fieldsummary | where count > 0 | table field count distinct_count
+
+-- Metrics index (mstats) — CRITICAL: never put _time in the BY clause.
+-- span goes AFTER the BY fields. mstats adds _time to output automatically when span is set.
+| mstats sum(metric.name) as alias WHERE index=metrics_idx BY dimension1, dimension2 span=1h
+-- WRONG — _time in BY clause causes "Specify the span argument" error on 9.4.x:
+-- | mstats span=1h sum(metric.name) WHERE index=metrics_idx BY _time, dim1, dim2
+
+-- Metrics dropdown population (mcatalog — instant metadata lookup):
+| mcatalog values(dimension) as dimension WHERE index=metrics_idx metric_name="prefix.*" | mvexpand dimension | sort dimension
+
+-- Metrics token-filtered base search:
+| mstats sum(metric.total) as total sum(metric.count) as count WHERE index=metrics_idx BY group, region span=1h
+| where (group="$group_tok$" OR "$group_tok$"="*")
+| where (region="$region_tok$" OR "$region_tok$"="*")
 ```
 
 ---
@@ -872,19 +886,18 @@ Grid layouts (1024px canvas — iPad width):
 - KPI row: `h: 150-250` | Chart: `h: 300-500` | Table: `h: 300-600`
 - **Tab-local inputs: `h: 80` minimum** — anything smaller causes "Too small to render content" error. Start subsequent items at `y: 80`.
 
-## Splunk Version Compatibility
+## Universal Property Rules (9.4.x-safe)
 
-Default target: **Splunk 10.0.1+ with Dashboard Studio v1.20.5**. No restrictions needed.
+These values are the **default for all dashboards** — they work on Splunk 9.4.x through 10.x+. See `references/splunk-94x-compat.md` for the full reference.
 
-When the user mentions **Splunk 9.4.x or earlier**, apply these constraints (the older schema validator is stricter):
-
-- `stackMode`: use `"auto"` instead of `"none"` (9.x rejects `"none"`)
-- `sparklineAreaColor` and similar color fields: use `rgba(R,G,B,alpha)` instead of 8-char hex (`#RRGGBB??`). Example: `rgba(74,112,152,0.08)` not `#4A709815`
-- `fontSize`: use `"default"` instead of `"medium"` (valid values: `extraSmall`, `small`, `default`, `large`)
-- `tableFormat.rowBackgroundColors` and `rowColors`: must be arrays (`["#hex"]`) or DSL expressions, not plain strings
-- `tableFormat.headerBackgroundColor`: must be 6-char hex, `transparent`, `rgb()`, or `rgba()` — no 8-char hex
-
-These patterns work fine on 10.0.1 but cause "must match pattern" validation errors on 9.4.x.
+| Always use | Never use | Why |
+|-----------|-----------|-----|
+| `stackMode: "auto"` | `stackMode: "none"` | 9.4.x rejects `"none"` |
+| `fontSize: "default"` | `fontSize: "medium"` | 9.4.x rejects `"medium"` |
+| `rowBackgroundColors: [["#hex"]]` | `"#hex"` or `["#hex"]` | 9.4.x requires nested arrays |
+| `rowColors: [["#hex"]]` | `"#hex"` or `["#hex"]` | 9.4.x requires nested arrays |
+| `rgba(R,G,B,alpha)` for alpha colors | `#RRGGBBAA` (8-char hex) | Rejected on all versions |
+| 6-char hex for `headerBackgroundColor` | 8-char hex | 9.4.x rejects 8-char hex |
 
 ## Quality Checklist
 
@@ -903,6 +916,10 @@ Before presenting as complete:
 - [ ] Tab-local inputs have `h: 80` minimum (not 60) — subsequent items start at `y: 80`
 - [ ] Absolute layout: each logical panel group has a `viz_<tab>_bg_<group>` container rectangle placed before its panels in the structure array
 - [ ] Absolute layout: all visualization panels have `"backgroundColor": "transparent"` set explicitly
+- [ ] `tableFormat.rowBackgroundColors` and `rowColors` are nested arrays (`[["#hex"]]`) or DSL — never strings or flat arrays
+- [ ] No `stackMode: "none"` — use `"auto"` instead
+- [ ] No `fontSize: "medium"` — use `"default"` instead
+- [ ] No 8-char hex colors — use `rgba()` for alpha transparency
 - [ ] Validation passes with no errors
 - [ ] JSON is valid (no trailing commas, proper quoting)
 - [ ] XML envelope saved alongside JSON

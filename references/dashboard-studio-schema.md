@@ -70,6 +70,18 @@ This allows the global time picker to control all searches.
 
 ### Common Mistakes to Avoid
 
+**`mstats` — never put `_time` in the BY clause.** When `span=` is specified, `mstats` automatically groups by time and includes `_time` in the output. Explicitly listing `_time` in `BY` causes "Specify the span argument to group events by time" on Splunk 9.4.x. Place `span` after the BY fields:
+```spl
+-- CORRECT — no _time in BY, span after fields
+| mstats sum(s3data.bytes) as bytes WHERE index=aws_metrics BY group, region span=1h
+
+-- WRONG — _time in BY clause (fails on 9.4.x)
+| mstats span=1h sum(s3data.bytes) as bytes WHERE index=aws_metrics BY _time, group, region
+
+-- WRONG — _time in BY even with span at end
+| mstats sum(s3data.bytes) as bytes WHERE index=aws_metrics BY _time, group span=1h
+```
+
 **Always escape `&` as `&amp;` in XML envelope `<label>` and `<description>` tags** — the title and description live outside the CDATA block and must be valid XML. An unescaped `&` causes Splunk to silently fail to parse the entire file, resulting in a 404 when the dashboard is clicked. The JSON inside `<![CDATA[...]]>` does not need escaping.
 
 ```xml
