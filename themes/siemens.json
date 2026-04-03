@@ -170,9 +170,9 @@
             "borderVisibility": "row-only"
         },
         "splunk.rectangle": {
-            "kpiCard":     { "fillColor": "#333353", "strokeColor": "transparent", "strokeWidth": 0, "rxOverride": 8 },
-            "contentCard": { "fillColor": "#23233C", "strokeColor": "transparent", "strokeWidth": 0, "rxOverride": 8 },
-            "inputRow":    { "fillColor": "#161632", "strokeColor": "transparent", "strokeWidth": 0, "rxOverride": 8 },
+            "kpiCard":     { "fillColor": "#333353", "strokeColor": "#1A1A2A", "strokeWidth": 2, "rxOverride": 8 },
+            "contentCard": { "fillColor": "#23233C", "strokeColor": "#12121E", "strokeWidth": 2, "rxOverride": 8 },
+            "inputRow":    { "fillColor": "#161632", "strokeColor": "#0B0B19", "strokeWidth": 2, "rxOverride": 8 },
             "headerStrip": { "fillKey": null,        "strokeColor": "transparent", "rxOverride": 0 }
         }
     },
@@ -191,7 +191,8 @@
         "GRID RESTRAINT — gridColor = #2D2D45 (deep-blue.775), axisLineColor = #333353 (deep-blue.750), axisLabelColor = #9999A9 (deep-blue.400). Structural lines should be barely visible — the surface tone hierarchy does the visual work.",
         "TAB STYLING — Active tab: background or underline accent in #009999. Inactive tabs: #23233C (flush with panel surface). Tab text: #E5E5E9 primary.",
         "RX CONSISTENCY — rx = ry = 8 on every splunk.rectangle container without exception. The consistent 8px corner radius is the neumorphic card identity across the entire dashboard.",
-        "NO COLORED BACKGROUNDS — Never set backgroundColor on splunk.singlevalue panels. Use majorColor with rangeValue DSL for all threshold panels. Colored singlevalue backgrounds break the surface continuity neumorphic depends on."
+        "NO COLORED BACKGROUNDS — Never set backgroundColor on splunk.singlevalue panels. Use majorColor with rangeValue DSL for all threshold panels. Colored singlevalue backgrounds break the surface continuity neumorphic depends on.",
+        "3D PANEL STROKE — Always set strokeWidth = 2 on every splunk.rectangle container. The strokeColor must be the midpoint between #000000 (black) and the container's fillColor, creating a subtle shadow-edge that reinforces neumorphic depth. Computed values: KPI cards (#333353 fill) → strokeColor #1A1A2A, content cards (#23233C fill) → strokeColor #12121E, input rows (#161632 fill) → strokeColor #0B0B19."
     ],
 
     "seriesColors": [
@@ -292,7 +293,7 @@
 
     "shapes": {
         "fill":       "#23233C",
-        "stroke":     "transparent",
+        "stroke":     "#12121E",
         "text":       "#E5E5E9",
         "cardRadius": 8
     },

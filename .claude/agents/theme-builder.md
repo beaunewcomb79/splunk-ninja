@@ -474,10 +474,9 @@ Every `splunk.singlevalue` panel should have these properties set:
 - If the theme instructs "never color the background of a single value panel", use `majorColor` with rangeValue DSL instead of `backgroundColor` for all alarming panels — no exceptions
 
 **majorColor** — set based on semantic role:
-- Neutral: unique `seriesColors[N]` per panel (never reuse the same color for adjacent KPIs)
-- Negative: rangeValue or static `status.critical`
-- Positive: static `status.healthy`
-- Latency/rate: rangeValue with 3-tier thresholds
+- **Static (non-dynamic) panels** — volume counts, totals, informational metrics with no thresholds: use `text.primary` as `majorColor` for a clean, consistent look. All non-dynamic single values in a row should share the same `text.primary` color so they read as a cohesive unit.
+- **Dynamic (threshold-driven) panels** — error counts, latency, failure rates, availability: use `rangeValue()` DSL or a static semantic color (`status.critical`, `status.healthy`, etc.) that matches the panel's meaning. The colored number immediately communicates health state.
+- Never mix approaches within the same semantic class — if one error panel uses rangeValue, all error panels should use rangeValue.
 
 ### Chart Styling
 
@@ -697,7 +696,7 @@ Edit the dashboard JSON using the Edit tool, making deliberate per-visualization
 - Consider `unit` and `unitPosition` — a "%" unit with high=good needs inverted threshold coloring
 
 **Charts (area, line, column, bar)**:
-- Set `seriesColors` to the theme's full 16-color palette
+- Set `seriesColors` to the theme's full 32-color palette
 - Consider `seriesColorsByField` when series have semantic meaning (e.g., `{"succeeded": "#healthy", "failed": "#critical"}`)
 - Set `areaOpacity` for area charts
 - Leave chart structure options (stackMode, legendDisplay) alone unless they're clearly wrong
@@ -755,7 +754,7 @@ curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
 ### When asked to CREATE a theme:
 1. Gather name, description, mood via AskUserQuestion
 2. Ask for approach: fork existing, provide key colors, or describe in words
-3. Generate full 16-color palette + all properties
+3. Generate full 32-color palette + all properties
 4. Preview with ANSI colors
 5. Allow adjustments
 6. Ask where to save: app-specific (`apps/<app>/themes/<kebab-name>.json`) or shared (`themes/<kebab-name>.json`). Default to app-specific if an app context is known.
@@ -785,6 +784,7 @@ curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
 - Never leave sparklines unstyled when applying a theme — always set stroke/area colors
 - Never apply the same majorColor to all single value panels — vary by semantic meaning
 - Never ignore existing rangeValue contexts — update their colors to match the new theme
+- Never partially replace `seriesColors` arrays — ALWAYS replace the ENTIRE array with the theme's full 32-color `seriesColors` list. Charts may have placeholder or default colors (e.g., muted blue hues) that don't match the theme. Even if the first few colors look correct, the tail colors may be wrong. Replace the whole array every time, on every chart type (`splunk.area`, `splunk.column`, `splunk.line`, `splunk.bar`, `splunk.pie`) (learned: 2026-04-02)
 - Never use 8-char hex (`#RRGGBBAA`) for `sparklineAreaColor` — the schema only accepts 6-char hex, `transparent`, `rgb()`, or `rgba()`. Convert alpha hex to `rgba(R, G, B, alpha)` (e.g., `rgba(0, 229, 170, 0.13)` not `#00E5AA22`) (learned: 2026-03-31)
 - Never use `"medium"` for table `fontSize` — valid values are `extraSmall`, `small`, `default`, `large` only (learned: 2026-03-31)
 - Never use `"none"` for chart `stackMode` — valid values are `auto`, `stacked`, `stacked100` only. Use `"auto"` for unstacked charts (learned: 2026-03-31)

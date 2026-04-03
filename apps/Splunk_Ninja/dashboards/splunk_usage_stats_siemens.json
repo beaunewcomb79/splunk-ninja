@@ -17,7 +17,7 @@
         "ds_base_overview": {
             "type": "ds.search",
             "options": {
-                "query": "index=_audit sourcetype=audittrail\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| eval category=case(action=\"login attempt\", \"Authentication\", action=\"search\", \"Search\", action like \"edit_%\", \"Config Change\", action like \"list_%\", \"Config Read\", 1=1, \"Other\")\n| fields _time user action category"
+                "query": "index=_audit sourcetype=audittrail\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| eval category=case(action=\"login attempt\", \"Authentication\", action=\"search\", \"Search\", action like \"edit_%\", \"Config Change\", action like \"list_%\", \"Config Read\", 1=1, \"Other\")\n| fields _time user action category app"
             },
             "name": "Overview Base"
         },
@@ -198,7 +198,7 @@
         "ds_base_dashboards": {
             "type": "ds.search",
             "options": {
-                "query": "index=_internal sourcetype=splunkd_access uri_path=\"*/data/ui/views*\" method=GET\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| rex field=uri_path \"/data/ui/views/(?<dashboard>[^/\\\\?]+)\"\n| where isnotnull(dashboard) AND dashboard!=\"_reload\" AND dashboard!=\"_admin\"\n| fields _time user dashboard"
+                "query": "index=_internal sourcetype=splunkd_access uri_path=\"*/data/ui/views*\" method=GET\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| rex field=uri_path \"/servicesNS/[^/]+/(?<app>[^/]+)/data/ui/views/\"\n| rex field=uri_path \"/data/ui/views/(?<dashboard>[^/\\\\?]+)\"\n| where isnotnull(dashboard) AND dashboard!=\"_reload\" AND dashboard!=\"_admin\"\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| fields _time user app dashboard"
             },
             "name": "Dashboard Base"
         },
@@ -245,7 +245,7 @@
         "ds_base_searches": {
             "type": "ds.search",
             "options": {
-                "query": "index=_audit sourcetype=audittrail action=search info=completed\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| where (search_type=\"$input_search_type$\" OR \"$input_search_type$\"=\"*\")\n| fields _time user app search search_type savedsearch_name total_run_time"
+                "query": "index=_audit sourcetype=audittrail action=search info=completed\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| fields _time user app search search_type savedsearch_name total_run_time"
             },
             "name": "Search Base"
         },
@@ -362,7 +362,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#00E5AA",
-                "sparklineAreaColor": "#00E5AA22",
+                "sparklineAreaColor": "rgba(0,229,170,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total audit events in window",
@@ -387,7 +387,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#199FFF",
-                "sparklineAreaColor": "#199FFF22",
+                "sparklineAreaColor": "rgba(25,159,255,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "distinct users active in window",
@@ -412,7 +412,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#FF9000",
-                "sparklineAreaColor": "#FF900022",
+                "sparklineAreaColor": "rgba(255,144,0,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total login attempts in window",
@@ -437,7 +437,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "#D7233922",
+                "sparklineAreaColor": "rgba(215,35,57,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total failed login attempts in window",
@@ -466,7 +466,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#518DE2",
-                "sparklineAreaColor": "#518DE222",
+                "sparklineAreaColor": "rgba(81,141,226,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total REST API calls in window",
@@ -590,12 +590,12 @@
                 "count": 25,
                 "showRowNumbers": true,
                 "drilldown": "row",
-                "fontSize": "medium",
+                "fontSize": "default",
                 "tableFormat": {
                     "headerBackgroundColor": "#333353",
                     "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": "#23233C",
-                    "rowAlternateBackgroundColors": "#2D2D45"
+                    "rowBackgroundColors": [["#23233C"]],
+                    "rowAlternateBackgroundColors": [["#2D2D45"]]
                 },
                 "columnFormat": {
                     "total_activity": {
@@ -672,7 +672,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "#00999922",
+                "sparklineAreaColor": "rgba(0,153,153,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total successful logins in window",
@@ -697,7 +697,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "#D7233922",
+                "sparklineAreaColor": "rgba(215,35,57,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total failed login attempts in window",
@@ -728,7 +728,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "#D7233922",
+                "sparklineAreaColor": "rgba(215,35,57,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "% of login attempts that failed",
@@ -859,12 +859,10 @@
                 "count": 25,
                 "showRowNumbers": true,
                 "drilldown": "row",
-                "fontSize": "medium",
+                "fontSize": "default",
                 "tableFormat": {
                     "headerBackgroundColor": "#333353",
                     "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": "#23233C",
-                    "rowAlternateBackgroundColors": "#2D2D45",
                     "rowColors": "> table | seriesByName(\"status\") | pick(rowColorConfig)",
                     "rowBackgroundColors": "> table | seriesByName(\"status\") | pick(rowBgConfig)"
                 }
@@ -951,7 +949,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "#00999922",
+                "sparklineAreaColor": "rgba(0,153,153,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total REST API requests in window",
@@ -976,7 +974,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "#00999922",
+                "sparklineAreaColor": "rgba(0,153,153,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "distinct URI paths called",
@@ -1003,7 +1001,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "#D7233922",
+                "sparklineAreaColor": "rgba(215,35,57,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "avg API response time",
@@ -1028,7 +1026,7 @@
             },
             "title": "Top API Resources (Top 15)",
             "options": {
-                "stackMode": "none",
+                "stackMode": "auto",
                 "nullValueDisplay": "zero",
                 "legendDisplay": "off",
                 "showDataLabels": "all",
@@ -1103,12 +1101,12 @@
                 "count": 25,
                 "showRowNumbers": true,
                 "drilldown": "row",
-                "fontSize": "medium",
+                "fontSize": "default",
                 "tableFormat": {
                     "headerBackgroundColor": "#333353",
                     "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": "#23233C",
-                    "rowAlternateBackgroundColors": "#2D2D45"
+                    "rowBackgroundColors": [["#23233C"]],
+                    "rowAlternateBackgroundColors": [["#2D2D45"]]
                 },
                 "columnFormat": {
                     "bytes": {
@@ -1197,7 +1195,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "#00999922",
+                "sparklineAreaColor": "rgba(0,153,153,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "total dashboard page loads in window",
@@ -1222,7 +1220,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "#00999922",
+                "sparklineAreaColor": "rgba(0,153,153,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "distinct dashboards opened in window",
@@ -1242,7 +1240,7 @@
             },
             "title": "Top Viewed Dashboards (Top 15)",
             "options": {
-                "stackMode": "none",
+                "stackMode": "auto",
                 "nullValueDisplay": "zero",
                 "legendDisplay": "off",
                 "showDataLabels": "all",
@@ -1312,12 +1310,12 @@
                 "count": 25,
                 "showRowNumbers": true,
                 "drilldown": "row",
-                "fontSize": "medium",
+                "fontSize": "default",
                 "tableFormat": {
                     "headerBackgroundColor": "#333353",
                     "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": "#23233C",
-                    "rowAlternateBackgroundColors": "#2D2D45"
+                    "rowBackgroundColors": [["#23233C"]],
+                    "rowAlternateBackgroundColors": [["#2D2D45"]]
                 },
                 "columnFormat": {
                     "view_count": {
@@ -1414,7 +1412,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "#00999922",
+                "sparklineAreaColor": "rgba(0,153,153,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "completed searches in window",
@@ -1441,7 +1439,7 @@
                 "sparklineDisplay": "below",
                 "showSparklineAreaGraph": true,
                 "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "#D7233922",
+                "sparklineAreaColor": "rgba(215,35,57,0.13)",
                 "trendDisplay": "percent",
                 "trendColor": "> trendValue | rangeValue(trendColorConfig)",
                 "underLabel": "avg scheduled search run time",
@@ -1567,7 +1565,7 @@
             },
             "title": "Top Saved Searches (Top 15)",
             "options": {
-                "stackMode": "none",
+                "stackMode": "auto",
                 "nullValueDisplay": "zero",
                 "legendDisplay": "off",
                 "showDataLabels": "all",
@@ -1589,12 +1587,12 @@
                 "count": 25,
                 "showRowNumbers": true,
                 "drilldown": "row",
-                "fontSize": "medium",
+                "fontSize": "default",
                 "tableFormat": {
                     "headerBackgroundColor": "#333353",
                     "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": "#23233C",
-                    "rowAlternateBackgroundColors": "#2D2D45"
+                    "rowBackgroundColors": [["#23233C"]],
+                    "rowAlternateBackgroundColors": [["#2D2D45"]]
                 }
             }
         }
@@ -2334,25 +2332,15 @@
                         "position": {
                             "x": 20,
                             "y": 70,
-                            "w": 700,
+                            "w": 370,
                             "h": 90
-                        }
-                    },
-                    {
-                        "item": "input_app",
-                        "type": "input",
-                        "position": {
-                            "x": 30,
-                            "y": 80,
-                            "w": 320,
-                            "h": 80
                         }
                     },
                     {
                         "item": "input_search_type",
                         "type": "input",
                         "position": {
-                            "x": 370,
+                            "x": 30,
                             "y": 80,
                             "w": 320,
                             "h": 80
@@ -2473,7 +2461,8 @@
         },
         "globalInputs": [
             "input_time",
-            "input_user"
+            "input_user",
+            "input_app"
         ]
     },
     "title": "Splunk Usage Statistics",
