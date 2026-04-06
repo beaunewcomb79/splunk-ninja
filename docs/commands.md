@@ -183,7 +183,7 @@ Pre-push hygiene. Scans the repository for secrets and artifacts before committi
 ## ML Analytics Suite
 
 ```
-    Alert fires ──► TA-Splunk_Ninja ──► Agent Gateway ──► Module Agent ──► Findings → Splunk
+    Alert fires ──► Splunk_Ninja ──► Agent Gateway ──► Module Agent ──► Findings → Splunk
                                               │
                                          Hook Router
                                      ┌───┬───┬───┬───┐

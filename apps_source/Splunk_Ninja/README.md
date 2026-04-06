@@ -8,21 +8,21 @@ Two companion apps handle indexer-tier and HEC-tier concerns:
 
 | App | Package ID | Deploy To | Purpose |
 |-----|-----------|-----------|---------|
-| `Splunk_Ninja` | `splunk_ninja` | Search Heads | Dashboards, saved searches, alert actions, KV Store, search-time props |
-| `ta_splunk_ninja_idx` | `ta_splunk_ninja_idx` | Indexers | Index definition (`ml_analytics`), index-time props |
-| `ta_splunk_ninja_hwf` | `ta_splunk_ninja_hwf` | HWF / HEC receiver | HEC input, parsing props |
+| `Splunk_Ninja` | `Splunk_Ninja` | Search Heads | Dashboards, saved searches, alert actions, KV Store, search-time props |
+| `TA-Splunk_Ninja_idx` | `TA-Splunk_Ninja_idx` | Indexers | Index definition (`ml_analytics`), index-time props |
+| `TA-Splunk_Ninja_hwf` | `TA-Splunk_Ninja_hwf` | HWF / HEC receiver | HEC input, parsing props |
 
 ## Deployment
 
-### 1. Indexer tier — `ta_splunk_ninja_idx`
+### 1. Indexer tier — `TA-Splunk_Ninja_idx`
 
 Deploy first. Creates the `ml_analytics` index (10 GB, 90-day retention).
 
 ```bash
 # Copy to indexer(s)
-tar czf ta_splunk_ninja_idx.tgz ta_splunk_ninja_idx/
+tar czf TA-Splunk_Ninja_idx.tgz TA-Splunk_Ninja_idx/
 # Transfer to each indexer, then:
-tar xzf ta_splunk_ninja_idx.tgz -C /opt/splunk/etc/apps/
+tar xzf TA-Splunk_Ninja_idx.tgz -C /opt/splunk/etc/apps/
 
 # Restart required (indexes.conf change)
 /opt/splunk/bin/splunk restart
@@ -31,18 +31,18 @@ tar xzf ta_splunk_ninja_idx.tgz -C /opt/splunk/etc/apps/
 On a clustered deployment, push via the Cluster Manager:
 
 ```bash
-tar xzf ta_splunk_ninja_idx.tgz -C /opt/splunk/etc/manager-apps/
+tar xzf TA-Splunk_Ninja_idx.tgz -C /opt/splunk/etc/manager-apps/
 /opt/splunk/bin/splunk apply cluster-bundle
 ```
 
-### 2. HEC tier — `ta_splunk_ninja_hwf`
+### 2. HEC tier — `TA-Splunk_Ninja_hwf`
 
 Deploy to the Heavy Forwarder or standalone instance that receives HEC events from the Agent Gateway.
 
 ```bash
-tar czf ta_splunk_ninja_hwf.tgz ta_splunk_ninja_hwf/
+tar czf TA-Splunk_Ninja_hwf.tgz TA-Splunk_Ninja_hwf/
 # Transfer, then:
-tar xzf ta_splunk_ninja_hwf.tgz -C /opt/splunk/etc/apps/
+tar xzf TA-Splunk_Ninja_hwf.tgz -C /opt/splunk/etc/apps/
 ```
 
 Configure the real HEC token in `local/inputs.conf`:
@@ -71,9 +71,9 @@ tar xzf Splunk_Ninja.tgz -C /opt/splunk/etc/apps/
 curl -sk -u admin:changeme \
   https://localhost:8089/services/apps/local/_reload -X POST
 curl -sk -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/data/ui/views/_reload -X POST
+  https://localhost:8089/servicesNS/nobody/Splunk_Ninja/data/ui/views/_reload -X POST
 curl -sk -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/data/ui/nav/_reload -X POST
+  https://localhost:8089/servicesNS/nobody/Splunk_Ninja/data/ui/nav/_reload -X POST
 ```
 
 On a Search Head Cluster, use the deployer:
@@ -90,7 +90,7 @@ tar xzf Splunk_Ninja.tgz -C /opt/splunk/etc/shcluster/apps/
 ```bash
 # Add connection to KV Store
 curl -k -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/collections/data/ninja_gateway_connections \
+  https://localhost:8089/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_gateway_connections \
   -H "Content-Type: application/json" \
   -d '{
     "name": "default",
@@ -105,13 +105,13 @@ curl -k -u admin:changeme \
 
 # Store gateway auth token
 curl -k -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/passwords \
-  -d name=default -d realm=splunk_ninja -d password=YOUR_GATEWAY_TOKEN
+  https://localhost:8089/servicesNS/nobody/Splunk_Ninja/storage/passwords \
+  -d name=default -d realm=Splunk_Ninja -d password=YOUR_GATEWAY_TOKEN
 
 # Store HEC token (for the return path)
 curl -k -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/storage/passwords \
-  -d name=default_hec -d realm=splunk_ninja -d password=YOUR_HEC_TOKEN
+  https://localhost:8089/servicesNS/nobody/Splunk_Ninja/storage/passwords \
+  -d name=default_hec -d realm=Splunk_Ninja -d password=YOUR_HEC_TOKEN
 ```
 
 ### Enable saved searches
@@ -120,7 +120,7 @@ All saved searches ship disabled. Enable them from the UI (Settings > Searches, 
 
 ```bash
 curl -k -u admin:changeme \
-  https://localhost:8089/servicesNS/nobody/splunk_ninja/saved/searches/Ninja%20ML%20-%20Auth%20Failure%20Drift \
+  https://localhost:8089/servicesNS/nobody/Splunk_Ninja/saved/searches/Ninja%20ML%20-%20Auth%20Failure%20Drift \
   -d disabled=0
 ```
 
@@ -153,15 +153,5 @@ curl -k -u admin:changeme \
 ### Sourcetypes (search-time)
 All `ninja:*` sourcetypes with JSON KV extraction, categorized under "Splunk Ninja".
 
-## Migration from TA-Splunk_Ninja
-
-This app replaces the original `TA-Splunk_Ninja`. Key changes:
-
-- Package ID: `TA-Splunk_Ninja` -> `splunk_ninja`
-- KV Store app context: `TA-Splunk_Ninja` -> `splunk_ninja`
-- Credential realm: `TA-Splunk_Ninja` -> `splunk_ninja`
-- Index definition moved to `ta_splunk_ninja_idx` (indexer tier)
-- HEC input moved to `ta_splunk_ninja_hwf` (HWF tier)
-- Search-time and index-time props are now separated across tiers
-
-After deploying the new apps, re-create any KV Store records and stored credentials under the new `splunk_ninja` app context. The old `TA-Splunk_Ninja` app can be removed once migration is verified.
+## Sourcetypes (search-time)
+All `ninja:*` sourcetypes with JSON KV extraction, categorized under "Splunk Ninja".

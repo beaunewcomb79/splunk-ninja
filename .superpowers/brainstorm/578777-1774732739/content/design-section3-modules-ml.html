@@ -1,0 +1,178 @@
+<h2>Design Section 3: Module System & Shared ML Library</h2>
+<p class="subtitle">The pluggable module architecture and the statistical toolkit every agent uses</p>
+
+<div class="section">
+  <h3>Module Interface</h3>
+  <p style="color: #ccc;">Every module implements the same contract. The router doesn't care what the module does internally — it just needs these entry points.</p>
+</div>
+
+<div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 20px; margin: 16px 0;">
+  <pre style="font-size: 12px; line-height: 1.6; color: #ccc; margin: 0;">
+<strong style="color:#7eb8da">class BaseModule:</strong>
+    """Every module agent implements this interface."""
+
+    <strong style="color:#e8a838">name: str</strong>                    # "drift", "ml_lifecycle", "data_quality", "es", "feedback"
+    <strong style="color:#e8a838">description: str</strong>             # Human-readable purpose
+    <strong style="color:#e8a838">system_prompt: str</strong>           # Claude Agent SDK system prompt for this module
+    <strong style="color:#e8a838">accepts: list[str]</strong>           # Alert action types this module handles
+
+    def <strong style="color:#7eb8da">get_tools()</strong> → list[Tool]:
+        """Return Agent SDK tools this module provides to Claude.
+        Includes both module-specific tools AND shared ML/Splunk tools."""
+
+    def <strong style="color:#7eb8da">build_context(payload)</strong> → str:
+        """Transform incoming alert payload into Claude agent context.
+        Fetches baselines, enriches with metadata, formats for reasoning."""
+
+    def <strong style="color:#7eb8da">handle(payload)</strong> → ModuleResult:
+        """Main entry point. Router calls this.
+        1. build_context() → agent context
+        2. Spawn Agent SDK session with system_prompt + tools + context
+        3. Agent runs, calls tools, produces findings
+        4. Return ModuleResult with summary + actions taken"""
+
+    def <strong style="color:#7eb8da">health()</strong> → dict:
+        """Return module health status for /status endpoint."""
+
+
+<strong style="color:#7eb8da">class ModuleResult:</strong>
+    """Standardized output from every module run."""
+
+    module: str                  # Which module produced this
+    report_id: str               # Which report/search was analyzed
+    timestamp: datetime
+    severity: str                # "info", "low", "medium", "high", "critical"
+    summary: str                 # Human-readable 1-2 sentence summary
+    findings: list[Finding]      # Detailed findings with evidence
+    actions_taken: list[Action]  # What the agent did (wrote to HEC, updated KV, etc.)
+    metrics: dict                # Module-specific metrics (drift scores, p-values, etc.)
+
+
+<strong style="color:#7eb8da">class Finding:</strong>
+    """A single drift/anomaly/quality finding."""
+
+    type: str                    # "mean_shift", "distribution_drift", "volume_anomaly", etc.
+    field: str                   # Which field is affected
+    severity: str
+    description: str             # Claude-generated human-readable explanation
+    evidence: dict               # Statistical evidence (p-value, KS statistic, etc.)
+    recommendation: str          # What to do about it
+  </pre>
+</div>
+
+<div class="section">
+  <h3>Module Registry</h3>
+  <p style="color: #ccc;">Modules register at startup. Router matches incoming payloads to modules by <code>module</code> field in the alert action payload.</p>
+</div>
+
+<div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px; margin: 16px 0;">
+  <pre style="font-size: 12px; line-height: 1.6; color: #ccc; margin: 0;">
+<strong style="color:#e8a838">router.py</strong>
+
+modules = {
+    "drift":        DriftAgent(),          # Module 1
+    "ml_lifecycle": MLLifecycleAgent(),    # Module 2
+    "data_quality": DataQualityAgent(),    # Module 3
+    "es":           ESAgent(),             # Module 4
+    "feedback":     FeedbackAgent(),       # Module 5
+}
+
+async def dispatch(payload: AlertPayload):
+    module = modules.get(payload.module)
+    if not module:
+        raise UnknownModule(payload.module)
+
+    # Enqueue for async processing
+    task = asyncio.create_task(
+        module.handle(payload),
+        name=f"{payload.module}:{payload.report_id}"
+    )
+    task_registry.add(task)
+    return {"status": "accepted", "task_id": task.get_name()}
+  </pre>
+</div>
+
+<hr style="border-color: rgba(255,255,255,0.1); margin: 32px 0;">
+
+<div class="section">
+  <h3>Shared ML Library (<code>agent-gateway/src/ml/</code>)</h3>
+  <p style="color: #ccc;">Pure computation — no Claude, no I/O. These functions are exposed as Agent SDK tools so Claude can call them during reasoning.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0;">
+
+  <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px;">
+    <h3 style="color: #7eb8da; margin-top: 0; font-size: 14px;">drift.py — Distribution Drift</h3>
+    <ul style="color: #bbb; font-size: 13px; line-height: 1.7;">
+      <li><strong>KS Test</strong> — Kolmogorov-Smirnov for continuous fields</li>
+      <li><strong>Chi-Squared</strong> — for categorical fields</li>
+      <li><strong>PSI</strong> — Population Stability Index (industry standard)</li>
+      <li><strong>JSD</strong> — Jensen-Shannon Divergence</li>
+      <li><strong>ADWIN</strong> — Adaptive Windowing for streaming drift</li>
+      <li><strong>Wasserstein</strong> — Earth Mover's Distance</li>
+    </ul>
+    <p style="color: #888; font-size: 12px;">Input: two arrays (baseline vs current). Output: test statistic + p-value + drift_detected boolean.</p>
+  </div>
+
+  <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px;">
+    <h3 style="color: #7eb8da; margin-top: 0; font-size: 14px;">anomaly.py — Anomaly Detection</h3>
+    <ul style="color: #bbb; font-size: 13px; line-height: 1.7;">
+      <li><strong>Isolation Forest</strong> — unsupervised, handles high-dimensional data</li>
+      <li><strong>Z-Score</strong> — simple threshold-based for single metrics</li>
+      <li><strong>MAD</strong> — Median Absolute Deviation (robust to outliers)</li>
+      <li><strong>DBSCAN</strong> — density-based clustering for behavior segmentation</li>
+      <li><strong>LOF</strong> — Local Outlier Factor for contextual anomalies</li>
+    </ul>
+    <p style="color: #888; font-size: 12px;">Input: data array + method. Output: anomaly scores + flagged indices.</p>
+  </div>
+
+  <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px;">
+    <h3 style="color: #7eb8da; margin-top: 0; font-size: 14px;">timeseries.py — Time Series Analysis</h3>
+    <ul style="color: #bbb; font-size: 13px; line-height: 1.7;">
+      <li><strong>STL Decomposition</strong> — trend + seasonal + residual</li>
+      <li><strong>Changepoint Detection</strong> — PELT algorithm</li>
+      <li><strong>Seasonality Detection</strong> — FFT-based period finding</li>
+      <li><strong>Trend Extraction</strong> — moving averages, LOWESS</li>
+      <li><strong>Forecast</strong> — simple exponential smoothing for baseline projection</li>
+    </ul>
+    <p style="color: #888; font-size: 12px;">Input: time-indexed data. Output: components + change points + forecast.</p>
+  </div>
+
+  <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px;">
+    <h3 style="color: #7eb8da; margin-top: 0; font-size: 14px;">statistics.py — Core Statistics</h3>
+    <ul style="color: #bbb; font-size: 13px; line-height: 1.7;">
+      <li><strong>Descriptive stats</strong> — mean, median, std, percentiles, skew, kurtosis</li>
+      <li><strong>Hypothesis tests</strong> — t-test, Mann-Whitney U, Welch's t</li>
+      <li><strong>Correlation</strong> — Pearson, Spearman, mutual information</li>
+      <li><strong>Distribution fitting</strong> — fit to normal, lognormal, exponential</li>
+      <li><strong>Summary statistics</strong> — field-level profiling from Splunk results</li>
+    </ul>
+    <p style="color: #888; font-size: 12px;">Input: arrays. Output: test results with confidence intervals.</p>
+  </div>
+
+  <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px; grid-column: span 2;">
+    <h3 style="color: #7eb8da; margin-top: 0; font-size: 14px;">features.py — Feature Extraction from Splunk Results</h3>
+    <ul style="color: #bbb; font-size: 13px; line-height: 1.7;">
+      <li><strong>Field profiling</strong> — auto-detect numeric vs categorical, compute stats per field</li>
+      <li><strong>Distribution snapshots</strong> — histogram bins for each field (used as baselines)</li>
+      <li><strong>Cardinality tracking</strong> — unique value counts over time</li>
+      <li><strong>Null rate tracking</strong> — percentage of missing values per field</li>
+      <li><strong>Volume metrics</strong> — event count, bytes, events/second</li>
+      <li><strong>Schema extraction</strong> — field names, types, coverage percentages</li>
+    </ul>
+    <p style="color: #888; font-size: 12px;">Input: raw Splunk search results (list of dicts). Output: structured FieldProfile objects ready for drift comparison.</p>
+  </div>
+
+</div>
+
+<div class="section">
+  <h3>How Claude Uses the ML Library</h3>
+  <p style="color: #ccc; line-height: 1.7;">The ML functions are exposed as <strong>Agent SDK tools</strong>. Claude doesn't call Python directly — it calls named tools with parameters, and the Agent SDK executes the Python function and returns results. This means Claude can:</p>
+  <ol style="color: #ccc; line-height: 1.8;">
+    <li><strong>Choose which tests to run</strong> — based on field type, data shape, and alert context</li>
+    <li><strong>Interpret results</strong> — "The KS statistic is 0.42 with p=0.001, indicating significant distribution shift"</li>
+    <li><strong>Chain analyses</strong> — "The drift test flagged this field, let me run anomaly detection to find the specific outlier events"</li>
+    <li><strong>Explain in plain English</strong> — "Login failures from IP 10.0.3.15 increased 400% in the last 4 hours compared to the 30-day baseline"</li>
+    <li><strong>Recommend actions</strong> — "Consider investigating this IP for brute force activity. The pattern matches credential stuffing."</li>
+  </ol>
+</div>

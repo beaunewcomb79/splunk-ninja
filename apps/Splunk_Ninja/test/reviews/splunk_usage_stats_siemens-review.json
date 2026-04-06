@@ -1,0 +1,225 @@
+{
+  "review": {
+    "dashboard": "splunk_usage_stats_siemens",
+    "dashboard_path": "apps/Splunk_Ninja/test/dashboards/splunk_usage_stats_siemens.json",
+    "app": "test",
+    "theme": "none",
+    "theme_path": null,
+    "timestamp": "2026-04-03T23:36:53Z",
+    "depth": "deep",
+    "screenshots": ["/tmp/design-review-main.png", "/tmp/design-review-main-viewport.png", "/tmp/design-review-narrow.png"],
+    "layers_executed": ["algorithmic", "vision", "external"],
+    "tabs_visible": ["Overview", "Authentication", "API", "Dashboards", "Searches"]
+  },
+  "scores": {
+    "contrast": 3.5,
+    "color_harmony": 3.8,
+    "layout_balance": 3.5,
+    "typography": 3.2,
+    "theme_fidelity": 4.5,
+    "accessibility": 2.8,
+    "design_language": 4.0,
+    "overall": 3.6
+  },
+  "instructions": [
+    {
+      "id": "DC-001",
+      "severity": "critical",
+      "category": "contrast",
+      "finding": "Failed Logins KPI majorColor (#D72339) achieves only 2.41:1 contrast ratio against #333353 panel background. WCAG AA failure.",
+      "evidence": "Algorithmic contrast check + vision analysis",
+      "source": "algorithmic",
+      "target_agent": "Theme Builder",
+      "instruction": "Replace #D72339 with #FF6070 (4.12:1) in majorColorConfig and sparklineStrokeColor for all critical-state KPIs. Replace #BF162E fallback with #E83346.",
+      "properties": {
+        "current": "#D72339 (2.41:1 vs #333353)",
+        "suggested": "#FF6070 (4.12:1 vs #333353)",
+        "theme_key": "visualizations.*.options.majorColorConfig / sparklineStrokeColor",
+        "viz_ids": ["viz_overview_kpi_failed", "viz_auth_kpi_failed", "viz_auth_kpi_rate", "viz_api_kpi_response", "viz_search_kpi_duration"]
+      }
+    },
+    {
+      "id": "DC-002",
+      "severity": "critical",
+      "category": "accessibility",
+      "finding": "Trend color indicators rely purely on red/green with no supplementary visual cue. Protanopia and deuteranopia users cannot distinguish trend direction.",
+      "evidence": "Colorblind simulation + external API review",
+      "source": "vision",
+      "target_agent": "Theme Builder",
+      "instruction": "Replace red trend (#BF162E) with orange (#E68000) and green (#00997F) with lighter teal (#00C896) for better CVD distinguishability. Apply across all 15 KPI trendColorConfig entries.",
+      "properties": {
+        "current": "trendColorConfig: [{value: '#BF162E', to: 0}, {value: '#00997F', from: 0}]",
+        "suggested": "trendColorConfig: [{value: '#E68000', to: 0}, {value: '#00C896', from: 0}]",
+        "theme_key": "visualizations.*.context.trendColorConfig",
+        "viz_ids": ["viz_overview_kpi_total", "viz_overview_kpi_users", "viz_overview_kpi_logins", "viz_overview_kpi_failed", "viz_overview_kpi_api", "viz_auth_kpi_success", "viz_auth_kpi_failed", "viz_auth_kpi_rate", "viz_api_kpi_total", "viz_api_kpi_endpoints", "viz_api_kpi_response", "viz_dash_kpi_total", "viz_dash_kpi_unique", "viz_search_kpi_total", "viz_search_kpi_duration"]
+      }
+    },
+    {
+      "id": "DC-003",
+      "severity": "critical",
+      "category": "contrast",
+      "finding": "API Calls KPI (#518DE2 at 3.60:1) and Unique Users KPI (#199FFF at 4.28:1) fail WCAG AA for normal text against #333353.",
+      "evidence": "Algorithmic contrast + external API review",
+      "source": "algorithmic",
+      "target_agent": "Theme Builder",
+      "instruction": "Lighten API KPI majorColor from #518DE2 to #77AAFF (5.16:1). Lighten Users KPI from #199FFF to #44B5FF (5.35:1). Update matching sparklineStrokeColor and sparklineAreaColor.",
+      "properties": {
+        "current": "API: #518DE2 (3.60:1), Users: #199FFF (4.28:1)",
+        "suggested": "API: #77AAFF (5.16:1), Users: #44B5FF (5.35:1)",
+        "theme_key": "visualizations.*.options.majorColor / sparklineStrokeColor",
+        "viz_ids": ["viz_overview_kpi_api", "viz_overview_kpi_users", "viz_api_kpi_endpoints"]
+      }
+    },
+    {
+      "id": "DC-004",
+      "severity": "warning",
+      "category": "layout_balance",
+      "finding": "Visual weight concentrated upper-left (30.5%) vs lower-right (15.0%). Area chart 1130px wide vs donut 690px creates 62:38 imbalance.",
+      "evidence": "Algorithmic screenshot quadrant analysis",
+      "source": "algorithmic",
+      "target_agent": "Viz Tuner",
+      "instruction": "Reduce area chart width from 1130px to 1050px and increase pie width from 690px to 790px. Update viz_overview_bg_area, viz_overview_area, viz_overview_bg_pie, viz_overview_pie positions accordingly.",
+      "properties": {
+        "current": "area_chart_w=1130, pie_w=690, ratio=62:38",
+        "suggested": "area_chart_w=1050, pie_w=790, ratio=57:43",
+        "viz_ids": ["viz_overview_bg_area", "viz_overview_area", "viz_overview_bg_pie", "viz_overview_pie"]
+      }
+    },
+    {
+      "id": "DC-005",
+      "severity": "warning",
+      "category": "typography",
+      "finding": "KPI underLabel text at ~11-12px has 4:1 ratio to majorValue (~48px). Descriptor text barely legible.",
+      "evidence": "DOM sampling + external API review",
+      "source": "external",
+      "target_agent": "Viz Tuner",
+      "instruction": "Shorten underLabel strings: 'total audit events in window' → 'audit events', 'distinct users active in window' → 'active users'. Apply across all 15 KPI vizs.",
+      "properties": {
+        "current": "underLabel text approximately 11-12px",
+        "suggested": "Shorten labels to allow larger rendering",
+        "viz_ids": ["viz_overview_kpi_total", "viz_overview_kpi_users", "viz_overview_kpi_logins", "viz_overview_kpi_failed", "viz_overview_kpi_api"]
+      }
+    },
+    {
+      "id": "DC-006",
+      "severity": "warning",
+      "category": "color_harmony",
+      "finding": "32-entry seriesColors lists include low-contrast entries (#005159 at 1.07:1 vs canvas). Only 5-10 series active.",
+      "evidence": "Dashboard JSON analysis + vision",
+      "source": "vision",
+      "target_agent": "Theme Builder",
+      "instruction": "Trim seriesColors from 32 to 10 high-contrast entries: ['#00E5AA','#44B5FF','#FF9000','#FFD00F','#77AAFF','#EB5361','#28BF66','#73BAC9','#FFA525','#81ADEB']. Apply to all chart vizs.",
+      "properties": {
+        "current": "32 seriesColors per viz (many low-contrast)",
+        "suggested": "10-entry curated palette",
+        "viz_ids": ["viz_overview_area", "viz_overview_pie", "viz_auth_column", "viz_auth_pie", "viz_api_area", "viz_dash_pie", "viz_search_pie", "viz_search_area"]
+      }
+    },
+    {
+      "id": "DC-007",
+      "severity": "warning",
+      "category": "layout_balance",
+      "finding": "KPI row has asymmetric horizontal margins: 10px left vs 42px right padding within container.",
+      "evidence": "Dashboard JSON position analysis",
+      "source": "algorithmic",
+      "target_agent": "Viz Tuner",
+      "instruction": "Redistribute 5 KPI panels symmetrically: x=34, 408, 782, 1156, 1530 (14px left margin, 18px gaps, 16px right margin). Apply to all tab KPI rows.",
+      "properties": {
+        "current": "Left margin: 10px, right margin: 42px",
+        "suggested": "Left margin: 14px, gaps: 18px, right margin: 16px",
+        "viz_ids": ["viz_overview_kpi_total", "viz_overview_kpi_users", "viz_overview_kpi_logins", "viz_overview_kpi_failed", "viz_overview_kpi_api"]
+      }
+    },
+    {
+      "id": "DC-008",
+      "severity": "warning",
+      "category": "design_language",
+      "finding": "Border radius [0,3,4,40]px in DOM — but 3 and 4 are from Splunk browser chrome, not dashboard. Dashboard JSON correctly uses 0 (headers) and 8 (cards).",
+      "evidence": "DOM extraction + dashboard JSON verification",
+      "source": "algorithmic",
+      "target_agent": "Theme Builder",
+      "instruction": "No action needed. Dashboard JSON border radii are consistent: rx=0 for full-width headers, rx=8 for all card panels. The 3px and 4px values are from Splunk's toolbar UI elements outside the dashboard canvas.",
+      "properties": {
+        "current": "Dashboard JSON: 0 (headers), 8 (cards) — correct",
+        "suggested": "No change needed",
+        "viz_ids": []
+      }
+    },
+    {
+      "id": "DC-009",
+      "severity": "warning",
+      "category": "contrast",
+      "finding": "Panel depth hierarchy is shallow: canvas #171D21 vs chart panel #23233C = 1.12:1. Panels don't visually lift off canvas.",
+      "evidence": "Contrast calculations + vision analysis",
+      "source": "vision",
+      "target_agent": "Theme Builder",
+      "instruction": "Add subtle border strokes to chart/table panel backgrounds: strokeColor='rgba(255,255,255,0.08)', strokeWidth=1. Apply to viz_*_bg_area, viz_*_bg_pie, viz_*_bg_table across all tabs.",
+      "properties": {
+        "current": "strokeColor: transparent, strokeWidth: 0",
+        "suggested": "strokeColor: rgba(255,255,255,0.08), strokeWidth: 1",
+        "viz_ids": ["viz_overview_bg_area", "viz_overview_bg_pie", "viz_overview_bg_table", "viz_auth_bg_charts", "viz_auth_bg_pie", "viz_auth_bg_table", "viz_api_bg_charts", "viz_api_bg_pie", "viz_api_bg_table", "viz_dash_bg_charts", "viz_dash_bg_pie", "viz_dash_bg_table", "viz_search_bg_area", "viz_search_bg_table"]
+      }
+    },
+    {
+      "id": "DC-010",
+      "severity": "warning",
+      "category": "layout_balance",
+      "finding": "Vertical spacing inconsistent: 80px top margin, 10px bottom. Inter-row gaps vary 30-40px.",
+      "evidence": "Layout position analysis + vision",
+      "source": "vision",
+      "target_agent": "Viz Tuner",
+      "instruction": "Standardize vertical gaps to 40px between all row sections. Add 20px bottom padding. Adjust chart row y positions and table positions accordingly across all tab layouts.",
+      "properties": {
+        "current": "Gaps: 30-40px variable, bottom: 10px",
+        "suggested": "Uniform 40px gaps, 20px bottom padding",
+        "viz_ids": ["viz_overview_bg_area", "viz_overview_area", "viz_overview_bg_pie", "viz_overview_pie", "viz_overview_bg_table", "viz_overview_table"]
+      }
+    },
+    {
+      "id": "DC-011",
+      "severity": "suggestion",
+      "category": "color_harmony",
+      "finding": "Donut chart legend shows over-precise percentages (87.296%). Wastes space and forces small font.",
+      "evidence": "External API review + vision",
+      "source": "external",
+      "target_agent": "Viz Tuner",
+      "instruction": "Change pie labelDisplay to 'percent' (renders as '87.3%' instead of '87.296%') on viz_overview_pie and all tab pie charts.",
+      "properties": {
+        "current": "labelDisplay: 'valuesAndPercentage' (3 decimal places)",
+        "suggested": "labelDisplay: 'percent'",
+        "viz_ids": ["viz_overview_pie", "viz_auth_pie", "viz_dash_pie", "viz_search_pie"]
+      }
+    },
+    {
+      "id": "DC-012",
+      "severity": "suggestion",
+      "category": "design_language",
+      "finding": "Header (#12122E) is darker than canvas (#171D21) — subtle depth inversion. Outermost surface should be darkest.",
+      "evidence": "Contrast calculation + vision analysis",
+      "source": "vision",
+      "target_agent": "Theme Builder",
+      "instruction": "Darken header backgrounds from #12122E to #0D0D1F to increase separation and restore proper elevation hierarchy. Apply to viz_*_bg_header across all 5 tabs.",
+      "properties": {
+        "current": "header #12122E darker than canvas #171D21",
+        "suggested": "header #0D0D1F (clearly darkest layer)",
+        "viz_ids": ["viz_overview_bg_header", "viz_auth_bg_header", "viz_api_bg_header", "viz_dash_bg_header", "viz_search_bg_header"]
+      }
+    }
+  ],
+  "colorblind_safety": {
+    "protanopia": {"safe": false, "contrast": 2.1, "issue": "Red trend indicators become brownish-amber, hard to distinguish from green trend"},
+    "deuteranopia": {"safe": false, "contrast": 2.0, "issue": "Red/green confusion + orange/yellow area chart series converge"},
+    "tritanopia": {"safe": true, "contrast": 3.2, "issue": "Teal/blue/orange maintain adequate separation"}
+  },
+  "screenshot_analysis": {
+    "distinct_hues": 8,
+    "background_ratio": 80.5,
+    "weight_imbalance": 15.5,
+    "dominant_colors": [
+      {"color": "#000000", "percentage": 37.0},
+      {"color": "#171D21", "percentage": 18.9},
+      {"color": "#12122E", "percentage": 12.5},
+      {"color": "#333353", "percentage": 6.6}
+    ]
+  }
+}

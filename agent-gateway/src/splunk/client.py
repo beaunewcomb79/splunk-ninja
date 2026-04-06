@@ -123,7 +123,7 @@ class SplunkClient:
         self,
         collection: str,
         key: str,
-        app: str = "TA-Splunk_Ninja",
+        app: str = "Splunk_Ninja",
     ) -> dict[str, Any] | None:
         """
         Read a single record from a KV Store collection by its ``_key``.
@@ -144,7 +144,7 @@ class SplunkClient:
         collection: str,
         key: str,
         data: dict[str, Any],
-        app: str = "TA-Splunk_Ninja",
+        app: str = "Splunk_Ninja",
     ) -> None:
         """
         Write or update a record in a KV Store collection.
@@ -191,7 +191,7 @@ class SplunkClient:
         self,
         collection: str,
         query: str = "{}",
-        app: str = "TA-Splunk_Ninja",
+        app: str = "Splunk_Ninja",
     ) -> list[dict[str, Any]]:
         """
         List records from a KV Store collection.
@@ -226,7 +226,7 @@ class SplunkClient:
         self,
         collection: str,
         key: str,
-        app: str = "TA-Splunk_Ninja",
+        app: str = "Splunk_Ninja",
     ) -> None:
         """
         Delete a single record from a KV Store collection by its ``_key``.

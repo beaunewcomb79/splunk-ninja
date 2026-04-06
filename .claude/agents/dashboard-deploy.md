@@ -55,6 +55,28 @@ If validation fails, stop. Do not deploy a broken dashboard. Report the validati
 sudo mkdir -p /opt/splunk/etc/apps/<app>/local/data/ui/views
 ```
 
+**Always ensure the app has a proper app.conf** (visible, labeled). Check if one exists:
+
+```bash
+ls /opt/splunk/etc/apps/<app>/default/app.conf 2>/dev/null && echo "exists" || echo "missing"
+```
+
+If missing, apply the scaffold template:
+
+```bash
+sudo mkdir -p /opt/splunk/etc/apps/<app>/default
+sudo mkdir -p /opt/splunk/etc/apps/<app>/metadata
+
+# Create app.conf from template — replace {{APP_LABEL}} with a human-friendly name
+# Derive label from app name: replace underscores/hyphens with spaces, title-case
+APP_LABEL=$(echo "<app>" | sed 's/[-_]/ /g' | python3 -c "import sys; print(sys.stdin.read().strip().title())")
+sed "s/{{APP_LABEL}}/$APP_LABEL/g; s/{{APP_DESCRIPTION}}/Created by Splunk Ninja/g" \
+  templates/app-scaffold/app.conf | sudo tee /opt/splunk/etc/apps/<app>/default/app.conf > /dev/null
+sudo cp templates/app-scaffold/default.meta /opt/splunk/etc/apps/<app>/metadata/default.meta
+sudo chmod 644 /opt/splunk/etc/apps/<app>/default/app.conf /opt/splunk/etc/apps/<app>/metadata/default.meta
+curl -sk -u admin:$SPLUNK_PASS https://localhost:8089/services/apps/local/_reload -X POST
+```
+
 ## Step 4: Copy XML and Set Permissions
 
 ```bash

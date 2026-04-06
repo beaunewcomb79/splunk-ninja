@@ -492,7 +492,7 @@ empty, the model's existing training query is reused.
                 module="ml_lifecycle",
                 report_id=f"retrain_{model_id}",
                 search_name=f"feedback_retrain_{model_id}",
-                app="TA-Splunk_Ninja",
+                app="Splunk_Ninja",
                 results=[],
                 params={
                     "action": "retrain",
@@ -920,7 +920,7 @@ justification (why this action is being taken).
                 search_name = params.get("name", f"ninja_feedback_{target}")
                 search_query = params.get("query", "")
                 cron = params.get("cron_schedule", "*/30 * * * *")
-                app = params.get("app", "TA-Splunk_Ninja")
+                app = params.get("app", "Splunk_Ninja")
 
                 if not search_query:
                     result["status"] = "error"

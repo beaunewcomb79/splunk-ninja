@@ -14,10 +14,10 @@ Splunk Ninja is a system of highly specialized agents trained on official Splunk
 
 Your Splunk data is already telling you what's wrong. This suite makes sure you hear it.
 
-A Docker-based Agent Gateway sits alongside your Splunk environment and listens for alert webhooks. When a scheduled search fires, the `TA-Splunk_Ninja` alert action ships the results to the gateway, where a hook router dispatches them to the right analytical module. Claude drives a full ML investigation — choosing which statistical tests to run, calling Python functions to do the math, interpreting what the numbers mean, and writing structured findings back into Splunk via HEC. The results land in `index=ml_analytics`, immediately searchable, alertable, and dashboardable alongside everything else. Claude does the thinking. Python does the math.
+A Docker-based Agent Gateway sits alongside your Splunk environment and listens for alert webhooks. When a scheduled search fires, the `Splunk_Ninja` alert action ships the results to the gateway, where a hook router dispatches them to the right analytical module. Claude drives a full ML investigation — choosing which statistical tests to run, calling Python functions to do the math, interpreting what the numbers mean, and writing structured findings back into Splunk via HEC. The results land in `index=ml_analytics`, immediately searchable, alertable, and dashboardable alongside everything else. Claude does the thinking. Python does the math.
 
 ```
-Splunk Scheduled Search → Alert fires → Custom Alert Action (TA-Splunk_Ninja) →
+Splunk Scheduled Search → Alert fires → Custom Alert Action (Splunk_Ninja) →
   Agent Gateway (Docker, FastAPI + Claude tool runner) →
     Hook Router dispatches to module agent →
       Claude reasons with ML tools → findings written to Splunk via HEC
@@ -174,7 +174,7 @@ Get your encrypted token from the Splunk MCP Server app in Splunk Web. Or genera
     - **Deep Learning** — autoencoder anomaly detection, LSTM sequence modeling, sentence-transformer log embeddings. Optional: `pip install ninja-ml[deep]`.
     - **NLP** — Drain3 log template mining, entity extraction, vocabulary drift, TF-IDF similarity. Optional: `pip install ninja-ml[nlp]`.
     - **Causal** — Granger causality (numpy OLS), NetworkX correlation graphs with PageRank root cause ranking, pgmpy Bayesian networks. Optional: `pip install ninja-ml[causal]`.
-- **TA-Splunk_Ninja** — Splunk Technology Add-on with custom alert action ("Send to Ninja ML Gateway"), 4 KV Store collections (baselines, watch config, models, findings), and 3 pre-built disabled saved searches for auth failure drift, search volume anomalies, and error rate monitoring.
+- **Splunk_Ninja** — Search Head app with custom alert action ("Send to Ninja ML Gateway"), 5 KV Store collections (baselines, watch config, models, findings, gateway connections), 6 pre-built disabled saved searches, dashboards, and search-time props.
 - **Slash commands** — `/ml:gateway:start`, `/ml:gateway:status`, `/ml:drift:watch`, `/ml:drift:status`, `/ml:drift:report`.
 - **Test suite** — 132 tests across 6 files covering ML library unit tests, router integration, and FastAPI e2e.
 

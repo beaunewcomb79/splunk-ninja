@@ -1,0 +1,156 @@
+<h2>ML & Analytics Suite — Architecture Approaches</h2>
+<p class="subtitle">Three ways to structure the agent service, webhook router, and module system</p>
+
+<!-- Approach A -->
+<div class="option" data-choice="gateway" onclick="toggleSelect(this)" style="margin-bottom: 24px;">
+  <div class="letter">A</div>
+  <div class="content">
+    <h3>Agent Gateway (Recommended)</h3>
+    <p>Thin FastAPI gateway receives webhooks, routes to Claude Agent SDK sub-agents. Each module is an independent agent class with its own tools and state. Shared ML library for statistics.</p>
+    <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px; margin: 12px 0;">
+      <pre style="font-size: 12px; line-height: 1.5; color: #aaa; margin: 0;">
+┌─────────────────────────────────────────────────────────────────┐
+│  Splunk Instance                                                │
+│                                                                 │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐  │
+│  │ Scheduled    │  │ Alert Action │  │ index=ml_analytics   │  │
+│  │ Searches     │─▶│ (webhook     │  │ (results written     │  │
+│  │              │  │  POST)       │  │  back here)          │  │
+│  └──────────────┘  └──────┬───────┘  └──────────▲───────────┘  │
+│                           │                      │              │
+│  ┌──────────────────────────────────────────┐    │              │
+│  │ Splunk TA (splunk-ninja-ml)              │    │              │
+│  │ • alert action script (sends webhook)    │    │              │
+│  │ • lookup tables for ML results           │    │              │
+│  │ • saved searches for dashboard queries   │    │              │
+│  └──────────────────────────────────────────┘    │              │
+└───────────────────────┬──────────────────────────┤──────────────┘
+                        │ HTTP POST                │ REST API
+                        ▼                          │
+┌───────────────────────────────────────────────────┐
+│  Agent Gateway (Docker container)                  │
+│  FastAPI + Claude Agent SDK                        │
+│                                                    │
+│  ┌─────────────────────────────────────────────┐  │
+│  │  Hook Router                                 │  │
+│  │  POST /hooks/splunk-alert                    │  │
+│  │  POST /hooks/drift-check                     │  │
+│  │  POST /hooks/model-retrain                   │  │
+│  │  GET  /status                                │  │
+│  └──────────────────┬──────────────────────────┘  │
+│                     │ dispatch                     │
+│  ┌─────────┬────────┴──────┬──────────┬────────┐  │
+│  │ Drift   │ ML Model     │ Data     │ ES     │  │
+│  │ Agent   │ Lifecycle    │ Quality  │ Agent  │  │
+│  │         │ Agent        │ Agent    │        │  │
+│  └────┬────┘└──────┬──────┘└────┬────┘└───┬───┘  │
+│       │            │            │         │       │
+│  ┌────┴────────────┴────────────┴─────────┴───┐  │
+│  │  Shared ML Library (numpy/scipy/sklearn)    │  │
+│  │  • Statistical tests (KS, chi², z-score)    │  │
+│  │  • Anomaly detection (isolation forest)     │  │
+│  │  • Drift algorithms (ADWIN, PSI, JSD)       │  │
+│  │  • Time series decomposition                │  │
+│  └────────────────────────────────────────────┘  │
+│                                                    │
+│  ┌────────────────────────────────────────────┐  │
+│  │  Splunk Client (REST API wrapper)           │  │
+│  │  • Query execution                          │  │
+│  │  • KV Store read/write                      │  │
+│  │  • Index event submission (HEC)             │  │
+│  └────────────────────────────────────────────┘  │
+└────────────────────────────────────────────────────┘</pre>
+    </div>
+    <div class="pros-cons">
+      <div class="pros"><h4>Strengths</h4>
+        <ul>
+          <li>Clean separation: Splunk schedules, agents think</li>
+          <li>Each module is independent — add/remove without touching others</li>
+          <li>Shared ML library avoids code duplication</li>
+          <li>Single container to deploy and monitor</li>
+          <li>Agent SDK handles Claude API complexity</li>
+        </ul>
+      </div>
+      <div class="cons"><h4>Trade-offs</h4>
+        <ul>
+          <li>New infrastructure (Docker container, Agent SDK)</li>
+          <li>First external Python dependencies in this project</li>
+          <li>Need to build Splunk TA for alert action</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Approach B -->
+<div class="option" data-choice="claude-native" onclick="toggleSelect(this)" style="margin-bottom: 24px;">
+  <div class="letter">B</div>
+  <div class="content">
+    <h3>Claude-Native (RemoteTrigger + Cron)</h3>
+    <p>No custom service. Use Claude Code's RemoteTrigger API for webhook endpoints and CronCreate for polling. Each trigger invocation spawns a fresh Claude Code session. Simpler infra, but cold-start per invocation.</p>
+    <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px; margin: 12px 0;">
+      <pre style="font-size: 12px; line-height: 1.5; color: #aaa; margin: 0;">
+┌──────────────┐     ┌──────────────┐     ┌──────────────────┐
+│ Splunk Alert │────▶│ RemoteTrigger│────▶│ New Claude Code  │
+│ Action       │     │ API (cloud)  │     │ Session          │
+│ (HTTP POST)  │     │              │     │ • MCP tools      │
+└──────────────┘     └──────────────┘     │ • ML scripts     │
+                                          │ • Write to Splunk│
+                                          └──────────────────┘</pre>
+    </div>
+    <div class="pros-cons">
+      <div class="pros"><h4>Strengths</h4>
+        <ul>
+          <li>Zero custom infrastructure — uses Claude.ai's managed triggers</li>
+          <li>Each invocation is isolated (no state bugs)</li>
+          <li>Familiar Claude Code agent pattern</li>
+        </ul>
+      </div>
+      <div class="cons"><h4>Trade-offs</h4>
+        <ul>
+          <li>Cold start per invocation (seconds, not milliseconds)</li>
+          <li>No shared in-memory state between runs</li>
+          <li>Depends on Claude.ai cloud availability</li>
+          <li>Harder to run ML models (each session starts fresh)</li>
+          <li>RemoteTrigger API may have rate limits</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Approach C -->
+<div class="option" data-choice="hybrid" onclick="toggleSelect(this)" style="margin-bottom: 24px;">
+  <div class="letter">C</div>
+  <div class="content">
+    <h3>Hybrid: ML Service + Claude Interpretation</h3>
+    <p>Split responsibilities: a pure Python ML service handles data crunching (no LLM). Claude agents are called only for interpretation, report writing, and decision-making. Two containers.</p>
+    <div style="background: rgba(0,0,0,0.3); border-radius: 8px; padding: 16px; margin: 12px 0;">
+      <pre style="font-size: 12px; line-height: 1.5; color: #aaa; margin: 0;">
+┌──────────┐    ┌──────────────────┐    ┌──────────────────┐
+│ Splunk   │───▶│ ML Service       │───▶│ Claude Agent     │
+│ Alert    │    │ (Python/FastAPI)  │    │ (Agent SDK)      │
+│          │    │ • Drift detection │    │ • Interpret       │
+│          │    │ • Anomaly scoring │    │   results        │
+│          │    │ • Model serving   │    │ • Write reports  │
+│          │    │ • Fast, stateful  │    │ • Make decisions │
+└──────────┘    └──────────────────┘    └──────────────────┘</pre>
+    </div>
+    <div class="pros-cons">
+      <div class="pros"><h4>Strengths</h4>
+        <ul>
+          <li>ML runs fast (no LLM latency for number crunching)</li>
+          <li>Claude focuses on what it's best at: interpretation</li>
+          <li>ML service can be scaled independently</li>
+        </ul>
+      </div>
+      <div class="cons"><h4>Trade-offs</h4>
+        <ul>
+          <li>Two services to deploy and coordinate</li>
+          <li>More complex data flow</li>
+          <li>Harder to iterate (changes span two codebases)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>

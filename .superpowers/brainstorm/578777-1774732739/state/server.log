@@ -1,0 +1,11 @@
+{"type":"server-started","port":64900,"host":"0.0.0.0","url_host":"localhost","url":"http://localhost:64900","screen_dir":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content","state_dir":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/state"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/scope-decomposition.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/architecture-approaches.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/design-section1-structure.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/design-section2-gateway.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/design-section3-modules-ml.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/design-section3b-ml-expanded.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/design-section4-five-modules.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/design-section5-splunk-integration.html"}
+{"type":"screen-added","file":"/opt/projects/splunk-ninja/.superpowers/brainstorm/578777-1774732739/content/waiting.html"}
+{"type":"server-stopped","reason":"idle timeout"}

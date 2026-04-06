@@ -28,6 +28,18 @@ curl -k -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/app
   -d name=<app_name> -d label="<App Label>" -d visible=true
 ```
 
+After REST creation, always apply the app scaffold to ensure the app is properly configured (visible, exportable, with nav):
+```bash
+# Copy app.conf template (substitute {{APP_LABEL}} and {{APP_DESCRIPTION}})
+sudo mkdir -p /opt/splunk/etc/apps/<app_name>/default
+sudo mkdir -p /opt/splunk/etc/apps/<app_name>/metadata
+sed 's/{{APP_LABEL}}/<App Label>/g; s/{{APP_DESCRIPTION}}/<description>/g' \
+  templates/app-scaffold/app.conf | sudo tee /opt/splunk/etc/apps/<app_name>/default/app.conf > /dev/null
+sudo cp templates/app-scaffold/default.meta /opt/splunk/etc/apps/<app_name>/metadata/default.meta
+sudo chmod 644 /opt/splunk/etc/apps/<app_name>/default/app.conf /opt/splunk/etc/apps/<app_name>/metadata/default.meta
+curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/apps/local/_reload -X POST
+```
+
 Dashboard filename follows the naming convention: `<name>--<theme>--v<N>` (double hyphens separate the three parts)
 - `<name>`: derive from the human-readable title using lowercase-with-hyphens (spaces and underscores to hyphens, remove special characters)
 - `<theme>`: the selected theme name (lowercase, hyphens), or `default` if no theme

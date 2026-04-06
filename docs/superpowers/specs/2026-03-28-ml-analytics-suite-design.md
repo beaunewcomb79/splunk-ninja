@@ -17,7 +17,7 @@ The Splunk_Ninja project has a mature dashboard pipeline (9 agents, 15 commands,
 ## Architecture Overview
 
 ```
-Splunk Scheduled Search → Alert Fires → Custom Alert Action (TA-Splunk_Ninja) →
+Splunk Scheduled Search → Alert Fires → Custom Alert Action (Splunk_Ninja) →
   HTTP POST to Agent Gateway (Docker container, FastAPI + Claude Agent SDK) →
     Hook Router dispatches to module agent →
       Claude Agent reasons with ML tools → writes findings back to Splunk via HEC
@@ -82,7 +82,7 @@ Splunk_Ninja/
 │       ├── test_router.py
 │       └── conftest.py
 │
-├── TA-Splunk_Ninja/                    # NEW: Splunk Technology Add-on
+├── Splunk_Ninja/                    # NEW: Splunk Technology Add-on
 │   ├── default/
 │   │   ├── app.conf
 │   │   ├── alert_actions.conf          # "Send to Ninja ML Gateway" action
@@ -297,7 +297,7 @@ Extended modules check for deps at import time. Missing deps → tools not regis
 
 ## Splunk Integration
 
-### TA-Splunk_Ninja
+### Splunk_Ninja
 
 **alert_actions.conf:**
 - Action: `ninja_ml_gateway` — "Send to Ninja ML Gateway"
@@ -433,12 +433,12 @@ pgmpy>=0.0.21
 - Pre-built saved searches
 
 **Files:**
-- `TA-Splunk_Ninja/default/app.conf`
-- `TA-Splunk_Ninja/default/alert_actions.conf`
-- `TA-Splunk_Ninja/default/transforms.conf`
-- `TA-Splunk_Ninja/default/savedsearches.conf`
-- `TA-Splunk_Ninja/bin/ninja_ml_alert.py`
-- `TA-Splunk_Ninja/metadata/default.meta`
+- `Splunk_Ninja/default/app.conf`
+- `Splunk_Ninja/default/alert_actions.conf`
+- `Splunk_Ninja/default/transforms.conf`
+- `Splunk_Ninja/default/savedsearches.conf`
+- `Splunk_Ninja/bin/ninja_ml_alert.py`
+- `Splunk_Ninja/metadata/default.meta`
 
 ### Step 8: Claude Code commands
 - `/ml:drift:watch` — configure monitoring for a saved search
@@ -498,7 +498,7 @@ curl http://localhost:8443/health  # Should return {"status": "ok"}
 ```
 
 ### End-to-end test (with Splunk)
-1. Deploy TA-Splunk_Ninja to Splunk
+1. Deploy Splunk_Ninja to Splunk
 2. Create a test saved search with the alert action
 3. Run the search manually
 4. Check `index=ml_analytics sourcetype=ninja:drift:finding` for results

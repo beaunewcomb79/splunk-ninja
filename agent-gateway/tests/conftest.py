@@ -134,7 +134,7 @@ def alert_payload() -> AlertPayload:
         module="drift",
         report_id="report-http-status-001",
         search_name="HTTP Status Distribution Monitor",
-        app="TA-Splunk_Ninja",
+        app="Splunk_Ninja",
         results=[
             {"status": "200", "count": "450"},
             {"status": "404", "count": "95"},

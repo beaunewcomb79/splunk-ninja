@@ -1,0 +1,73 @@
+<h2>ML & Analytics Agent Suite — Scope Decomposition</h2>
+<p class="subtitle">Your vision spans several independent systems. Which module should we design first?</p>
+
+<div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 24px; margin: 20px 0;">
+  <h3 style="margin-top:0; color: #7eb8da;">Full Vision Map</h3>
+  <pre style="font-size: 13px; line-height: 1.6; color: #ccc; overflow-x: auto;">
+┌─────────────────────────────────────────────────────────────────────┐
+│                    ML & Analytics Agent Suite                        │
+│                                                                     │
+│  ┌──────────────┐   ┌──────────────┐   ┌──────────────────────┐    │
+│  │  1. DRIFT    │   │  2. ML MODEL │   │  3. ENTERPRISE       │    │
+│  │  DETECTION   │──▶│  LIFECYCLE   │──▶│  SECURITY            │    │
+│  │              │   │              │   │  INTEGRATION         │    │
+│  │ • Select     │   │ • Train      │   │                      │    │
+│  │   report     │   │ • Serve      │   │ • Threat scoring     │    │
+│  │ • Sample     │   │ • Version    │   │ • Anomaly detection  │    │
+│  │   over time  │   │ • A/B test   │   │ • Adaptive alerts    │    │
+│  │ • Detect     │   │ • Monitor    │   │ • Notable events     │    │
+│  │   shifts     │   │   accuracy   │   │                      │    │
+│  │ • Report     │   │              │   │                      │    │
+│  └──────┬───────┘   └──────┬───────┘   └──────────────────────┘    │
+│         │                  │                                        │
+│         ▼                  ▼                                        │
+│  ┌──────────────┐   ┌──────────────┐                               │
+│  │  4. DATA     │   │  5. FEEDBACK │                               │
+│  │  QUALITY     │   │  LOOPS       │                               │
+│  │              │   │              │                               │
+│  │ • Schema     │   │ • Model      │                               │
+│  │   evolution  │   │   retraining │                               │
+│  │ • Field      │   │ • Alert      │                               │
+│  │   coverage   │   │   tuning     │                               │
+│  │ • Volume     │   │ • Dashboard  │                               │
+│  │   anomalies  │   │   updates    │                               │
+│  └──────────────┘   └──────────────┘                               │
+└─────────────────────────────────────────────────────────────────────┘
+
+  ─── Build order ───▶  (each module builds on the previous)
+  </pre>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="drift" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>1. Drift Detection Agent (Recommended)</h3>
+      <p><strong>Foundation module.</strong> Select a Splunk report → agents regularly sample it → detect statistical drift in fields, volumes, distributions → generate human-readable reports. This is the sensing layer that everything else depends on. Also the most self-contained — delivers value immediately without requiring ML model infrastructure.</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="ml-lifecycle" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>2. ML Model Lifecycle</h3>
+      <p>Build, train, version, and serve ML models that integrate with Splunk (MLTK or custom). Requires the drift agent as a quality signal for training data. More infrastructure-heavy — needs model storage, versioning, and serving endpoints.</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="data-quality" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>4. Data Quality Monitor</h3>
+      <p>Continuous schema and volume monitoring across all indexes. Overlaps heavily with drift detection but focuses on structural health (missing fields, type changes, volume drops) rather than statistical distribution shifts. Could be a mode of the drift agent instead of separate.</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="full-suite" onclick="toggleSelect(this)">
+    <div class="letter">D</div>
+    <div class="content">
+      <h3>Design the full suite architecture first</h3>
+      <p>Spec the high-level architecture for all 5 modules (interfaces, shared infrastructure, data contracts) before going deep on any single one. Higher up-front cost, but ensures modules compose cleanly.</p>
+    </div>
+  </div>
+</div>

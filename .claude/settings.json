@@ -4,7 +4,9 @@
             "Bash(python3 scripts/validate-dashboard.py*)",
             "Bash(./scripts/deploy-dashboard.sh*)",
             "Bash(chmod +x scripts/*)",
-            "Bash(mkdir -p apps/*)"
+            "Bash(mkdir -p apps/*)",
+            "Bash(python3 scripts/design-analyzer.py*)",
+            "Bash(python3 scripts/design-review-api.py*)"
         ]
     }
 }

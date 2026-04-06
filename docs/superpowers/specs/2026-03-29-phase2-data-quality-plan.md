@@ -26,7 +26,7 @@ Splunk Alert → POST /hooks/alert (module="data_quality") →
         Findings written via HEC; baseline updated via KV Store
 ```
 
-**Trigger:** A Splunk scheduled search fires, the TA-Splunk_Ninja alert action POSTs to the gateway with `module: "data_quality"`. The payload includes the search results (up to 100 rows are passed to Claude's context), plus optional `critical_fields` and `null_threshold` parameters.
+**Trigger:** A Splunk scheduled search fires, the Splunk_Ninja alert action POSTs to the gateway with `module: "data_quality"`. The payload includes the search results (up to 100 rows are passed to Claude's context), plus optional `critical_fields` and `null_threshold` parameters.
 
 **Data flow:**
 1. Claude receives results JSON and step-by-step instructions via `build_context()`

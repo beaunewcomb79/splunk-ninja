@@ -19,7 +19,7 @@ Phase 4 layers ML intelligence on top of an existing Splunk Enterprise Security 
 
 ```
 ES Correlation Search fires → Notable event created →
-  Splunk alert action (TA-Splunk_Ninja) → POST /hooks/alert (module="es") →
+  Splunk alert action (Splunk_Ninja) → POST /hooks/alert (module="es") →
     HookRouter dispatches to ESAgent →
       asyncio.to_thread runs Claude Agent SDK session →
         Claude builds entity baselines, scores behavior, detects attack sequences →

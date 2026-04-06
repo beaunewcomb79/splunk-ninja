@@ -45,7 +45,7 @@ class AlertPayload(BaseModel):
         description="Stable identifier for baseline tracking across alert firings"
     )
     search_name: str = Field(description="Name of the Splunk saved search that fired this alert")
-    app: str = Field(default="TA-Splunk_Ninja", description="Splunk app context")
+    app: str = Field(default="Splunk_Ninja", description="Splunk app context")
     results: list[dict[str, Any]] = Field(
         default_factory=list, description="Search result rows from the alert"
     )

@@ -1,964 +1,115 @@
 {
-    "dataSources": {
-        "ds_user_list": {
-            "type": "ds.search",
-            "options": {
-                "query": "| inputlookup user_list.csv | sort 0 user"
+    "title": "Splunk Usage Statistics",
+    "description": "Audit trail analysis: user activity, authentication, API usage, dashboard views, and search behavior",
+    "inputs": {
+        "input_app": {
+            "context": {
+                "formattedConfig": {
+                    "number": {
+                        "prefix": ""
+                    }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "label": ">primary | seriesByName(\"app\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "statics": [
+                    [
+                        "All"
+                    ],
+                    [
+                        "*"
+                    ]
+                ],
+                "value": ">primary | seriesByName(\"app\") | renameSeries(\"value\") | formatByType(formattedConfig)"
             },
-            "name": "User List (from csv \u2014 refresh: index=_audit sourcetype=audittrail | stats count by user | fields user)"
+            "dataSources": {
+                "primary": "ds_app_list"
+            },
+            "options": {
+                "defaultValue": "*",
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "input_app"
+            },
+            "title": "App",
+            "type": "input.dropdown"
         },
-        "ds_app_list": {
-            "type": "ds.search",
+        "input_time": {
             "options": {
-                "query": "| inputlookup app_list.csv | sort 0 app"
+                "defaultValue": "-4h,now",
+                "token": "global_time"
             },
-            "name": "App List (from csv \u2014 refresh: index=_audit action=search sourcetype=audittrail | stats count by app | fields app)"
+            "title": "Time Range",
+            "type": "input.timerange"
         },
-        "ds_base_overview": {
-            "type": "ds.search",
-            "options": {
-                "query": "index=_audit sourcetype=audittrail\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| eval category=case(action=\"login attempt\", \"Authentication\", action=\"search\", \"Search\", action like \"edit_%\", \"Config Change\", action like \"list_%\", \"Config Read\", 1=1, \"Other\")\n| fields _time user action category"
+        "input_user": {
+            "context": {
+                "formattedConfig": {
+                    "number": {
+                        "prefix": ""
+                    }
+                },
+                "formattedStatics": ">statics | formatByType(formattedConfig)",
+                "label": ">primary | seriesByName(\"user\") | renameSeries(\"label\") | formatByType(formattedConfig)",
+                "statics": [
+                    [
+                        "All"
+                    ],
+                    [
+                        "*"
+                    ]
+                ],
+                "value": ">primary | seriesByName(\"user\") | renameSeries(\"value\") | formatByType(formattedConfig)"
             },
-            "name": "Overview Base"
-        },
-        "ds_overview_total": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_overview",
-                "query": "| stats count"
+            "dataSources": {
+                "primary": "ds_user_list"
             },
-            "name": "Overview Total Events"
-        },
-        "ds_overview_unique_users": {
-            "type": "ds.chain",
             "options": {
-                "extend": "ds_base_overview",
-                "query": "| stats dc(user) as unique_users"
+                "defaultValue": "*",
+                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
+                "token": "input_user"
             },
-            "name": "Overview Unique Users"
-        },
-        "ds_overview_logins": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_overview",
-                "query": "| where category=\"Authentication\" | stats count"
-            },
-            "name": "Overview Login Attempts"
-        },
-        "ds_overview_activity_time": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_overview",
-                "query": "| timechart count by category"
-            },
-            "name": "Overview Activity Over Time"
-        },
-        "ds_overview_user_pie": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_overview",
-                "query": "| stats count by user | sort -count | head 10"
-            },
-            "name": "Overview Activity by User"
-        },
-        "ds_overview_top_users": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_overview",
-                "query": "| stats count as total_activity dc(action) as distinct_actions by user | sort -total_activity"
-            },
-            "name": "Overview Top Users"
-        },
-        "ds_base_auth": {
-            "type": "ds.search",
-            "options": {
-                "query": "index=_audit sourcetype=audittrail action=\"login attempt\"\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| fields _time user info"
-            },
-            "name": "Auth Base"
-        },
-        "ds_overview_failed_logins": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_auth",
-                "query": "| where info=\"failed\" | stats count"
-            },
-            "name": "Overview Failed Logins"
-        },
-        "ds_auth_success": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_auth",
-                "query": "| where info=\"succeeded\" | stats count"
-            },
-            "name": "Auth Successful Logins"
-        },
-        "ds_auth_failed": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_auth",
-                "query": "| where info=\"failed\" | stats count"
-            },
-            "name": "Auth Failed Logins"
-        },
-        "ds_auth_failure_rate": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_auth",
-                "query": "| stats count(eval(info=\"failed\")) as failed count as total | eval failure_rate=round(failed/total*100, 1)"
-            },
-            "name": "Auth Failure Rate"
-        },
-        "ds_auth_time": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_auth",
-                "query": "| eval status=if(info=\"succeeded\", \"Succeeded\", \"Failed\") | timechart count by status"
-            },
-            "name": "Auth Attempts Over Time"
-        },
-        "ds_auth_user_pie": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_auth",
-                "query": "| stats count by user | sort -count | head 10"
-            },
-            "name": "Auth Attempts by User"
-        },
-        "ds_auth_detail": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_auth",
-                "query": "| eval status=if(info=\"succeeded\", \"Succeeded\", \"Failed\") | table _time user status | sort -_time"
-            },
-            "name": "Auth Event Detail"
-        },
-        "ds_base_api": {
-            "type": "ds.search",
-            "options": {
-                "query": "index=_internal sourcetype=splunkd_access\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (method=\"$input_api_method$\" OR \"$input_api_method$\"=\"*\")\n| where (status=\"$input_api_status$\" OR \"$input_api_status$\"=\"*\")\n| fields _time user method status uri_path bytes req_time"
-            },
-            "name": "API Base"
-        },
-        "ds_overview_api_calls": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| stats count"
-            },
-            "name": "Overview API Calls"
-        },
-        "ds_api_total": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| stats count"
-            },
-            "name": "API Total Calls"
-        },
-        "ds_api_endpoints": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| stats dc(uri_path) as unique_endpoints"
-            },
-            "name": "API Unique Endpoints"
-        },
-        "ds_api_avg_response": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| stats avg(req_time) as avg_response_time | eval avg_response_time=round(avg_response_time, 1)"
-            },
-            "name": "API Avg Response Time"
-        },
-        "ds_api_resources": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| rex field=uri_path \"/services/(?<resource>[^/]+)\" | stats count by resource | sort -count | head 15"
-            },
-            "name": "API Top Resources"
-        },
-        "ds_api_method_time": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| timechart count by method"
-            },
-            "name": "API Calls Over Time by Method"
-        },
-        "ds_api_detail": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| table _time user method uri_path status bytes req_time | sort -_time | head 500"
-            },
-            "name": "API Request Detail"
-        },
-        "ds_base_dashboards": {
-            "type": "ds.search",
-            "options": {
-                "query": "index=_internal sourcetype=splunkd_access uri_path=\"*/data/ui/views*\" method=GET\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| rex field=uri_path \"/data/ui/views/(?<dashboard>[^/\\\\?]+)\"\n| where isnotnull(dashboard) AND dashboard!=\"_reload\" AND dashboard!=\"_admin\"\n| fields _time user dashboard"
-            },
-            "name": "Dashboard Base"
-        },
-        "ds_dash_total": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_dashboards",
-                "query": "| stats count"
-            },
-            "name": "Dashboard Total Views"
-        },
-        "ds_dash_unique": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_dashboards",
-                "query": "| stats dc(dashboard) as unique_dashboards"
-            },
-            "name": "Dashboard Unique Dashboards"
-        },
-        "ds_dash_top": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_dashboards",
-                "query": "| stats count by dashboard | sort -count | head 15"
-            },
-            "name": "Dashboard Top Viewed"
-        },
-        "ds_dash_user_pie": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_dashboards",
-                "query": "| stats count by user | sort -count | head 10"
-            },
-            "name": "Dashboard Views by User"
-        },
-        "ds_dash_user_detail": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_dashboards",
-                "query": "| stats count as view_count values(dashboard) as dashboards_visited dc(dashboard) as unique_dashboards by user | sort -view_count"
-            },
-            "name": "Dashboard User Detail"
-        },
-        "ds_base_searches": {
-            "type": "ds.search",
-            "options": {
-                "query": "index=_audit sourcetype=audittrail action=search info=completed\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| where (search_type=\"$input_search_type$\" OR \"$input_search_type$\"=\"*\")\n| fields _time user app search search_type savedsearch_name total_run_time"
-            },
-            "name": "Search Base"
-        },
-        "ds_search_total": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_searches",
-                "query": "| stats count"
-            },
-            "name": "Search Total"
-        },
-        "ds_search_avg_duration": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_searches",
-                "query": "| where search_type=\"scheduled\" | stats avg(total_run_time) as avg_duration | eval avg_duration=round(avg_duration, 1)"
-            },
-            "name": "Search Avg Scheduled Duration"
-        },
-        "ds_search_type_pie": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_searches",
-                "query": "| stats count by search_type | sort -count"
-            },
-            "name": "Search by Type"
-        },
-        "ds_search_time": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_searches",
-                "query": "| timechart count by search_type"
-            },
-            "name": "Search Activity Over Time"
-        },
-        "ds_search_saved": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_searches",
-                "query": "| where search_type=\"scheduled\" AND isnotnull(savedsearch_name) | stats count by savedsearch_name | sort -count | head 15"
-            },
-            "name": "Search Top Saved Searches"
-        },
-        "ds_search_detail": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_searches",
-                "query": "| table _time user app search search_type | sort -_time | head 500"
-            },
-            "name": "Search Recent Detail"
+            "title": "User",
+            "type": "input.dropdown"
+        }
+    },
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "earliest": "$global_time.earliest$",
+                        "latest": "$global_time.latest$"
+                    }
+                }
+            }
         }
     },
     "visualizations": {
-        "viz_overview_bg_header": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "#4A6FA5",
-                "strokeColor": "transparent",
-                "rx": 0,
-                "ry": 0
-            }
-        },
-        "viz_overview_bg_kpi": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#4A6FA5",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_overview_bg_area": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_overview_bg_pie": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_overview_bg_table": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_overview_kpi_total": {
-            "type": "splunk.singlevalue",
+        "viz_3YS17EtI": {
             "dataSources": {
-                "primary": "ds_overview_total"
+                "primary": "ds_api_consumers_unique"
             },
-            "title": "Total Events",
             "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "unit": "events",
-                "unitPosition": "after",
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total audit events in window",
-                "majorColor": "#4A6FA5",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_overview_kpi_users": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_overview_unique_users"
-            },
-            "title": "Unique Users",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "distinct users active in window",
+                "backgroundColor": "transparent",
                 "majorColor": "#6B8FBF",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_overview_kpi_logins": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_overview_logins"
-            },
-            "title": "Login Attempts",
-            "options": {
                 "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total login attempts in window",
-                "majorColor": "#8FAFD0",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_overview_kpi_failed": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_overview_failed_logins"
-            },
-            "title": "Failed Logins",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total failed login attempts in window",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
-                "backgroundColor": "transparent"
-            },
-            "context": {
-                "majorColorConfig": [
-                    {
-                        "value": "#3A7D5C",
-                        "to": 1
-                    },
-                    {
-                        "value": "#8B3A3A",
-                        "from": 1
-                    }
-                ]
-            }
-        },
-        "viz_overview_kpi_api": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_overview_api_calls"
-            },
-            "title": "API Calls",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total REST API calls in window",
-                "majorColor": "#3D5A80",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_overview_area": {
-            "type": "splunk.area",
-            "dataSources": {
-                "primary": "ds_overview_activity_time"
-            },
-            "title": "Activity Over Time by Category",
-            "options": {
-                "stackMode": "stacked100",
-                "nullValueDisplay": "gaps",
-                "legendDisplay": "right",
-                "legendMode": "seriesCompare",
-                "areaOpacity": 0.15,
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "% of Activity",
-                "showDataLabels": "off",
-                "seriesColors": [
-                    "#4A6FA5",
-                    "#6B8FBF",
-                    "#8FAFD0",
-                    "#3D5A80",
-                    "#7F8C8D",
-                    "#A3BFD9",
-                    "#577590",
-                    "#98C1D9",
-                    "#2C3E50",
-                    "#5B7FA5",
-                    "#7D9FBF",
-                    "#9FC0D5",
-                    "#34495E",
-                    "#6E8898",
-                    "#85A0B5",
-                    "#B0C4D8",
-                    "#3A5068",
-                    "#5C7A94",
-                    "#7B99B0",
-                    "#9DB8CC",
-                    "#445E75",
-                    "#6889A0",
-                    "#89A8BE",
-                    "#A8C5D9",
-                    "#304D64",
-                    "#526E85",
-                    "#7490A5",
-                    "#95B1C5",
-                    "#283848",
-                    "#4B6578",
-                    "#6D8A9E",
-                    "#8EABB8"
-                ],
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_overview_pie": {
-            "type": "splunk.pie",
-            "dataSources": {
-                "primary": "ds_overview_user_pie"
-            },
-            "title": "Activity by User (Top 10)",
-            "options": {
-                "showDonutHole": true,
-                "labelDisplay": "valuesAndPercentage",
-                "collapseThreshold": 2,
-                "collapseLabel": "Other",
-                "legendDisplay": "right",
-                "seriesColors": [
-                    "#4A6FA5",
-                    "#6B8FBF",
-                    "#8FAFD0",
-                    "#3D5A80",
-                    "#7F8C8D",
-                    "#A3BFD9",
-                    "#577590",
-                    "#98C1D9",
-                    "#2C3E50",
-                    "#5B7FA5",
-                    "#7D9FBF",
-                    "#9FC0D5",
-                    "#34495E",
-                    "#6E8898",
-                    "#85A0B5",
-                    "#B0C4D8",
-                    "#3A5068",
-                    "#5C7A94",
-                    "#7B99B0",
-                    "#9DB8CC",
-                    "#445E75",
-                    "#6889A0",
-                    "#89A8BE",
-                    "#A8C5D9",
-                    "#304D64",
-                    "#526E85",
-                    "#7490A5",
-                    "#95B1C5",
-                    "#283848",
-                    "#4B6578",
-                    "#6D8A9E",
-                    "#8EABB8"
-                ],
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_overview_table": {
-            "type": "splunk.table",
-            "dataSources": {
-                "primary": "ds_overview_top_users"
-            },
-            "title": "Top Users by Activity",
-            "options": {
-                "count": 25,
-                "showRowNumbers": true,
-                "drilldown": "row",
-                "fontSize": "medium",
-                "tableFormat": {
-                    "headerBackgroundColor": "#121A24",
-                    "headerColor": "#D0D8E0"
-                },
-                "columnFormat": {
-                    "total_activity": {
-                        "data": "> table | seriesByName(\"total_activity\") | formatByType(countFormatConfig)"
-                    }
-                },
-                "backgroundColor": "transparent"
-            },
-            "context": {
-                "countFormatConfig": {
-                    "number": {
-                        "thousandSeparated": true
-                    }
-                }
-            }
-        },
-        "viz_auth_bg_header": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "#4A6FA5",
-                "strokeColor": "transparent",
-                "rx": 0,
-                "ry": 0
-            }
-        },
-        "viz_auth_bg_kpi": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#8B3A3A",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_auth_bg_charts": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_auth_bg_pie": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_auth_bg_table": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_auth_kpi_success": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_auth_success"
-            },
-            "title": "Successful Logins",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total successful logins in window",
-                "majorColor": "#3A7D5C",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_auth_kpi_failed": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_auth_failed"
-            },
-            "title": "Failed Logins",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total failed login attempts in window",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
-                "backgroundColor": "transparent"
-            },
-            "context": {
-                "majorColorConfig": [
-                    {
-                        "value": "#3A7D5C",
-                        "to": 1
-                    },
-                    {
-                        "value": "#8B3A3A",
-                        "from": 1
-                    }
-                ]
-            }
-        },
-        "viz_auth_kpi_rate": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_auth_failure_rate"
-            },
-            "title": "Failure Rate",
-            "options": {
-                "numberPrecision": 1,
-                "useThousandSeparators": false,
-                "unit": "%",
-                "unitPosition": "after",
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "% of login attempts that failed",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
-                "backgroundColor": "transparent"
-            },
-            "context": {
-                "majorColorConfig": [
-                    {
-                        "value": "#3A7D5C",
-                        "to": 10
-                    },
-                    {
-                        "value": "#A67C52",
-                        "from": 10,
-                        "to": 25
-                    },
-                    {
-                        "value": "#8B3A3A",
-                        "from": 25
-                    }
-                ]
-            }
-        },
-        "viz_auth_column": {
-            "type": "splunk.column",
-            "dataSources": {
-                "primary": "ds_auth_time"
-            },
-            "title": "Login Attempts Over Time",
-            "options": {
-                "stackMode": "stacked100",
-                "nullValueDisplay": "gaps",
-                "legendDisplay": "right",
-                "legendMode": "standard",
-                "showDataLabels": "off",
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "Attempts",
-                "seriesColorsByField": {
-                    "Succeeded": "#3A7D5C",
-                    "Failed": "#8B3A3A"
-                },
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_auth_pie": {
-            "type": "splunk.pie",
-            "dataSources": {
-                "primary": "ds_auth_user_pie"
-            },
-            "title": "Login Attempts by User (Top 10)",
-            "options": {
-                "showDonutHole": true,
-                "labelDisplay": "valuesAndPercentage",
-                "collapseThreshold": 2,
-                "collapseLabel": "Other",
-                "legendDisplay": "right",
-                "seriesColors": [
-                    "#4A6FA5",
-                    "#6B8FBF",
-                    "#8FAFD0",
-                    "#3D5A80",
-                    "#7F8C8D",
-                    "#A3BFD9",
-                    "#577590",
-                    "#98C1D9",
-                    "#2C3E50",
-                    "#5B7FA5",
-                    "#7D9FBF",
-                    "#9FC0D5",
-                    "#34495E",
-                    "#6E8898",
-                    "#85A0B5",
-                    "#B0C4D8",
-                    "#3A5068",
-                    "#5C7A94",
-                    "#7B99B0",
-                    "#9DB8CC",
-                    "#445E75",
-                    "#6889A0",
-                    "#89A8BE",
-                    "#A8C5D9",
-                    "#304D64",
-                    "#526E85",
-                    "#7490A5",
-                    "#95B1C5",
-                    "#283848",
-                    "#4B6578",
-                    "#6D8A9E",
-                    "#8EABB8"
-                ],
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_auth_table": {
-            "type": "splunk.table",
-            "dataSources": {
-                "primary": "ds_auth_detail"
-            },
-            "title": "Login Event Detail",
-            "options": {
-                "count": 25,
-                "showRowNumbers": true,
-                "drilldown": "row",
-                "fontSize": "medium",
-                "tableFormat": {
-                    "headerBackgroundColor": "#121A24",
-                    "headerColor": "#D0D8E0",
-                    "rowBackgroundColors": "> table | seriesByName(\"status\") | pick(rowBgConfig)"
-                },
-                "backgroundColor": "transparent"
-            },
-            "context": {
-                "rowBgConfig": {
-                    "Succeeded": "#3A7D5C",
-                    "Failed": "#8B3A3A"
-                }
-            }
-        },
-        "viz_api_bg_header": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "#4A6FA5",
-                "strokeColor": "transparent",
-                "rx": 0,
-                "ry": 0
-            }
-        },
-        "viz_api_bg_inputs": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "transparent",
-                "rx": 12,
-                "ry": 12
-            }
-        },
-        "viz_api_bg_kpi": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#4A6FA5",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_api_bg_charts": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_api_bg_area": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_api_bg_table": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_api_kpi_total": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_api_total"
-            },
-            "title": "Total API Calls",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total REST API requests in window",
-                "majorColor": "#4A6FA5",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_api_kpi_endpoints": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_api_endpoints"
-            },
-            "title": "Unique Endpoints",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
                 "sparklineDisplay": "off",
                 "trendDisplay": "off",
                 "underLabel": "distinct URI paths called",
-                "majorColor": "#6B8FBF",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_api_kpi_response": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_api_avg_response"
+                "useThousandSeparators": true
             },
-            "title": "Avg Response Time",
-            "options": {
-                "numberPrecision": 1,
-                "useThousandSeparators": false,
-                "unit": "ms",
-                "unitPosition": "after",
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "avg API response time",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
-                "backgroundColor": "transparent"
-            },
-            "context": {
-                "majorColorConfig": [
-                    {
-                        "value": "#3A7D5C",
-                        "to": 100
-                    },
-                    {
-                        "value": "#A67C52",
-                        "from": 100,
-                        "to": 500
-                    },
-                    {
-                        "value": "#8B3A3A",
-                        "from": 500
-                    }
-                ]
-            }
-        },
-        "viz_api_column": {
-            "type": "splunk.column",
-            "dataSources": {
-                "primary": "ds_api_resources"
-            },
-            "title": "Top API Resources (Top 15)",
-            "options": {
-                "stackMode": "none",
-                "nullValueDisplay": "zero",
-                "legendDisplay": "off",
-                "showDataLabels": "all",
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "Requests",
-                "seriesColors": [
-                    "#4A6FA5"
-                ],
-                "backgroundColor": "transparent"
-            }
+            "title": "Unique Consumers",
+            "type": "splunk.singlevalue"
         },
         "viz_api_area": {
-            "type": "splunk.area",
             "dataSources": {
-                "primary": "ds_api_method_time"
+                "primary": "ds_api_consumers"
             },
-            "title": "API Calls Over Time by Method",
             "options": {
-                "stackMode": "stacked100",
-                "nullValueDisplay": "gaps",
+                "backgroundColor": "transparent",
+                "collapseLabel": "Other",
+                "collapseThreshold": 2,
+                "labelDisplay": "valuesAndPercentage",
                 "legendDisplay": "right",
-                "legendMode": "seriesCompare",
-                "areaOpacity": 0.15,
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "% of Requests",
-                "showDataLabels": "off",
                 "seriesColors": [
                     "#4A6FA5",
                     "#6B8FBF",
@@ -993,34 +144,104 @@
                     "#6D8A9E",
                     "#8EABB8"
                 ],
-                "backgroundColor": "transparent"
-            }
+                "showDonutHole": true
+            },
+            "title": "Top API Consumers (Top 10)",
+            "type": "splunk.pie"
+        },
+        "viz_api_bg_area": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_api_bg_charts": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_api_bg_kpi": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_api_bg_table": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_api_column": {
+            "dataSources": {
+                "primary": "ds_api_resources"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "legendDisplay": "off",
+                "nullValueDisplay": "zero",
+                "seriesColors": [
+                    "#4A6FA5"
+                ],
+                "showDataLabels": "all",
+                "stackMode": "auto",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "Requests",
+                "yAxisTitleVisibility": "show"
+            },
+            "title": "Top Saved Searches via API (Top 15)",
+            "type": "splunk.column"
+        },
+        "viz_api_kpi_endpoints": {
+            "dataSources": {
+                "primary": "ds_api_endpoints"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#6B8FBF",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "distinct URI paths called",
+                "useThousandSeparators": true
+            },
+            "title": "Unique Endpoints",
+            "type": "splunk.singlevalue"
+        },
+        "viz_api_kpi_total": {
+            "dataSources": {
+                "primary": "ds_api_total"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#4A6FA5",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "total REST API requests in window",
+                "useThousandSeparators": true
+            },
+            "title": "Total API Calls",
+            "type": "splunk.singlevalue"
         },
         "viz_api_table": {
-            "type": "splunk.table",
-            "dataSources": {
-                "primary": "ds_api_detail"
-            },
-            "title": "API Request Detail",
-            "options": {
-                "count": 25,
-                "showRowNumbers": true,
-                "drilldown": "row",
-                "fontSize": "medium",
-                "tableFormat": {
-                    "headerBackgroundColor": "#121A24",
-                    "headerColor": "#D0D8E0"
-                },
-                "columnFormat": {
-                    "bytes": {
-                        "data": "> table | seriesByName(\"bytes\") | formatByType(bytesFormatConfig)"
-                    },
-                    "req_time": {
-                        "data": "> table | seriesByName(\"req_time\") | formatByType(reqTimeFormatConfig)"
-                    }
-                },
-                "backgroundColor": "transparent"
-            },
             "context": {
                 "bytesFormatConfig": {
                     "number": {
@@ -1036,120 +257,133 @@
                         "unitPosition": "after"
                     }
                 }
-            }
-        },
-        "viz_dash_bg_header": {
-            "type": "splunk.rectangle",
+            },
+            "dataSources": {
+                "primary": "ds_api_detail"
+            },
             "options": {
-                "fillColor": "#4A6FA5",
-                "strokeColor": "transparent",
-                "rx": 0,
-                "ry": 0
-            }
-        },
-        "viz_dash_bg_kpi": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#4A6FA5",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
+                "backgroundColor": "transparent",
+                "columnFormat": {
+                    "bytes": {
+                        "data": "> table | seriesByName(\"bytes\") | formatByType(bytesFormatConfig)"
+                    },
+                    "response_ms": {
+                        "data": "> table | seriesByName(\"response_ms\") | formatByType(reqTimeFormatConfig)"
+                    }
+                },
+                "count": 25,
+                "drilldown": "row",
+                "fontSize": "default",
+                "showRowNumbers": true,
+                "tableFormat": {
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0"
+                }
+            },
+            "title": "API Request Detail",
+            "type": "splunk.table"
         },
         "viz_dash_bg_charts": {
-            "type": "splunk.rectangle",
             "options": {
                 "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
                 "rx": 8,
-                "ry": 8
-            }
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_dash_bg_kpi": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
         },
         "viz_dash_bg_pie": {
-            "type": "splunk.rectangle",
             "options": {
                 "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
                 "rx": 8,
-                "ry": 8
-            }
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
         },
         "viz_dash_bg_table": {
-            "type": "splunk.rectangle",
             "options": {
                 "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
                 "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_dash_kpi_total": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_dash_total"
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
             },
-            "title": "Total Dashboard Views",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "total dashboard page loads in window",
-                "majorColor": "#4A6FA5",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_dash_kpi_unique": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_dash_unique"
-            },
-            "title": "Unique Dashboards Accessed",
-            "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "distinct dashboards opened in window",
-                "majorColor": "#6B8FBF",
-                "backgroundColor": "transparent"
-            }
+            "type": "splunk.rectangle"
         },
         "viz_dash_column": {
-            "type": "splunk.column",
             "dataSources": {
                 "primary": "ds_dash_top"
             },
-            "title": "Top Viewed Dashboards (Top 15)",
             "options": {
-                "stackMode": "none",
-                "nullValueDisplay": "zero",
+                "backgroundColor": "transparent",
                 "legendDisplay": "off",
-                "showDataLabels": "all",
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "Views",
+                "nullValueDisplay": "zero",
                 "seriesColors": [
                     "#4A6FA5"
                 ],
-                "backgroundColor": "transparent"
-            }
+                "showDataLabels": "all",
+                "stackMode": "auto",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "Views",
+                "yAxisTitleVisibility": "show"
+            },
+            "title": "Top Viewed Dashboards (Top 15)",
+            "type": "splunk.column"
+        },
+        "viz_dash_kpi_total": {
+            "dataSources": {
+                "primary": "ds_dash_total"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#4A6FA5",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "total dashboard page loads in window",
+                "useThousandSeparators": true
+            },
+            "title": "Total Dashboard Views",
+            "type": "splunk.singlevalue"
+        },
+        "viz_dash_kpi_unique": {
+            "dataSources": {
+                "primary": "ds_dash_unique"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#6B8FBF",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "distinct dashboards opened in window",
+                "useThousandSeparators": true
+            },
+            "title": "Unique Dashboards Accessed",
+            "type": "splunk.singlevalue"
         },
         "viz_dash_pie": {
-            "type": "splunk.pie",
             "dataSources": {
                 "primary": "ds_dash_user_pie"
             },
-            "title": "Dashboard Views by User (Top 10)",
             "options": {
-                "showDonutHole": true,
-                "labelDisplay": "valuesAndPercentage",
-                "collapseThreshold": 2,
+                "backgroundColor": "transparent",
                 "collapseLabel": "Other",
+                "collapseThreshold": 2,
+                "labelDisplay": "valuesAndPercentage",
                 "legendDisplay": "right",
                 "seriesColors": [
                     "#4A6FA5",
@@ -1185,1176 +419,1209 @@
                     "#6D8A9E",
                     "#8EABB8"
                 ],
-                "backgroundColor": "transparent"
-            }
+                "showDonutHole": true
+            },
+            "title": "Dashboard Views by User (Top 10)",
+            "type": "splunk.pie"
         },
         "viz_dash_table": {
-            "type": "splunk.table",
-            "dataSources": {
-                "primary": "ds_dash_user_detail"
-            },
-            "title": "User Access Detail",
-            "options": {
-                "count": 25,
-                "showRowNumbers": true,
-                "drilldown": "row",
-                "fontSize": "medium",
-                "tableFormat": {
-                    "headerBackgroundColor": "#121A24",
-                    "headerColor": "#D0D8E0"
-                },
-                "columnFormat": {
-                    "view_count": {
-                        "data": "> table | seriesByName(\"view_count\") | formatByType(countFormatConfig)"
-                    }
-                },
-                "backgroundColor": "transparent"
-            },
             "context": {
                 "countFormatConfig": {
                     "number": {
                         "thousandSeparated": true
                     }
                 }
-            }
-        },
-        "viz_search_bg_header": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "#4A6FA5",
-                "strokeColor": "transparent",
-                "rx": 0,
-                "ry": 0
-            }
-        },
-        "viz_search_bg_inputs": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "transparent",
-                "rx": 12,
-                "ry": 12
-            }
-        },
-        "viz_search_bg_kpi": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#4A6FA5",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_search_bg_pie": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_search_bg_area": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_search_bg_saved": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_search_bg_table": {
-            "type": "splunk.rectangle",
-            "options": {
-                "fillColor": "transparent",
-                "strokeColor": "#2D3E4F",
-                "strokeWidth": 1,
-                "rx": 8,
-                "ry": 8
-            }
-        },
-        "viz_search_kpi_total": {
-            "type": "splunk.singlevalue",
+            },
             "dataSources": {
-                "primary": "ds_search_total"
+                "primary": "ds_dash_user_detail"
             },
-            "title": "Total Searches",
             "options": {
-                "numberPrecision": 0,
-                "useThousandSeparators": true,
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "completed searches in window",
-                "majorColor": "#4A6FA5",
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_search_kpi_duration": {
-            "type": "splunk.singlevalue",
-            "dataSources": {
-                "primary": "ds_search_avg_duration"
-            },
-            "title": "Avg Scheduled Duration",
-            "options": {
-                "numberPrecision": 1,
-                "useThousandSeparators": false,
-                "unit": "s",
-                "unitPosition": "after",
-                "sparklineDisplay": "off",
-                "trendDisplay": "off",
-                "underLabel": "avg scheduled search run time",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
-                "backgroundColor": "transparent"
-            },
-            "context": {
-                "majorColorConfig": [
-                    {
-                        "value": "#3A7D5C",
-                        "to": 30
-                    },
-                    {
-                        "value": "#A67C52",
-                        "from": 30,
-                        "to": 120
-                    },
-                    {
-                        "value": "#8B3A3A",
-                        "from": 120
+                "backgroundColor": "transparent",
+                "columnFormat": {
+                    "view_count": {
+                        "data": "> table | seriesByName(\"view_count\") | formatByType(countFormatConfig)"
                     }
-                ]
-            }
-        },
-        "viz_search_pie": {
-            "type": "splunk.pie",
-            "dataSources": {
-                "primary": "ds_search_type_pie"
-            },
-            "title": "Searches by Type",
-            "options": {
-                "showDonutHole": true,
-                "labelDisplay": "valuesAndPercentage",
-                "collapseThreshold": 2,
-                "collapseLabel": "Other",
-                "legendDisplay": "right",
-                "seriesColors": [
-                    "#4A6FA5",
-                    "#6B8FBF",
-                    "#8FAFD0",
-                    "#3D5A80",
-                    "#7F8C8D",
-                    "#A3BFD9",
-                    "#577590",
-                    "#98C1D9",
-                    "#2C3E50",
-                    "#5B7FA5",
-                    "#7D9FBF",
-                    "#9FC0D5",
-                    "#34495E",
-                    "#6E8898",
-                    "#85A0B5",
-                    "#B0C4D8",
-                    "#3A5068",
-                    "#5C7A94",
-                    "#7B99B0",
-                    "#9DB8CC",
-                    "#445E75",
-                    "#6889A0",
-                    "#89A8BE",
-                    "#A8C5D9",
-                    "#304D64",
-                    "#526E85",
-                    "#7490A5",
-                    "#95B1C5",
-                    "#283848",
-                    "#4B6578",
-                    "#6D8A9E",
-                    "#8EABB8"
-                ],
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_search_area": {
-            "type": "splunk.area",
-            "dataSources": {
-                "primary": "ds_search_time"
-            },
-            "title": "Search Activity Over Time",
-            "options": {
-                "stackMode": "stacked100",
-                "nullValueDisplay": "gaps",
-                "legendDisplay": "right",
-                "legendMode": "seriesCompare",
-                "areaOpacity": 0.15,
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "% of Searches",
-                "showDataLabels": "off",
-                "seriesColors": [
-                    "#4A6FA5",
-                    "#6B8FBF",
-                    "#8FAFD0",
-                    "#3D5A80",
-                    "#7F8C8D",
-                    "#A3BFD9",
-                    "#577590",
-                    "#98C1D9",
-                    "#2C3E50",
-                    "#5B7FA5",
-                    "#7D9FBF",
-                    "#9FC0D5",
-                    "#34495E",
-                    "#6E8898",
-                    "#85A0B5",
-                    "#B0C4D8",
-                    "#3A5068",
-                    "#5C7A94",
-                    "#7B99B0",
-                    "#9DB8CC",
-                    "#445E75",
-                    "#6889A0",
-                    "#89A8BE",
-                    "#A8C5D9",
-                    "#304D64",
-                    "#526E85",
-                    "#7490A5",
-                    "#95B1C5",
-                    "#283848",
-                    "#4B6578",
-                    "#6D8A9E",
-                    "#8EABB8"
-                ],
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_search_column": {
-            "type": "splunk.column",
-            "dataSources": {
-                "primary": "ds_search_saved"
-            },
-            "title": "Top Saved Searches (Top 15)",
-            "options": {
-                "stackMode": "none",
-                "nullValueDisplay": "zero",
-                "legendDisplay": "off",
-                "showDataLabels": "all",
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "Executions",
-                "seriesColors": [
-                    "#4A6FA5"
-                ],
-                "backgroundColor": "transparent"
-            }
-        },
-        "viz_search_table": {
-            "type": "splunk.table",
-            "dataSources": {
-                "primary": "ds_search_detail"
-            },
-            "title": "Recent Searches",
-            "options": {
+                },
                 "count": 25,
-                "showRowNumbers": true,
                 "drilldown": "row",
-                "fontSize": "medium",
+                "fontSize": "default",
+                "showRowNumbers": true,
                 "tableFormat": {
                     "headerBackgroundColor": "#121A24",
                     "headerColor": "#D0D8E0"
-                },
-                "backgroundColor": "transparent"
-            }
-        }
-    },
-    "inputs": {
-        "input_time": {
-            "type": "input.timerange",
-            "options": {
-                "token": "global_time",
-                "defaultValue": "-4h,now"
+                }
             },
-            "title": "Time Range"
+            "title": "User Access Detail",
+            "type": "splunk.table"
         },
-        "input_user": {
-            "type": "input.dropdown",
-            "options": {
-                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
-                "token": "input_user",
-                "defaultValue": "*"
-            },
+        "viz_overview_area": {
+            "containerOptions": {},
+            "context": {},
             "dataSources": {
-                "primary": "ds_user_list"
+                "primary": "ds_overview_activity_time"
             },
-            "title": "User",
-            "context": {
-                "formattedConfig": {
-                    "number": {
-                        "prefix": ""
-                    }
-                },
-                "formattedStatics": ">statics | formatByType(formattedConfig)",
-                "statics": [
-                    [
-                        "All"
-                    ],
-                    [
-                        "*"
-                    ]
-                ],
-                "label": ">primary | seriesByName(\"user\") | renameSeries(\"label\") | formatByType(formattedConfig)",
-                "value": ">primary | seriesByName(\"user\") | renameSeries(\"value\") | formatByType(formattedConfig)"
-            }
+            "options": {},
+            "showLastUpdated": false,
+            "showProgressBar": false,
+            "title": "Activity Over Time by Category",
+            "type": "splunk.column"
         },
-        "input_app": {
-            "type": "input.dropdown",
+        "viz_overview_bg_area": {
             "options": {
-                "items": ">frame(label, value) | prepend(formattedStatics) | objects()",
-                "token": "input_app",
-                "defaultValue": "*"
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
             },
+            "type": "splunk.rectangle"
+        },
+        "viz_overview_bg_kpi": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_overview_bg_pie": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_overview_bg_table": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_overview_kpi_api": {
             "dataSources": {
-                "primary": "ds_app_list"
+                "primary": "ds_overview_api_calls"
             },
-            "title": "App",
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#3D5A80",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "total REST API calls in window",
+                "useThousandSeparators": true
+            },
+            "title": "API Calls",
+            "type": "splunk.singlevalue"
+        },
+        "viz_overview_kpi_total": {
+            "dataSources": {
+                "primary": "ds_overview_total"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#4A6FA5",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "total audit events in window",
+                "unit": "events",
+                "unitPosition": "after",
+                "useThousandSeparators": true
+            },
+            "title": "Total Events",
+            "type": "splunk.singlevalue"
+        },
+        "viz_overview_kpi_users": {
+            "dataSources": {
+                "primary": "ds_overview_unique_users"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#6B8FBF",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "distinct users active in window",
+                "useThousandSeparators": true
+            },
+            "title": "Unique Users",
+            "type": "splunk.singlevalue"
+        },
+        "viz_overview_pie": {
+            "dataSources": {
+                "primary": "ds_overview_user_pie"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "collapseLabel": "Other",
+                "collapseThreshold": 2,
+                "labelDisplay": "valuesAndPercentage",
+                "legendDisplay": "right",
+                "seriesColors": [
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "showDonutHole": true
+            },
+            "title": "Activity by User (Top 10)",
+            "type": "splunk.pie"
+        },
+        "viz_overview_table": {
             "context": {
-                "formattedConfig": {
+                "countFormatConfig": {
                     "number": {
-                        "prefix": ""
-                    }
-                },
-                "formattedStatics": ">statics | formatByType(formattedConfig)",
-                "statics": [
-                    [
-                        "All"
-                    ],
-                    [
-                        "*"
-                    ]
-                ],
-                "label": ">primary | seriesByName(\"app\") | renameSeries(\"label\") | formatByType(formattedConfig)",
-                "value": ">primary | seriesByName(\"app\") | renameSeries(\"value\") | formatByType(formattedConfig)"
-            }
-        },
-        "input_api_method": {
-            "type": "input.dropdown",
-            "options": {
-                "items": [
-                    {
-                        "label": "All",
-                        "value": "*"
-                    },
-                    {
-                        "label": "GET",
-                        "value": "GET"
-                    },
-                    {
-                        "label": "POST",
-                        "value": "POST"
-                    },
-                    {
-                        "label": "DELETE",
-                        "value": "DELETE"
-                    }
-                ],
-                "token": "input_api_method",
-                "defaultValue": "*"
-            },
-            "title": "HTTP Method"
-        },
-        "input_api_status": {
-            "type": "input.dropdown",
-            "options": {
-                "items": [
-                    {
-                        "label": "All",
-                        "value": "*"
-                    },
-                    {
-                        "label": "200",
-                        "value": "200"
-                    },
-                    {
-                        "label": "201",
-                        "value": "201"
-                    },
-                    {
-                        "label": "204",
-                        "value": "204"
-                    },
-                    {
-                        "label": "404",
-                        "value": "404"
-                    }
-                ],
-                "token": "input_api_status",
-                "defaultValue": "*"
-            },
-            "title": "HTTP Status"
-        },
-        "input_search_type": {
-            "type": "input.dropdown",
-            "options": {
-                "items": [
-                    {
-                        "label": "All",
-                        "value": "*"
-                    },
-                    {
-                        "label": "Ad-hoc",
-                        "value": "ad-hoc"
-                    },
-                    {
-                        "label": "Scheduled",
-                        "value": "scheduled"
-                    }
-                ],
-                "token": "input_search_type",
-                "defaultValue": "*"
-            },
-            "title": "Search Type"
-        }
-    },
-    "defaults": {
-        "dataSources": {
-            "ds.search": {
-                "options": {
-                    "queryParameters": {
-                        "latest": "$global_time.latest$",
-                        "earliest": "$global_time.earliest$"
+                        "thousandSeparated": true
                     }
                 }
-            }
+            },
+            "dataSources": {
+                "primary": "ds_overview_top_users"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "columnFormat": {
+                    "total_activity": {
+                        "data": "> table | seriesByName(\"total_activity\") | formatByType(countFormatConfig)"
+                    }
+                },
+                "count": 25,
+                "drilldown": "row",
+                "fontSize": "default",
+                "showRowNumbers": true,
+                "tableFormat": {
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0"
+                }
+            },
+            "title": "Top Users by Activity",
+            "type": "splunk.table"
+        },
+        "viz_search_area": {
+            "containerOptions": {},
+            "context": {},
+            "dataSources": {
+                "primary": "ds_search_time"
+            },
+            "options": {},
+            "showLastUpdated": false,
+            "showProgressBar": false,
+            "title": "Search Activity Over Time",
+            "type": "splunk.column"
+        },
+        "viz_search_bg_area": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_search_bg_kpi": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_search_bg_pie": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_search_bg_saved": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_search_bg_table": {
+            "options": {
+                "fillColor": "transparent",
+                "rx": 8,
+                "ry": 8,
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1
+            },
+            "type": "splunk.rectangle"
+        },
+        "viz_search_column": {
+            "dataSources": {
+                "primary": "ds_search_saved"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "legendDisplay": "off",
+                "nullValueDisplay": "zero",
+                "seriesColors": [
+                    "#4A6FA5"
+                ],
+                "showDataLabels": "all",
+                "stackMode": "auto",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "Executions",
+                "yAxisTitleVisibility": "show"
+            },
+            "title": "Top Saved Searches (Top 15)",
+            "type": "splunk.column"
+        },
+        "viz_search_kpi_duration": {
+            "context": {
+                "majorColorConfig": [
+                    {
+                        "to": 30,
+                        "value": "#3A7D5C"
+                    },
+                    {
+                        "from": 30,
+                        "to": 120,
+                        "value": "#A67C52"
+                    },
+                    {
+                        "from": 120,
+                        "value": "#8B3A3A"
+                    }
+                ]
+            },
+            "dataSources": {
+                "primary": "ds_search_avg_duration"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
+                "numberPrecision": 1,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "avg scheduled search run time",
+                "unit": "s",
+                "unitPosition": "after",
+                "useThousandSeparators": false
+            },
+            "title": "Avg Scheduled Duration",
+            "type": "splunk.singlevalue"
+        },
+        "viz_search_kpi_total": {
+            "dataSources": {
+                "primary": "ds_search_total"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "majorColor": "#4A6FA5",
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "completed searches in window",
+                "useThousandSeparators": true
+            },
+            "title": "Total Searches",
+            "type": "splunk.singlevalue"
+        },
+        "viz_search_pie": {
+            "dataSources": {
+                "primary": "ds_search_type_pie"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "collapseLabel": "Other",
+                "collapseThreshold": 2,
+                "labelDisplay": "valuesAndPercentage",
+                "legendDisplay": "right",
+                "seriesColors": [
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "showDonutHole": true
+            },
+            "title": "Top 10 Searches",
+            "type": "splunk.pie"
+        },
+        "viz_search_table": {
+            "dataSources": {
+                "primary": "ds_search_detail"
+            },
+            "options": {
+                "backgroundColor": "transparent",
+                "count": 25,
+                "drilldown": "row",
+                "fontSize": "default",
+                "showRowNumbers": true,
+                "tableFormat": {
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0"
+                }
+            },
+            "title": "Recent Searches",
+            "type": "splunk.table"
+        }
+    },
+    "dataSources": {
+        "ds_HJuYkUmm_ds_api_endpoints": {
+            "name": "API Unique Endpoints copy 1",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats dc(uri_path) as unique_endpoints"
+            },
+            "type": "ds.chain"
+        },
+        "ds_api_avg_response": {
+            "name": "API Avg Response Time",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats avg(response_ms) as avg_response_time | eval avg_response_time=round(avg_response_time, 1)"
+            },
+            "type": "ds.chain"
+        },
+        "ds_api_consumers": {
+            "name": "Top API Consumers",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats count by user | sort -count | head 10"
+            },
+            "type": "ds.chain"
+        },
+        "ds_api_consumers_unique": {
+            "name": "API Unique Consumers",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats dc(user) as unique_consumers"
+            },
+            "type": "ds.chain"
+        },
+        "ds_api_detail": {
+            "name": "API Request Detail",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| table _time user method uri_path status bytes response_ms | sort -_time | head 500"
+            },
+            "type": "ds.chain"
+        },
+        "ds_api_endpoints": {
+            "name": "API Unique Endpoints",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats dc(uri_path) as unique_endpoints"
+            },
+            "type": "ds.chain"
+        },
+        "ds_api_resources": {
+            "name": "API Top Saved Searches",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| where uri_path LIKE \"%/saved/searches/%\" OR uri_path LIKE \"%/search/jobs%\"\n| rex field=uri_path \"/saved/searches/(?<saved_search>[^/]+)\"\n| eval saved_search=urldecode(coalesce(saved_search, \"ad-hoc search\"))\n| stats count by saved_search\n| sort -count | head 15"
+            },
+            "type": "ds.chain"
+        },
+        "ds_api_total": {
+            "name": "API Total Calls",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_app_list": {
+            "name": "App List",
+            "options": {
+                "query": "index=_audit sourcetype=audittrail action=search info=completed | where user!=\"splunk-system-user\" | stats count by app | fields app | sort 0 app \n|  sort +app"
+            },
+            "type": "ds.search"
+        },
+        "ds_auth_detail": {
+            "name": "Auth Event Detail",
+            "options": {
+                "extend": "ds_base_auth",
+                "query": "| eval status=if(info=\"succeeded\", \"Succeeded\", \"Failed\") | table _time user status | sort -_time"
+            },
+            "type": "ds.chain"
+        },
+        "ds_auth_failed": {
+            "name": "Auth Failed Logins",
+            "options": {
+                "extend": "ds_base_auth",
+                "query": "| where info=\"failed\" | stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_auth_failure_rate": {
+            "name": "Auth Failure Rate",
+            "options": {
+                "extend": "ds_base_auth",
+                "query": "| stats count(eval(info=\"failed\")) as failed count as total | eval failure_rate=round(failed/total*100, 1)"
+            },
+            "type": "ds.chain"
+        },
+        "ds_auth_success": {
+            "name": "Auth Successful Logins",
+            "options": {
+                "extend": "ds_base_auth",
+                "query": "| where info=\"succeeded\" | stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_auth_time": {
+            "name": "Auth Attempts Over Time",
+            "options": {
+                "extend": "ds_base_auth",
+                "query": "| eval status=if(info=\"succeeded\", \"Succeeded\", \"Failed\") | timechart count by status"
+            },
+            "type": "ds.chain"
+        },
+        "ds_auth_user_pie": {
+            "name": "Auth Attempts by User",
+            "options": {
+                "extend": "ds_base_auth",
+                "query": "| stats count by user | sort -count | head 10"
+            },
+            "type": "ds.chain"
+        },
+        "ds_base_api": {
+            "name": "API Base — External Consumers Only",
+            "options": {
+                "query": "index=_internal sourcetype=splunkd_access\n| where user!=\"splunk-system-user\" AND user!=\"-\"\n| where (uri_path LIKE \"%/search/jobs%\" OR uri_path LIKE \"%/saved/searches%\" OR uri_path LIKE \"%/services/mcp%\")\n| where NOT (uri_path LIKE \"%/data/ui/%\" OR uri_path LIKE \"%/static/%\" OR uri_path LIKE \"%/_bump%\")\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| eval response_ms=spent\n| fields _time user method status uri_path bytes response_ms"
+            },
+            "type": "ds.search"
+        },
+        "ds_base_auth": {
+            "name": "Auth Base",
+            "options": {
+                "query": "index=_audit sourcetype=audittrail action=\"login attempt\"\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| fields _time user info"
+            },
+            "type": "ds.search"
+        },
+        "ds_base_dashboards": {
+            "name": "Dashboard Base",
+            "options": {
+                "query": "index=_internal sourcetype=splunkd_access uri_path=\"*/data/ui/views*\" method=GET\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| rex field=uri_path \"/data/ui/views/(?<dashboard>[^/\\\\?]+)\"\n| where isnotnull(dashboard) AND dashboard!=\"_reload\" AND dashboard!=\"_admin\"\n| fields _time user dashboard"
+            },
+            "type": "ds.search"
+        },
+        "ds_base_overview": {
+            "name": "Overview Base",
+            "options": {
+                "query": "index=_audit sourcetype=audittrail\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| eval category=case(action=\"login attempt\", \"Authentication\", action=\"search\", \"Search\", action like \"edit_%\", \"Config Change\", action like \"list_%\", \"Config Read\", 1=1, \"Other\")\n| fields _time user action category"
+            },
+            "type": "ds.search"
+        },
+        "ds_base_searches": {
+            "name": "Search Base",
+            "options": {
+                "query": "index=_audit sourcetype=audittrail action=search info=completed\n| where user!=\"splunk-system-user\"\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| fields _time user app search search_type savedsearch_name total_run_time"
+            },
+            "type": "ds.search"
+        },
+        "ds_dash_top": {
+            "name": "Dashboard Top Viewed",
+            "options": {
+                "extend": "ds_base_dashboards",
+                "query": "| stats count by dashboard | sort -count | head 15"
+            },
+            "type": "ds.chain"
+        },
+        "ds_dash_total": {
+            "name": "Dashboard Total Views",
+            "options": {
+                "extend": "ds_base_dashboards",
+                "query": "| stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_dash_unique": {
+            "name": "Dashboard Unique Dashboards",
+            "options": {
+                "extend": "ds_base_dashboards",
+                "query": "| stats dc(dashboard) as unique_dashboards"
+            },
+            "type": "ds.chain"
+        },
+        "ds_dash_user_detail": {
+            "name": "Dashboard User Detail",
+            "options": {
+                "extend": "ds_base_dashboards",
+                "query": "| stats count as view_count values(dashboard) as dashboards_visited dc(dashboard) as unique_dashboards by user | sort -view_count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_dash_user_pie": {
+            "name": "Dashboard Views by User",
+            "options": {
+                "extend": "ds_base_dashboards",
+                "query": "| stats count by user | sort -count | head 10"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_activity_time": {
+            "name": "Overview Activity Over Time",
+            "options": {
+                "extend": "ds_base_overview",
+                "query": "| timechart count by category useother=f"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_api_calls": {
+            "name": "Overview API Calls",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_failed_logins": {
+            "name": "Overview Failed Logins",
+            "options": {
+                "extend": "ds_base_auth",
+                "query": "| where info=\"failed\" | stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_logins": {
+            "name": "Overview Login Attempts",
+            "options": {
+                "extend": "ds_base_overview",
+                "query": "| where category=\"Authentication\" | stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_top_users": {
+            "name": "Overview Top Users",
+            "options": {
+                "extend": "ds_base_overview",
+                "query": "| stats count as total_activity dc(action) as distinct_actions by user | sort -total_activity"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_total": {
+            "name": "Overview Total Events",
+            "options": {
+                "extend": "ds_base_overview",
+                "query": "| stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_unique_users": {
+            "name": "Overview Unique Users",
+            "options": {
+                "extend": "ds_base_overview",
+                "query": "| stats dc(user) as unique_users"
+            },
+            "type": "ds.chain"
+        },
+        "ds_overview_user_pie": {
+            "name": "Overview Activity by User",
+            "options": {
+                "extend": "ds_base_overview",
+                "query": "| stats count by user | sort -count | head 10"
+            },
+            "type": "ds.chain"
+        },
+        "ds_search_avg_duration": {
+            "name": "Search Avg Scheduled Duration",
+            "options": {
+                "extend": "ds_base_searches",
+                "query": "| where search_type=\"scheduled\" | stats avg(total_run_time) as avg_duration | eval avg_duration=round(avg_duration, 1)"
+            },
+            "type": "ds.chain"
+        },
+        "ds_search_detail": {
+            "name": "Search Recent Detail",
+            "options": {
+                "extend": "ds_base_searches",
+                "query": "| table _time user app search search_type | sort -_time | head 500"
+            },
+            "type": "ds.chain"
+        },
+        "ds_search_saved": {
+            "name": "Search Top Saved Searches",
+            "options": {
+                "extend": "ds_base_searches",
+                "query": "| where search_type=\"scheduled\" AND isnotnull(savedsearch_name) | stats count by savedsearch_name | sort -count | head 15"
+            },
+            "type": "ds.chain"
+        },
+        "ds_search_time": {
+            "name": "Search Activity Over Time",
+            "options": {
+                "extend": "ds_base_searches",
+                "query": "| eval search_name=if(isnotnull(savedsearch_name) AND savedsearch_name!=\"\", savedsearch_name, \"ad-hoc\") | timechart count by search_name"
+            },
+            "type": "ds.chain"
+        },
+        "ds_search_total": {
+            "name": "Search Total",
+            "options": {
+                "extend": "ds_base_searches",
+                "query": "| stats count"
+            },
+            "type": "ds.chain"
+        },
+        "ds_search_type_pie": {
+            "name": "Top 10 Searches",
+            "options": {
+                "extend": "ds_base_searches",
+                "query": "| eval search_name=if(isnotnull(savedsearch_name) AND savedsearch_name!=\"\", savedsearch_name, \"ad-hoc\") | stats count by search_name | sort -count | head 10"
+            },
+            "type": "ds.chain"
+        },
+        "ds_user_list": {
+            "name": "User List",
+            "options": {
+                "query": "index=_audit sourcetype=audittrail action=search info=completed | where user!=\"splunk-system-user\" | stats count by user | fields user | sort 0 user"
+            },
+            "type": "ds.search"
         }
     },
     "layout": {
-        "tabs": {
-            "items": [
-                {
-                    "layoutId": "layout_overview",
-                    "label": "Overview"
-                },
-                {
-                    "layoutId": "layout_auth",
-                    "label": "Authentication"
-                },
-                {
-                    "layoutId": "layout_api",
-                    "label": "API"
-                },
-                {
-                    "layoutId": "layout_dashboards",
-                    "label": "Dashboards"
-                },
-                {
-                    "layoutId": "layout_searches",
-                    "label": "Searches"
-                }
-            ]
-        },
+        "globalInputs": [
+            "input_time",
+            "input_user",
+            "input_app"
+        ],
         "layoutDefinitions": {
-            "layout_overview": {
-                "type": "absolute",
-                "options": {
-                    "width": 1920,
-                    "height": 1600,
-                    "display": "fit-to-width",
-                    "backgroundColor": "#0C1219"
-                },
-                "structure": [
-                    {
-                        "item": "viz_overview_bg_header",
-                        "type": "block",
-                        "position": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 1920,
-                            "h": 60
-                        }
-                    },
-                    {
-                        "item": "viz_overview_bg_kpi",
-                        "type": "block",
-                        "position": {
-                            "x": 20,
-                            "y": 80,
-                            "w": 1880,
-                            "h": 160
-                        }
-                    },
-                    {
-                        "item": "viz_overview_kpi_total",
-                        "type": "block",
-                        "position": {
-                            "x": 30,
-                            "y": 90,
-                            "w": 356,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_overview_kpi_users",
-                        "type": "block",
-                        "position": {
-                            "x": 398,
-                            "y": 90,
-                            "w": 356,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_overview_kpi_logins",
-                        "type": "block",
-                        "position": {
-                            "x": 766,
-                            "y": 90,
-                            "w": 356,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_overview_kpi_failed",
-                        "type": "block",
-                        "position": {
-                            "x": 1134,
-                            "y": 90,
-                            "w": 356,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_overview_kpi_api",
-                        "type": "block",
-                        "position": {
-                            "x": 1502,
-                            "y": 90,
-                            "w": 356,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_overview_bg_area",
-                        "type": "block",
-                        "position": {
-                            "x": 20,
-                            "y": 260,
-                            "w": 1150,
-                            "h": 420
-                        }
-                    },
-                    {
-                        "item": "viz_overview_area",
-                        "type": "block",
-                        "position": {
-                            "x": 30,
-                            "y": 270,
-                            "w": 1130,
-                            "h": 400
-                        }
-                    },
-                    {
-                        "item": "viz_overview_bg_pie",
-                        "type": "block",
-                        "position": {
-                            "x": 1190,
-                            "y": 260,
-                            "w": 710,
-                            "h": 420
-                        }
-                    },
-                    {
-                        "item": "viz_overview_pie",
-                        "type": "block",
-                        "position": {
-                            "x": 1200,
-                            "y": 270,
-                            "w": 690,
-                            "h": 400
-                        }
-                    },
-                    {
-                        "item": "viz_overview_bg_table",
-                        "type": "block",
-                        "position": {
-                            "x": 20,
-                            "y": 700,
-                            "w": 1880,
-                            "h": 420
-                        }
-                    },
-                    {
-                        "item": "viz_overview_table",
-                        "type": "block",
-                        "position": {
-                            "x": 30,
-                            "y": 710,
-                            "w": 1860,
-                            "h": 400
-                        }
-                    }
-                ]
-            },
-            "layout_auth": {
-                "type": "absolute",
-                "options": {
-                    "width": 1920,
-                    "height": 1600,
-                    "display": "fit-to-width",
-                    "backgroundColor": "#0C1219"
-                },
-                "structure": [
-                    {
-                        "item": "viz_auth_bg_header",
-                        "type": "block",
-                        "position": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 1920,
-                            "h": 60
-                        }
-                    },
-                    {
-                        "item": "viz_auth_bg_kpi",
-                        "type": "block",
-                        "position": {
-                            "x": 20,
-                            "y": 80,
-                            "w": 1880,
-                            "h": 160
-                        }
-                    },
-                    {
-                        "item": "viz_auth_kpi_success",
-                        "type": "block",
-                        "position": {
-                            "x": 30,
-                            "y": 90,
-                            "w": 600,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_auth_kpi_failed",
-                        "type": "block",
-                        "position": {
-                            "x": 650,
-                            "y": 90,
-                            "w": 600,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_auth_kpi_rate",
-                        "type": "block",
-                        "position": {
-                            "x": 1270,
-                            "y": 90,
-                            "w": 600,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_auth_bg_charts",
-                        "type": "block",
-                        "position": {
-                            "x": 20,
-                            "y": 260,
-                            "w": 1150,
-                            "h": 420
-                        }
-                    },
-                    {
-                        "item": "viz_auth_column",
-                        "type": "block",
-                        "position": {
-                            "x": 30,
-                            "y": 270,
-                            "w": 1130,
-                            "h": 400
-                        }
-                    },
-                    {
-                        "item": "viz_auth_bg_pie",
-                        "type": "block",
-                        "position": {
-                            "x": 1190,
-                            "y": 260,
-                            "w": 710,
-                            "h": 420
-                        }
-                    },
-                    {
-                        "item": "viz_auth_pie",
-                        "type": "block",
-                        "position": {
-                            "x": 1200,
-                            "y": 270,
-                            "w": 690,
-                            "h": 400
-                        }
-                    },
-                    {
-                        "item": "viz_auth_bg_table",
-                        "type": "block",
-                        "position": {
-                            "x": 20,
-                            "y": 700,
-                            "w": 1880,
-                            "h": 420
-                        }
-                    },
-                    {
-                        "item": "viz_auth_table",
-                        "type": "block",
-                        "position": {
-                            "x": 30,
-                            "y": 710,
-                            "w": 1860,
-                            "h": 400
-                        }
-                    }
-                ]
-            },
             "layout_api": {
-                "type": "absolute",
                 "options": {
-                    "width": 1920,
-                    "height": 1700,
+                    "backgroundColor": "#0C1219",
                     "display": "fit-to-width",
-                    "backgroundColor": "#0C1219"
+                    "height": 1700,
+                    "width": 1920
                 },
                 "structure": [
-                    {
-                        "item": "viz_api_bg_header",
-                        "type": "block",
-                        "position": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 1920,
-                            "h": 60
-                        }
-                    },
-                    {
-                        "item": "viz_api_bg_inputs",
-                        "type": "block",
-                        "position": {
-                            "x": 20,
-                            "y": 70,
-                            "w": 700,
-                            "h": 90
-                        }
-                    },
-                    {
-                        "item": "input_api_method",
-                        "type": "input",
-                        "position": {
-                            "x": 30,
-                            "y": 80,
-                            "w": 320,
-                            "h": 80
-                        }
-                    },
-                    {
-                        "item": "input_api_status",
-                        "type": "input",
-                        "position": {
-                            "x": 370,
-                            "y": 80,
-                            "w": 320,
-                            "h": 80
-                        }
-                    },
                     {
                         "item": "viz_api_bg_kpi",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 175,
+                            "h": 160,
                             "w": 1880,
-                            "h": 160
-                        }
+                            "x": 20,
+                            "y": 10
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_kpi_total",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 185,
+                            "h": 140,
                             "w": 600,
-                            "h": 140
-                        }
+                            "x": 30,
+                            "y": 20
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_kpi_endpoints",
-                        "type": "block",
                         "position": {
-                            "x": 650,
-                            "y": 185,
+                            "h": 140,
                             "w": 600,
-                            "h": 140
-                        }
-                    },
-                    {
-                        "item": "viz_api_kpi_response",
-                        "type": "block",
-                        "position": {
-                            "x": 1270,
-                            "y": 185,
-                            "w": 600,
-                            "h": 140
-                        }
+                            "x": 1290,
+                            "y": 20
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_bg_charts",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 355,
+                            "h": 420,
                             "w": 940,
-                            "h": 420
-                        }
+                            "x": 20,
+                            "y": 190
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_column",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 365,
+                            "h": 400,
                             "w": 920,
-                            "h": 400
-                        }
+                            "x": 30,
+                            "y": 200
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_bg_area",
-                        "type": "block",
                         "position": {
-                            "x": 980,
-                            "y": 355,
+                            "h": 420,
                             "w": 920,
-                            "h": 420
-                        }
+                            "x": 980,
+                            "y": 190
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_area",
-                        "type": "block",
                         "position": {
-                            "x": 990,
-                            "y": 365,
+                            "h": 400,
                             "w": 900,
-                            "h": 400
-                        }
+                            "x": 990,
+                            "y": 200
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_bg_table",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 795,
+                            "h": 500,
                             "w": 1880,
-                            "h": 500
-                        }
+                            "x": 20,
+                            "y": 630
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_api_table",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 805,
+                            "h": 480,
                             "w": 1860,
-                            "h": 480
-                        }
+                            "x": 30,
+                            "y": 640
+                        },
+                        "type": "block"
+                    },
+                    {
+                        "item": "viz_3YS17EtI",
+                        "position": {
+                            "h": 140,
+                            "w": 600,
+                            "x": 630,
+                            "y": 10
+                        },
+                        "type": "block"
                     }
-                ]
+                ],
+                "type": "absolute"
             },
             "layout_dashboards": {
-                "type": "absolute",
                 "options": {
-                    "width": 1920,
-                    "height": 1600,
+                    "backgroundColor": "#0C1219",
                     "display": "fit-to-width",
-                    "backgroundColor": "#0C1219"
+                    "height": 1600,
+                    "width": 1920
                 },
                 "structure": [
                     {
-                        "item": "viz_dash_bg_header",
-                        "type": "block",
-                        "position": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 1920,
-                            "h": 60
-                        }
-                    },
-                    {
                         "item": "viz_dash_bg_kpi",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 80,
+                            "h": 160,
                             "w": 1880,
-                            "h": 160
-                        }
+                            "x": 20,
+                            "y": 10
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_kpi_total",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 90,
+                            "h": 140,
                             "w": 920,
-                            "h": 140
-                        }
+                            "x": 30,
+                            "y": 20
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_kpi_unique",
-                        "type": "block",
                         "position": {
-                            "x": 970,
-                            "y": 90,
+                            "h": 140,
                             "w": 920,
-                            "h": 140
-                        }
+                            "x": 970,
+                            "y": 20
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_bg_charts",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 260,
+                            "h": 420,
                             "w": 1150,
-                            "h": 420
-                        }
+                            "x": 20,
+                            "y": 190
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_column",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 270,
+                            "h": 400,
                             "w": 1130,
-                            "h": 400
-                        }
+                            "x": 30,
+                            "y": 200
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_bg_pie",
-                        "type": "block",
                         "position": {
-                            "x": 1190,
-                            "y": 260,
+                            "h": 420,
                             "w": 710,
-                            "h": 420
-                        }
+                            "x": 1190,
+                            "y": 190
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_pie",
-                        "type": "block",
                         "position": {
-                            "x": 1200,
-                            "y": 270,
+                            "h": 400,
                             "w": 690,
-                            "h": 400
-                        }
+                            "x": 1200,
+                            "y": 200
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_bg_table",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 700,
+                            "h": 420,
                             "w": 1880,
-                            "h": 420
-                        }
+                            "x": 20,
+                            "y": 630
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_dash_table",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 710,
+                            "h": 400,
                             "w": 1860,
-                            "h": 400
-                        }
+                            "x": 30,
+                            "y": 640
+                        },
+                        "type": "block"
                     }
-                ]
+                ],
+                "type": "absolute"
             },
-            "layout_searches": {
-                "type": "absolute",
+            "layout_overview": {
                 "options": {
-                    "width": 1920,
-                    "height": 1800,
+                    "backgroundColor": "#0C1219",
                     "display": "fit-to-width",
-                    "backgroundColor": "#0C1219"
+                    "height": 1600,
+                    "width": 1920
                 },
                 "structure": [
                     {
-                        "item": "viz_search_bg_header",
-                        "type": "block",
+                        "item": "viz_overview_bg_kpi",
                         "position": {
-                            "x": 0,
-                            "y": 0,
-                            "w": 1920,
-                            "h": 60
-                        }
-                    },
-                    {
-                        "item": "viz_search_bg_inputs",
-                        "type": "block",
-                        "position": {
+                            "h": 160,
+                            "w": 1880,
                             "x": 20,
-                            "y": 70,
-                            "w": 700,
-                            "h": 90
-                        }
+                            "y": 10
+                        },
+                        "type": "block"
                     },
                     {
-                        "item": "input_app",
-                        "type": "input",
+                        "item": "viz_overview_kpi_total",
                         "position": {
+                            "h": 140,
+                            "w": 600,
                             "x": 30,
-                            "y": 80,
-                            "w": 320,
-                            "h": 80
-                        }
+                            "y": 20
+                        },
+                        "type": "block"
                     },
                     {
-                        "item": "input_search_type",
-                        "type": "input",
+                        "item": "viz_overview_kpi_users",
                         "position": {
-                            "x": 370,
-                            "y": 80,
-                            "w": 320,
-                            "h": 80
-                        }
+                            "h": 140,
+                            "w": 600,
+                            "x": 650,
+                            "y": 20
+                        },
+                        "type": "block"
                     },
+                    {
+                        "item": "viz_overview_kpi_api",
+                        "position": {
+                            "h": 140,
+                            "w": 600,
+                            "x": 1270,
+                            "y": 20
+                        },
+                        "type": "block"
+                    },
+                    {
+                        "item": "viz_overview_bg_area",
+                        "position": {
+                            "h": 420,
+                            "w": 1150,
+                            "x": 20,
+                            "y": 190
+                        },
+                        "type": "block"
+                    },
+                    {
+                        "item": "viz_overview_area",
+                        "position": {
+                            "h": 400,
+                            "w": 1130,
+                            "x": 30,
+                            "y": 200
+                        },
+                        "type": "block"
+                    },
+                    {
+                        "item": "viz_overview_bg_pie",
+                        "position": {
+                            "h": 420,
+                            "w": 710,
+                            "x": 1190,
+                            "y": 190
+                        },
+                        "type": "block"
+                    },
+                    {
+                        "item": "viz_overview_pie",
+                        "position": {
+                            "h": 400,
+                            "w": 690,
+                            "x": 1200,
+                            "y": 200
+                        },
+                        "type": "block"
+                    },
+                    {
+                        "item": "viz_overview_bg_table",
+                        "position": {
+                            "h": 420,
+                            "w": 1880,
+                            "x": 20,
+                            "y": 630
+                        },
+                        "type": "block"
+                    },
+                    {
+                        "item": "viz_overview_table",
+                        "position": {
+                            "h": 400,
+                            "w": 1860,
+                            "x": 30,
+                            "y": 640
+                        },
+                        "type": "block"
+                    }
+                ],
+                "type": "absolute"
+            },
+            "layout_searches": {
+                "options": {
+                    "backgroundColor": "#0C1219",
+                    "display": "fit-to-width",
+                    "height": 1800,
+                    "width": 1920
+                },
+                "structure": [
                     {
                         "item": "viz_search_bg_kpi",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 175,
+                            "h": 160,
                             "w": 1880,
-                            "h": 160
-                        }
+                            "x": 20,
+                            "y": 10
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_kpi_total",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 185,
+                            "h": 140,
                             "w": 920,
-                            "h": 140
-                        }
+                            "x": 30,
+                            "y": 20
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_kpi_duration",
-                        "type": "block",
                         "position": {
-                            "x": 970,
-                            "y": 185,
+                            "h": 140,
                             "w": 920,
-                            "h": 140
-                        }
+                            "x": 970,
+                            "y": 20
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_bg_pie",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 355,
+                            "h": 420,
                             "w": 560,
-                            "h": 420
-                        }
+                            "x": 20,
+                            "y": 190
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_pie",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 365,
+                            "h": 400,
                             "w": 540,
-                            "h": 400
-                        }
+                            "x": 30,
+                            "y": 200
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_bg_area",
-                        "type": "block",
                         "position": {
-                            "x": 600,
-                            "y": 355,
+                            "h": 420,
                             "w": 1300,
-                            "h": 420
-                        }
+                            "x": 600,
+                            "y": 190
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_area",
-                        "type": "block",
                         "position": {
-                            "x": 610,
-                            "y": 365,
+                            "h": 400,
                             "w": 1280,
-                            "h": 400
-                        }
+                            "x": 610,
+                            "y": 200
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_bg_saved",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 795,
+                            "h": 420,
                             "w": 1880,
-                            "h": 420
-                        }
+                            "x": 20,
+                            "y": 630
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_column",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 805,
+                            "h": 400,
                             "w": 1860,
-                            "h": 400
-                        }
+                            "x": 30,
+                            "y": 640
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_bg_table",
-                        "type": "block",
                         "position": {
-                            "x": 20,
-                            "y": 1235,
+                            "h": 500,
                             "w": 1880,
-                            "h": 500
-                        }
+                            "x": 20,
+                            "y": 1070
+                        },
+                        "type": "block"
                     },
                     {
                         "item": "viz_search_table",
-                        "type": "block",
                         "position": {
-                            "x": 30,
-                            "y": 1245,
+                            "h": 480,
                             "w": 1860,
-                            "h": 480
-                        }
+                            "x": 30,
+                            "y": 1080
+                        },
+                        "type": "block"
                     }
-                ]
+                ],
+                "type": "absolute"
             }
         },
-        "globalInputs": [
-            "input_time",
-            "input_user"
-        ]
-    },
-    "title": "Splunk Usage Statistics",
-    "description": "Audit trail analysis: user activity, authentication, API usage, dashboard views, and search behavior"
+        "tabs": {
+            "items": [
+                {
+                    "label": "Overview",
+                    "layoutId": "layout_overview"
+                },
+                {
+                    "label": "API",
+                    "layoutId": "layout_api"
+                },
+                {
+                    "label": "Dashboards",
+                    "layoutId": "layout_dashboards"
+                },
+                {
+                    "label": "Searches",
+                    "layoutId": "layout_searches"
+                }
+            ]
+        }
+    }
 }

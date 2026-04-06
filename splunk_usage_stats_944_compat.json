@@ -17,7 +17,7 @@
         "ds_base_overview": {
             "type": "ds.search",
             "options": {
-                "query": "index=_audit sourcetype=audittrail\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| eval category=case(action=\"login attempt\", \"Authentication\", action=\"search\", \"Search\", action like \"edit_%\", \"Config Change\", action like \"list_%\", \"Config Read\", 1=1, \"Other\")\n| fields _time user action category app"
+                "query": "index=_audit sourcetype=audittrail\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| eval category=case(action=\"login attempt\", \"Authentication\", action=\"search\", \"Search\", action like \"edit_%\", \"Config Change\", action like \"list_%\", \"Config Read\", 1=1, \"Other\")\n| fields _time user action category"
             },
             "name": "Overview Base"
         },
@@ -133,11 +133,11 @@
             "name": "Auth Event Detail"
         },
         "ds_base_api": {
-            "type": "ds.search",
+            "name": "API Base \u2014 External Consumers Only",
             "options": {
-                "query": "index=_internal sourcetype=splunkd_access\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (method=\"$input_api_method$\" OR \"$input_api_method$\"=\"*\")\n| where (status=\"$input_api_status$\" OR \"$input_api_status$\"=\"*\")\n| fields _time user method status uri_path bytes req_time"
+                "query": "index=_internal sourcetype=splunkd_access\n| where user!=\"splunk-system-user\" AND user!=\"-\"\n| where (uri_path LIKE \"%/search/jobs%\" OR uri_path LIKE \"%/saved/searches%\" OR uri_path LIKE \"%/services/mcp%\")\n| where NOT (uri_path LIKE \"%/data/ui/%\" OR uri_path LIKE \"%/static/%\" OR uri_path LIKE \"%/_bump%\")\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (method=\"$input_api_method$\" OR \"$input_api_method$\"=\"*\")\n| where (status=\"$input_api_status$\" OR \"$input_api_status$\"=\"*\")\n| eval response_ms=spent\n| fields _time user method status uri_path bytes response_ms"
             },
-            "name": "API Base"
+            "type": "ds.search"
         },
         "ds_overview_api_calls": {
             "type": "ds.chain",
@@ -164,41 +164,33 @@
             "name": "API Unique Endpoints"
         },
         "ds_api_avg_response": {
-            "type": "ds.chain",
+            "name": "API Avg Response Time",
             "options": {
                 "extend": "ds_base_api",
-                "query": "| stats avg(req_time) as avg_response_time | eval avg_response_time=round(avg_response_time, 1)"
+                "query": "| stats avg(response_ms) as avg_response_time | eval avg_response_time=round(avg_response_time, 1)"
             },
-            "name": "API Avg Response Time"
+            "type": "ds.chain"
         },
         "ds_api_resources": {
-            "type": "ds.chain",
+            "name": "API Top Saved Searches",
             "options": {
                 "extend": "ds_base_api",
-                "query": "| rex field=uri_path \"/services/(?<resource>[^/]+)\" | stats count by resource | sort -count | head 15"
+                "query": "| where uri_path LIKE \"%/saved/searches/%\" OR uri_path LIKE \"%/search/jobs%\"\n| rex field=uri_path \"/saved/searches/(?<saved_search>[^/]+)\"\n| eval saved_search=urldecode(coalesce(saved_search, \"ad-hoc search\"))\n| stats count by saved_search\n| sort -count | head 15"
             },
-            "name": "API Top Resources"
-        },
-        "ds_api_method_time": {
-            "type": "ds.chain",
-            "options": {
-                "extend": "ds_base_api",
-                "query": "| timechart count by method"
-            },
-            "name": "API Calls Over Time by Method"
+            "type": "ds.chain"
         },
         "ds_api_detail": {
-            "type": "ds.chain",
+            "name": "API Request Detail",
             "options": {
                 "extend": "ds_base_api",
-                "query": "| table _time user method uri_path status bytes req_time | sort -_time | head 500"
+                "query": "| table _time user method uri_path status bytes response_ms | sort -_time | head 500"
             },
-            "name": "API Request Detail"
+            "type": "ds.chain"
         },
         "ds_base_dashboards": {
             "type": "ds.search",
             "options": {
-                "query": "index=_internal sourcetype=splunkd_access uri_path=\"*/data/ui/views*\" method=GET\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| rex field=uri_path \"/servicesNS/[^/]+/(?<app>[^/]+)/data/ui/views/\"\n| rex field=uri_path \"/data/ui/views/(?<dashboard>[^/\\\\?]+)\"\n| where isnotnull(dashboard) AND dashboard!=\"_reload\" AND dashboard!=\"_admin\"\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| fields _time user app dashboard"
+                "query": "index=_internal sourcetype=splunkd_access uri_path=\"*/data/ui/views*\" method=GET\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| rex field=uri_path \"/data/ui/views/(?<dashboard>[^/\\\\?]+)\"\n| where isnotnull(dashboard) AND dashboard!=\"_reload\" AND dashboard!=\"_admin\"\n| fields _time user dashboard"
             },
             "name": "Dashboard Base"
         },
@@ -245,7 +237,7 @@
         "ds_base_searches": {
             "type": "ds.search",
             "options": {
-                "query": "index=_audit sourcetype=audittrail action=search info=completed\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| fields _time user app search search_type savedsearch_name total_run_time"
+                "query": "index=_audit sourcetype=audittrail action=search info=completed\n| where (user=\"$input_user$\" OR \"$input_user$\"=\"*\")\n| where (app=\"$input_app$\" OR \"$input_app$\"=\"*\")\n| where (search_type=\"$input_search_type$\" OR \"$input_search_type$\"=\"*\")\n| fields _time user app search search_type savedsearch_name total_run_time"
             },
             "name": "Search Base"
         },
@@ -296,13 +288,21 @@
                 "query": "| table _time user app search search_type | sort -_time | head 500"
             },
             "name": "Search Recent Detail"
+        },
+        "ds_api_consumers": {
+            "name": "Top API Consumers",
+            "options": {
+                "extend": "ds_base_api",
+                "query": "| stats count by user | sort -count | head 10"
+            },
+            "type": "ds.chain"
         }
     },
     "visualizations": {
         "viz_overview_bg_header": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#12122E",
+                "fillColor": "#4A6FA5",
                 "strokeColor": "transparent",
                 "rx": 0,
                 "ry": 0
@@ -311,9 +311,9 @@
         "viz_overview_bg_kpi": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#333353",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -321,9 +321,9 @@
         "viz_overview_bg_area": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -331,9 +331,9 @@
         "viz_overview_bg_pie": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -341,9 +341,9 @@
         "viz_overview_bg_table": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -359,20 +359,11 @@
                 "useThousandSeparators": true,
                 "unit": "events",
                 "unitPosition": "after",
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#00E5AA",
-                "sparklineAreaColor": "rgba(0,229,170,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total audit events in window",
-                "majorColor": "#00E5AA"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#4A6FA5",
+                "backgroundColor": "transparent"
             }
         },
         "viz_overview_kpi_users": {
@@ -384,20 +375,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#199FFF",
-                "sparklineAreaColor": "rgba(25,159,255,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "distinct users active in window",
-                "majorColor": "#199FFF"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#6B8FBF",
+                "backgroundColor": "transparent"
             }
         },
         "viz_overview_kpi_logins": {
@@ -409,20 +391,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#FF9000",
-                "sparklineAreaColor": "rgba(255,144,0,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total login attempts in window",
-                "majorColor": "#FF9000"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#8FAFD0",
+                "backgroundColor": "transparent"
             }
         },
         "viz_overview_kpi_failed": {
@@ -434,23 +407,22 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "rgba(215,35,57,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total failed login attempts in window",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)"
+                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
+                "backgroundColor": "transparent"
             },
             "context": {
                 "majorColorConfig": [
-                    { "value": "#00E5AA", "to": 1 },
-                    { "value": "#D72339", "from": 1 }
-                ],
-                "trendColorConfig": [
-                    { "value": "#00997F", "to": 0 },
-                    { "value": "#BF162E", "from": 0 }
+                    {
+                        "value": "#3A7D5C",
+                        "to": 1
+                    },
+                    {
+                        "value": "#8B3A3A",
+                        "from": 1
+                    }
                 ]
             }
         },
@@ -463,20 +435,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#518DE2",
-                "sparklineAreaColor": "rgba(81,141,226,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total REST API calls in window",
-                "majorColor": "#518DE2"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#3D5A80",
+                "backgroundColor": "transparent"
             }
         },
         "viz_overview_area": {
@@ -488,48 +451,48 @@
             "options": {
                 "stackMode": "stacked100",
                 "nullValueDisplay": "gaps",
-                "nullValueHandling": "gaps",
                 "legendDisplay": "right",
                 "legendMode": "seriesCompare",
-                "areaOpacity": 0.25,
+                "areaOpacity": 0.15,
                 "xAxisTitleVisibility": "hide",
                 "yAxisTitleVisibility": "show",
                 "yAxisTitleText": "% of Activity",
                 "showDataLabels": "off",
                 "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_overview_pie": {
@@ -545,39 +508,40 @@
                 "collapseLabel": "Other",
                 "legendDisplay": "right",
                 "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_overview_table": {
@@ -592,16 +556,15 @@
                 "drilldown": "row",
                 "fontSize": "default",
                 "tableFormat": {
-                    "headerBackgroundColor": "#333353",
-                    "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": [["#23233C"]],
-                    "rowAlternateBackgroundColors": [["#2D2D45"]]
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0"
                 },
                 "columnFormat": {
                     "total_activity": {
                         "data": "> table | seriesByName(\"total_activity\") | formatByType(countFormatConfig)"
                     }
-                }
+                },
+                "backgroundColor": "transparent"
             },
             "context": {
                 "countFormatConfig": {
@@ -614,7 +577,7 @@
         "viz_auth_bg_header": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#12122E",
+                "fillColor": "#4A6FA5",
                 "strokeColor": "transparent",
                 "rx": 0,
                 "ry": 0
@@ -623,9 +586,9 @@
         "viz_auth_bg_kpi": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#333353",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#8B3A3A",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -633,9 +596,9 @@
         "viz_auth_bg_charts": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -643,9 +606,9 @@
         "viz_auth_bg_pie": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -653,9 +616,9 @@
         "viz_auth_bg_table": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -669,20 +632,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "rgba(0,153,153,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total successful logins in window",
-                "majorColor": "#00E5AA"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#3A7D5C",
+                "backgroundColor": "transparent"
             }
         },
         "viz_auth_kpi_failed": {
@@ -694,23 +648,22 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "rgba(215,35,57,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total failed login attempts in window",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)"
+                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
+                "backgroundColor": "transparent"
             },
             "context": {
                 "majorColorConfig": [
-                    { "value": "#00E5AA", "to": 1 },
-                    { "value": "#D72339", "from": 1 }
-                ],
-                "trendColorConfig": [
-                    { "value": "#00997F", "to": 0 },
-                    { "value": "#BF162E", "from": 0 }
+                    {
+                        "value": "#3A7D5C",
+                        "to": 1
+                    },
+                    {
+                        "value": "#8B3A3A",
+                        "from": 1
+                    }
                 ]
             }
         },
@@ -725,24 +678,27 @@
                 "useThousandSeparators": false,
                 "unit": "%",
                 "unitPosition": "after",
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "rgba(215,35,57,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "% of login attempts that failed",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)"
+                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
+                "backgroundColor": "transparent"
             },
             "context": {
                 "majorColorConfig": [
-                    { "value": "#00E5AA", "to": 10 },
-                    { "value": "#FF9000", "from": 10, "to": 25 },
-                    { "value": "#D72339", "from": 25 }
-                ],
-                "trendColorConfig": [
-                    { "value": "#00997F", "to": 0 },
-                    { "value": "#BF162E", "from": 0 }
+                    {
+                        "value": "#3A7D5C",
+                        "to": 10
+                    },
+                    {
+                        "value": "#A67C52",
+                        "from": 10,
+                        "to": 25
+                    },
+                    {
+                        "value": "#8B3A3A",
+                        "from": 25
+                    }
                 ]
             }
         },
@@ -762,43 +718,10 @@
                 "yAxisTitleVisibility": "show",
                 "yAxisTitleText": "Attempts",
                 "seriesColorsByField": {
-                    "Succeeded": "#00E5AA",
-                    "Failed": "#D72339"
+                    "Succeeded": "#3A7D5C",
+                    "Failed": "#8B3A3A"
                 },
-                "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
+                "backgroundColor": "transparent"
             }
         },
         "viz_auth_pie": {
@@ -814,39 +737,40 @@
                 "collapseLabel": "Other",
                 "legendDisplay": "right",
                 "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_auth_table": {
@@ -861,27 +785,23 @@
                 "drilldown": "row",
                 "fontSize": "default",
                 "tableFormat": {
-                    "headerBackgroundColor": "#333353",
-                    "headerColor": "#E5E5E9",
-                    "rowColors": "> table | seriesByName(\"status\") | pick(rowColorConfig)",
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0",
                     "rowBackgroundColors": "> table | seriesByName(\"status\") | pick(rowBgConfig)"
-                }
+                },
+                "backgroundColor": "transparent"
             },
             "context": {
                 "rowBgConfig": {
-                    "Succeeded": "#001F2A",
-                    "Failed": "#2A0008"
-                },
-                "rowColorConfig": {
-                    "Succeeded": "#00E5AA",
-                    "Failed": "#D72339"
+                    "Succeeded": "#3A7D5C",
+                    "Failed": "#8B3A3A"
                 }
             }
         },
         "viz_api_bg_header": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#12122E",
+                "fillColor": "#4A6FA5",
                 "strokeColor": "transparent",
                 "rx": 0,
                 "ry": 0
@@ -890,19 +810,18 @@
         "viz_api_bg_inputs": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#161632",
+                "fillColor": "transparent",
                 "strokeColor": "transparent",
-                "strokeWidth": 0,
-                "rx": 8,
-                "ry": 8
+                "rx": 12,
+                "ry": 12
             }
         },
         "viz_api_bg_kpi": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#333353",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -910,9 +829,9 @@
         "viz_api_bg_charts": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -920,9 +839,9 @@
         "viz_api_bg_area": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -930,9 +849,9 @@
         "viz_api_bg_table": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -946,20 +865,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "rgba(0,153,153,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total REST API requests in window",
-                "majorColor": "#00E5AA"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#4A6FA5",
+                "backgroundColor": "transparent"
             }
         },
         "viz_api_kpi_endpoints": {
@@ -971,20 +881,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "rgba(0,153,153,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "distinct URI paths called",
-                "majorColor": "#518DE2"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#6B8FBF",
+                "backgroundColor": "transparent"
             }
         },
         "viz_api_kpi_response": {
@@ -998,24 +899,27 @@
                 "useThousandSeparators": false,
                 "unit": "ms",
                 "unitPosition": "after",
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "rgba(215,35,57,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "avg API response time",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)"
+                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
+                "backgroundColor": "transparent"
             },
             "context": {
                 "majorColorConfig": [
-                    { "value": "#00E5AA", "to": 100 },
-                    { "value": "#FF9000", "from": 100, "to": 500 },
-                    { "value": "#D72339", "from": 500 }
-                ],
-                "trendColorConfig": [
-                    { "value": "#00997F", "to": 0 },
-                    { "value": "#BF162E", "from": 0 }
+                    {
+                        "value": "#3A7D5C",
+                        "to": 100
+                    },
+                    {
+                        "value": "#A67C52",
+                        "from": 100,
+                        "to": 500
+                    },
+                    {
+                        "value": "#8B3A3A",
+                        "from": 500
+                    }
                 ]
             }
         },
@@ -1024,7 +928,7 @@
             "dataSources": {
                 "primary": "ds_api_resources"
             },
-            "title": "Top API Resources (Top 15)",
+            "title": "Top Saved Searches via API (Top 15)",
             "options": {
                 "stackMode": "auto",
                 "nullValueDisplay": "zero",
@@ -1034,62 +938,59 @@
                 "yAxisTitleVisibility": "show",
                 "yAxisTitleText": "Requests",
                 "seriesColors": [
-                    "#009999"
-                ]
+                    "#4A6FA5"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_api_area": {
-            "type": "splunk.area",
             "dataSources": {
-                "primary": "ds_api_method_time"
+                "primary": "ds_api_consumers"
             },
-            "title": "API Calls Over Time by Method",
             "options": {
-                "stackMode": "stacked100",
-                "nullValueDisplay": "gaps",
-                "nullValueHandling": "gaps",
+                "backgroundColor": "transparent",
+                "collapseLabel": "Other",
+                "collapseThreshold": 2,
+                "labelDisplay": "valuesAndPercentage",
                 "legendDisplay": "right",
-                "legendMode": "seriesCompare",
-                "areaOpacity": 0.25,
-                "xAxisTitleVisibility": "hide",
-                "yAxisTitleVisibility": "show",
-                "yAxisTitleText": "% of Requests",
-                "showDataLabels": "off",
                 "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
-            }
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "showDonutHole": true
+            },
+            "title": "Top API Consumers (Top 10)",
+            "type": "splunk.pie"
         },
         "viz_api_table": {
             "type": "splunk.table",
@@ -1103,19 +1004,18 @@
                 "drilldown": "row",
                 "fontSize": "default",
                 "tableFormat": {
-                    "headerBackgroundColor": "#333353",
-                    "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": [["#23233C"]],
-                    "rowAlternateBackgroundColors": [["#2D2D45"]]
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0"
                 },
                 "columnFormat": {
                     "bytes": {
                         "data": "> table | seriesByName(\"bytes\") | formatByType(bytesFormatConfig)"
                     },
-                    "req_time": {
-                        "data": "> table | seriesByName(\"req_time\") | formatByType(reqTimeFormatConfig)"
+                    "response_ms": {
+                        "data": "> table | seriesByName(\"response_ms\") | formatByType(reqTimeFormatConfig)"
                     }
-                }
+                },
+                "backgroundColor": "transparent"
             },
             "context": {
                 "bytesFormatConfig": {
@@ -1137,7 +1037,7 @@
         "viz_dash_bg_header": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#12122E",
+                "fillColor": "#4A6FA5",
                 "strokeColor": "transparent",
                 "rx": 0,
                 "ry": 0
@@ -1146,9 +1046,9 @@
         "viz_dash_bg_kpi": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#333353",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1156,9 +1056,9 @@
         "viz_dash_bg_charts": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1166,9 +1066,9 @@
         "viz_dash_bg_pie": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1176,9 +1076,9 @@
         "viz_dash_bg_table": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1192,20 +1092,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "rgba(0,153,153,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "total dashboard page loads in window",
-                "majorColor": "#00E5AA"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#4A6FA5",
+                "backgroundColor": "transparent"
             }
         },
         "viz_dash_kpi_unique": {
@@ -1217,20 +1108,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "rgba(0,153,153,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "distinct dashboards opened in window",
-                "majorColor": "#199FFF"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#6B8FBF",
+                "backgroundColor": "transparent"
             }
         },
         "viz_dash_column": {
@@ -1248,8 +1130,9 @@
                 "yAxisTitleVisibility": "show",
                 "yAxisTitleText": "Views",
                 "seriesColors": [
-                    "#009999"
-                ]
+                    "#4A6FA5"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_dash_pie": {
@@ -1265,39 +1148,40 @@
                 "collapseLabel": "Other",
                 "legendDisplay": "right",
                 "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_dash_table": {
@@ -1312,16 +1196,15 @@
                 "drilldown": "row",
                 "fontSize": "default",
                 "tableFormat": {
-                    "headerBackgroundColor": "#333353",
-                    "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": [["#23233C"]],
-                    "rowAlternateBackgroundColors": [["#2D2D45"]]
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0"
                 },
                 "columnFormat": {
                     "view_count": {
                         "data": "> table | seriesByName(\"view_count\") | formatByType(countFormatConfig)"
                     }
-                }
+                },
+                "backgroundColor": "transparent"
             },
             "context": {
                 "countFormatConfig": {
@@ -1334,7 +1217,7 @@
         "viz_search_bg_header": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#12122E",
+                "fillColor": "#4A6FA5",
                 "strokeColor": "transparent",
                 "rx": 0,
                 "ry": 0
@@ -1343,19 +1226,18 @@
         "viz_search_bg_inputs": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#161632",
+                "fillColor": "transparent",
                 "strokeColor": "transparent",
-                "strokeWidth": 0,
-                "rx": 8,
-                "ry": 8
+                "rx": 12,
+                "ry": 12
             }
         },
         "viz_search_bg_kpi": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#333353",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#4A6FA5",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1363,9 +1245,9 @@
         "viz_search_bg_pie": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1373,9 +1255,9 @@
         "viz_search_bg_area": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1383,9 +1265,9 @@
         "viz_search_bg_saved": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1393,9 +1275,9 @@
         "viz_search_bg_table": {
             "type": "splunk.rectangle",
             "options": {
-                "fillColor": "#23233C",
-                "strokeColor": "transparent",
-                "strokeWidth": 0,
+                "fillColor": "transparent",
+                "strokeColor": "#2D3E4F",
+                "strokeWidth": 1,
                 "rx": 8,
                 "ry": 8
             }
@@ -1409,20 +1291,11 @@
             "options": {
                 "numberPrecision": 0,
                 "useThousandSeparators": true,
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#009999",
-                "sparklineAreaColor": "rgba(0,153,153,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "completed searches in window",
-                "majorColor": "#00E5AA"
-            },
-            "context": {
-                "trendColorConfig": [
-                    { "value": "#BF162E", "to": 0 },
-                    { "value": "#00997F", "from": 0 }
-                ]
+                "majorColor": "#4A6FA5",
+                "backgroundColor": "transparent"
             }
         },
         "viz_search_kpi_duration": {
@@ -1436,24 +1309,27 @@
                 "useThousandSeparators": false,
                 "unit": "s",
                 "unitPosition": "after",
-                "sparklineDisplay": "below",
-                "showSparklineAreaGraph": true,
-                "sparklineStrokeColor": "#D72339",
-                "sparklineAreaColor": "rgba(215,35,57,0.13)",
-                "trendDisplay": "percent",
-                "trendColor": "> trendValue | rangeValue(trendColorConfig)",
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
                 "underLabel": "avg scheduled search run time",
-                "majorColor": "> majorValue | rangeValue(majorColorConfig)"
+                "majorColor": "> majorValue | rangeValue(majorColorConfig)",
+                "backgroundColor": "transparent"
             },
             "context": {
                 "majorColorConfig": [
-                    { "value": "#00E5AA", "to": 30 },
-                    { "value": "#FF9000", "from": 30, "to": 120 },
-                    { "value": "#D72339", "from": 120 }
-                ],
-                "trendColorConfig": [
-                    { "value": "#00997F", "to": 0 },
-                    { "value": "#BF162E", "from": 0 }
+                    {
+                        "value": "#3A7D5C",
+                        "to": 30
+                    },
+                    {
+                        "value": "#A67C52",
+                        "from": 30,
+                        "to": 120
+                    },
+                    {
+                        "value": "#8B3A3A",
+                        "from": 120
+                    }
                 ]
             }
         },
@@ -1470,39 +1346,40 @@
                 "collapseLabel": "Other",
                 "legendDisplay": "right",
                 "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_search_area": {
@@ -1514,48 +1391,48 @@
             "options": {
                 "stackMode": "stacked100",
                 "nullValueDisplay": "gaps",
-                "nullValueHandling": "gaps",
                 "legendDisplay": "right",
                 "legendMode": "seriesCompare",
-                "areaOpacity": 0.25,
+                "areaOpacity": 0.15,
                 "xAxisTitleVisibility": "hide",
                 "yAxisTitleVisibility": "show",
                 "yAxisTitleText": "% of Searches",
                 "showDataLabels": "off",
                 "seriesColors": [
-                    "#00E5AA",
-                    "#199FFF",
-                    "#FF9000",
-                    "#518DE2",
-                    "#FFD00F",
-                    "#73BAC9",
-                    "#28BF66",
-                    "#EB5361",
-                    "#00C1B6",
-                    "#FFA525",
-                    "#81ADEB",
-                    "#4DD384",
-                    "#009999",
-                    "#EDBF00",
-                    "#3D95A9",
-                    "#C2FFEE",
-                    "#206ED9",
-                    "#00FFB9",
-                    "#FFE576",
-                    "#A9D5DF",
-                    "#00997F",
-                    "#72E6A3",
-                    "#1F60B9",
-                    "#FFD732",
-                    "#D72339",
-                    "#8EC7D4",
-                    "#005159",
-                    "#BA9600",
-                    "#C2E2E9",
-                    "#196269",
-                    "#C75300",
-                    "#B3B3BE"
-                ]
+                    "#4A6FA5",
+                    "#6B8FBF",
+                    "#8FAFD0",
+                    "#3D5A80",
+                    "#7F8C8D",
+                    "#A3BFD9",
+                    "#577590",
+                    "#98C1D9",
+                    "#2C3E50",
+                    "#5B7FA5",
+                    "#7D9FBF",
+                    "#9FC0D5",
+                    "#34495E",
+                    "#6E8898",
+                    "#85A0B5",
+                    "#B0C4D8",
+                    "#3A5068",
+                    "#5C7A94",
+                    "#7B99B0",
+                    "#9DB8CC",
+                    "#445E75",
+                    "#6889A0",
+                    "#89A8BE",
+                    "#A8C5D9",
+                    "#304D64",
+                    "#526E85",
+                    "#7490A5",
+                    "#95B1C5",
+                    "#283848",
+                    "#4B6578",
+                    "#6D8A9E",
+                    "#8EABB8"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_search_column": {
@@ -1573,8 +1450,9 @@
                 "yAxisTitleVisibility": "show",
                 "yAxisTitleText": "Executions",
                 "seriesColors": [
-                    "#009999"
-                ]
+                    "#4A6FA5"
+                ],
+                "backgroundColor": "transparent"
             }
         },
         "viz_search_table": {
@@ -1589,11 +1467,10 @@
                 "drilldown": "row",
                 "fontSize": "default",
                 "tableFormat": {
-                    "headerBackgroundColor": "#333353",
-                    "headerColor": "#E5E5E9",
-                    "rowBackgroundColors": [["#23233C"]],
-                    "rowAlternateBackgroundColors": [["#2D2D45"]]
-                }
+                    "headerBackgroundColor": "#121A24",
+                    "headerColor": "#D0D8E0"
+                },
+                "backgroundColor": "transparent"
             }
         }
     },
@@ -1789,7 +1666,7 @@
                     "width": 1920,
                     "height": 1600,
                     "display": "fit-to-width",
-                    "backgroundColor": "#12122E"
+                    "backgroundColor": "#0C1219"
                 },
                 "structure": [
                     {
@@ -1930,7 +1807,7 @@
                     "width": 1920,
                     "height": 1600,
                     "display": "fit-to-width",
-                    "backgroundColor": "#12122E"
+                    "backgroundColor": "#0C1219"
                 },
                 "structure": [
                     {
@@ -2051,7 +1928,7 @@
                     "width": 1920,
                     "height": 1700,
                     "display": "fit-to-width",
-                    "backgroundColor": "#12122E"
+                    "backgroundColor": "#0C1219"
                 },
                 "structure": [
                     {
@@ -2202,7 +2079,7 @@
                     "width": 1920,
                     "height": 1600,
                     "display": "fit-to-width",
-                    "backgroundColor": "#12122E"
+                    "backgroundColor": "#0C1219"
                 },
                 "structure": [
                     {
@@ -2313,7 +2190,7 @@
                     "width": 1920,
                     "height": 1800,
                     "display": "fit-to-width",
-                    "backgroundColor": "#12122E"
+                    "backgroundColor": "#0C1219"
                 },
                 "structure": [
                     {
@@ -2332,15 +2209,25 @@
                         "position": {
                             "x": 20,
                             "y": 70,
-                            "w": 370,
+                            "w": 700,
                             "h": 90
+                        }
+                    },
+                    {
+                        "item": "input_app",
+                        "type": "input",
+                        "position": {
+                            "x": 30,
+                            "y": 80,
+                            "w": 320,
+                            "h": 80
                         }
                     },
                     {
                         "item": "input_search_type",
                         "type": "input",
                         "position": {
-                            "x": 30,
+                            "x": 370,
                             "y": 80,
                             "w": 320,
                             "h": 80
@@ -2461,8 +2348,7 @@
         },
         "globalInputs": [
             "input_time",
-            "input_user",
-            "input_app"
+            "input_user"
         ]
     },
     "title": "Splunk Usage Statistics",

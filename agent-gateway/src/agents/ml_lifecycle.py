@@ -1251,7 +1251,7 @@ same feature columns the model was trained on (target column is not needed).
         def deploy_as_lookup(
             model_id: str,
             data_json: str,
-            app: str = "TA-Splunk_Ninja",
+            app: str = "Splunk_Ninja",
             lookup_name: str = "",
         ) -> str:
             """Deploy a model's predictions as a Splunk lookup CSV. Scores the \
@@ -1263,7 +1263,7 @@ creates a static scoring table that Splunk searches can join against using \
                 model_id: The model ID to use for scoring.
                 data_json: JSON array of dicts — historical data to score and \
 include in the lookup CSV.
-                app: Splunk app to deploy the lookup to. Default "TA-Splunk_Ninja".
+                app: Splunk app to deploy the lookup to. Default "Splunk_Ninja".
                 lookup_name: Custom name for the lookup CSV (without .csv \
 extension). Defaults to the model_id if not provided.
             """
