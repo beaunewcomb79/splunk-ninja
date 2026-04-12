@@ -103,58 +103,58 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| GW-01 | Pending | Pending |
-| GW-02 | Pending | Pending |
-| GW-03 | Pending | Pending |
-| GW-04 | Pending | Pending |
-| GW-05 | Pending | Pending |
-| GW-06 | Pending | Pending |
-| GW-07 | Pending | Pending |
-| GW-08 | Pending | Pending |
-| GW-09 | Pending | Pending |
-| GW-10 | Pending | Pending |
-| GW-11 | Pending | Pending |
-| UI-01 | Pending | Pending |
-| UI-02 | Pending | Pending |
-| UI-03 | Pending | Pending |
-| UI-04 | Pending | Pending |
-| UI-05 | Pending | Pending |
-| UI-06 | Pending | Pending |
-| WF-01 | Pending | Pending |
-| WF-02 | Pending | Pending |
-| WF-03 | Pending | Pending |
-| WF-04 | Pending | Pending |
-| WF-05 | Pending | Pending |
-| WF-06 | Pending | Pending |
-| WF-07 | Pending | Pending |
-| WF-08 | Pending | Pending |
-| WF-09 | Pending | Pending |
-| WF-10 | Pending | Pending |
-| WF-11 | Pending | Pending |
-| WF-12 | Pending | Pending |
-| WF-13 | Pending | Pending |
-| WF-14 | Pending | Pending |
-| PV-01 | Pending | Pending |
-| PV-02 | Pending | Pending |
-| PV-03 | Pending | Pending |
-| PV-04 | Pending | Pending |
-| PV-05 | Pending | Pending |
-| PV-06 | Pending | Pending |
-| TH-01 | Pending | Pending |
-| TH-02 | Pending | Pending |
-| TH-03 | Pending | Pending |
-| TH-04 | Pending | Pending |
-| LOG-01 | Pending | Pending |
-| LOG-02 | Pending | Pending |
-| LOG-03 | Pending | Pending |
-| LOG-04 | Pending | Pending |
-| LOG-05 | Pending | Pending |
+| GW-01 | Phase 1 | Pending |
+| GW-02 | Phase 1 | Pending |
+| GW-03 | Phase 1 | Pending |
+| GW-04 | Phase 2 | Pending |
+| GW-05 | Phase 2 | Pending |
+| GW-06 | Phase 2 | Pending |
+| GW-07 | Phase 2 | Pending |
+| GW-08 | Phase 2 | Pending |
+| GW-09 | Phase 2 | Pending |
+| GW-10 | Phase 1 | Pending |
+| GW-11 | Phase 1 | Pending |
+| UI-01 | Phase 1 | Pending |
+| UI-02 | Phase 1 | Pending |
+| UI-03 | Phase 1 | Pending |
+| UI-04 | Phase 1 | Pending |
+| UI-05 | Phase 1 | Pending |
+| UI-06 | Phase 1 | Pending |
+| WF-01 | Phase 2 | Pending |
+| WF-02 | Phase 2 | Pending |
+| WF-03 | Phase 2 | Pending |
+| WF-04 | Phase 2 | Pending |
+| WF-05 | Phase 2 | Pending |
+| WF-06 | Phase 2 | Pending |
+| WF-07 | Phase 2 | Pending |
+| WF-08 | Phase 2 | Pending |
+| WF-09 | Phase 2 | Pending |
+| WF-10 | Phase 2 | Pending |
+| WF-11 | Phase 2 | Pending |
+| WF-12 | Phase 2 | Pending |
+| WF-13 | Phase 2 | Pending |
+| WF-14 | Phase 2 | Pending |
+| PV-01 | Phase 3 | Pending |
+| PV-02 | Phase 3 | Pending |
+| PV-03 | Phase 3 | Pending |
+| PV-04 | Phase 3 | Pending |
+| PV-05 | Phase 3 | Pending |
+| PV-06 | Phase 3 | Pending |
+| TH-01 | Phase 3 | Pending |
+| TH-02 | Phase 3 | Pending |
+| TH-03 | Phase 3 | Pending |
+| TH-04 | Phase 3 | Pending |
+| LOG-01 | Phase 4 | Pending |
+| LOG-02 | Phase 4 | Pending |
+| LOG-03 | Phase 4 | Pending |
+| LOG-04 | Phase 4 | Pending |
+| LOG-05 | Phase 4 | Pending |
 
 **Coverage:**
-- v1 requirements: 42 total
-- Mapped to phases: 0
-- Unmapped: 42 ⚠️
+- v1 requirements: 46 total
+- Mapped to phases: 46
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-04-12*
-*Last updated: 2026-04-12 after initial definition*
+*Last updated: 2026-04-12 after roadmap creation — all 46 v1 requirements mapped*
