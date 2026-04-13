@@ -263,8 +263,8 @@ The `ChatBubble` component replaces `InfoBubble` in `PipelineDAG`. Key differenc
 
 | Property | Value |
 |----------|-------|
-| Positioning | `absolute`, `top: calc(100% + 12px)`, `left: 50%`, `transform: translateX(-50%)`, `z-index: 10` |
-| Container | `.glass-tooltip rounded px-[8px] py-[6px]` with `border: 1px solid var(--color-link-blue)` |
+| Positioning | `absolute`, `top: calc(100% + 8px)`, `left: 50%`, `transform: translateX(-50%)`, `z-index: 10` |
+| Container | `.glass-tooltip rounded px-[8px] py-[4px]` with `border: 1px solid var(--color-link-blue)` |
 | Max width | 240px (matching existing InfoBubble) |
 | Agent name header | 12px, weight 600, `text-[var(--color-link-blue)]` — shown above message text |
 | Message body | 14px, weight 400, `text-foreground` — single line, truncated with `truncate` |
@@ -351,7 +351,7 @@ Options that previously rendered as a `Select` dropdown or checkbox list are now
 
 | Property | Value |
 |----------|-------|
-| Container per option | `.glass-panel rounded-md p-[12px] cursor-pointer border border-border` |
+| Container per option | `.glass-panel rounded-md p-[8px] cursor-pointer border border-border` |
 | Option label | 14px, weight 600, `text-foreground` |
 | Option description | 12px, weight 400, `text-muted-foreground` — shown below label if present |
 | Hover | `hover:border-[var(--color-link-blue)] transition-colors duration-200` |
@@ -376,7 +376,7 @@ The "Agent is waiting for your answer." banner and the "Submit Answer" button ar
 | Terminal height | 240px (expanded from existing 200px — more breathing room for parsed messages) |
 | Log line format | `[HH:MM:SS] [AgentName] message text` — timestamp and agent name prepended by parser |
 | Tool lines | `[tool] tool_name: input` — `text-muted-foreground font-mono` (existing pattern) |
-| Non-tool lines | `text-foreground font-mono text-[13px]` (existing pattern) |
+| Non-tool lines | `text-foreground font-mono text-[12px]` (existing pattern) |
 | Auto-scroll | Retained from `LogTerminal` (existing behavior) |
 
 ---
