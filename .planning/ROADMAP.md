@@ -47,12 +47,12 @@ Plans:
   5. When a workflow completes, user sees the output file paths and can trigger a one-click deploy that surfaces a link to the live dashboard
 **Plans**: 6 plans
 Plans:
-- [ ] 02-01-PLAN.md — Gateway session manager, agent/command introspection, KV Store schema
-- [ ] 02-02-PLAN.md — React state infrastructure: shadcn components, workflowStore, SSE hook, KV Store helpers
-- [ ] 02-03-PLAN.md — Gateway REST and SSE endpoints wired to session manager and introspection
-- [ ] 02-04-PLAN.md — UI components: CommandPalette, ArgumentInput, StepList, LogTerminal
-- [ ] 02-05-PLAN.md — UI components: QuestionForm, AbortDialog, OutputCard, DeployButton, RunHistory
-- [ ] 02-06-PLAN.md — WorkflowRunner orchestrator, PipelineView update, production build, visual verification
+- [x] 02-01-PLAN.md — Gateway session manager, agent/command introspection, KV Store schema
+- [x] 02-02-PLAN.md — React state infrastructure: shadcn components, workflowStore, SSE hook, KV Store helpers
+- [x] 02-03-PLAN.md — Gateway REST and SSE endpoints wired to session manager and introspection
+- [x] 02-04-PLAN.md — UI components: CommandPalette, ArgumentInput, StepList, LogTerminal
+- [x] 02-05-PLAN.md — UI components: QuestionForm, AbortDialog, OutputCard, DeployButton, RunHistory
+- [x] 02-06-PLAN.md — WorkflowRunner orchestrator, PipelineView update, production build, visual verification
 **UI hint**: yes
 
 ### Phase 3: Visual Layer
