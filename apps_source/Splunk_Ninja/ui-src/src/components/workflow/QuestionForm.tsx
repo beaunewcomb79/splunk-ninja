@@ -1,0 +1,181 @@
+import { useState, useEffect, useRef } from 'react'
+import { Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
+import type { QuestionPayload } from '@/stores/workflowStore'
+
+interface QuestionFormProps {
+  question: QuestionPayload
+  onAnswer: (toolUseId: string, answer: string) => void
+}
+
+export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
+  const [submitting, setSubmitting] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  // Per-question state: singleSelect value, multiSelect selected set, textarea value
+  const [singleSelects, setSingleSelects] = useState<Record<number, string>>({})
+  const [multiSelects, setMultiSelects] = useState<Record<number, string[]>>({})
+  const [textValues, setTextValues] = useState<Record<number, string>>({})
+
+  // Focus trap: first focusable element receives focus on mount
+  useEffect(() => {
+    const firstFocusable = formRef.current?.querySelector<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    )
+    firstFocusable?.focus()
+  }, [])
+
+  function getAnswerForQuestion(idx: number, q: QuestionPayload['questions'][number]): string {
+    if (q.options && q.options.length > 0) {
+      if (q.multiSelect) {
+        return (multiSelects[idx] ?? []).join(', ')
+      } else {
+        return singleSelects[idx] ?? ''
+      }
+    }
+    return textValues[idx] ?? ''
+  }
+
+  async function handleSubmit() {
+    // Format answers: join all questions into a combined answer string
+    const answers = question.questions.map((q, idx) =>
+      getAnswerForQuestion(idx, q)
+    )
+    const combined = answers.join('\n')
+
+    setSubmitting(true)
+    try {
+      await onAnswer(question.tool_use_id, combined)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form
+      ref={formRef}
+      aria-label="Agent question"
+      className="bg-[#1E2428] border-2 border-[#62929E] rounded-md p-[24px]"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void handleSubmit()
+      }}
+    >
+      {/* Paused banner */}
+      <p className="text-[12px] text-[#D4891A] mb-[8px]">
+        Agent is waiting for your answer.
+      </p>
+
+      {question.questions.map((q, idx) => (
+        <div key={idx} className="mb-[16px]">
+          {/* Header */}
+          <p className="text-[14px] font-semibold text-[#E8EEF2] mb-[4px]">
+            {q.header}
+          </p>
+          {/* Question text */}
+          <p className="text-[14px] text-[#E8EEF2] mb-[16px]">
+            {q.question}
+          </p>
+
+          {/* Render input variant based on options and multiSelect */}
+          {q.options && q.options.length > 0 ? (
+            q.multiSelect ? (
+              // Multi-select checkboxes
+              <div className="flex flex-col gap-[8px]">
+                {q.options.map((option) => {
+                  const selected = multiSelects[idx] ?? []
+                  const isChecked = selected.includes(option.label)
+                  return (
+                    <div key={option.label} className="flex items-start gap-[8px]">
+                      <Checkbox
+                        id={`q${idx}-${option.label}`}
+                        checked={isChecked}
+                        onCheckedChange={(checked) => {
+                          setMultiSelects((prev) => {
+                            const current = prev[idx] ?? []
+                            if (checked) {
+                              return { ...prev, [idx]: [...current, option.label] }
+                            } else {
+                              return { ...prev, [idx]: current.filter((v) => v !== option.label) }
+                            }
+                          })
+                        }}
+                        className="mt-[2px] data-[state=checked]:bg-[#62929E] data-[state=checked]:border-[#62929E]"
+                      />
+                      <Label
+                        htmlFor={`q${idx}-${option.label}`}
+                        className="flex flex-col text-[#E8EEF2] cursor-pointer"
+                      >
+                        <span className="text-[14px]">{option.label}</span>
+                        {option.description && (
+                          <span className="text-[12px] text-[#8A9BA8]">
+                            {option.description}
+                          </span>
+                        )}
+                      </Label>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              // Single-select dropdown
+              <Select
+                value={singleSelects[idx] ?? ''}
+                onValueChange={(value) =>
+                  setSingleSelects((prev) => ({ ...prev, [idx]: value }))
+                }
+              >
+                <SelectTrigger className="bg-[#272E34] border-[#2E373E] text-[#E8EEF2] w-full">
+                  <SelectValue placeholder="Select an option..." />
+                </SelectTrigger>
+                <SelectContent className="bg-[#1E2428] border-[#2E373E]">
+                  {q.options.map((option) => (
+                    <SelectItem key={option.label} value={option.label}>
+                      <span>{option.label}</span>
+                      {option.description && (
+                        <span className="text-[12px] text-[#8A9BA8] ml-[8px]">
+                          {option.description}
+                        </span>
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          ) : (
+            // Free-text textarea
+            <Textarea
+              value={textValues[idx] ?? ''}
+              onChange={(e) =>
+                setTextValues((prev) => ({ ...prev, [idx]: e.target.value }))
+              }
+              placeholder="Type your answer..."
+              className="bg-[#272E34] border-[#2E373E] text-[#E8EEF2] font-mono text-[13px]"
+              disabled={submitting}
+            />
+          )}
+        </div>
+      ))}
+
+      {/* Submit button */}
+      <Button
+        type="submit"
+        disabled={submitting}
+        className="bg-[#62929E] text-[#141A1E] hover:bg-[#85B0BB] text-[14px] font-semibold"
+      >
+        {submitting && <Loader2 className="h-4 w-4 animate-spin mr-[4px]" />}
+        Submit Answer
+      </Button>
+    </form>
+  )
+}
