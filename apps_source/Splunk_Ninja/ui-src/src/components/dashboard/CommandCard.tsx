@@ -1,4 +1,4 @@
-import { PlusCircle, RefreshCw, Rocket, ShieldCheck, Wrench, Palette, Download, Eye, Hammer, Terminal } from 'lucide-react'
+import { PlusCircle, RefreshCw, Rocket, ShieldCheck, Wrench, Palette, Download, Eye, Hammer, Search, Terminal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { CommandMeta } from '@/stores/workflowStore'
 
@@ -22,6 +22,7 @@ const COMMAND_ICONS: Record<string, LucideIcon> = {
   pull: Download,
   review: Eye,
   fix: Hammer,
+  browse: Search,
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
