@@ -26,6 +26,12 @@ export interface ThemeData {
   backgrounds: Record<string, string>
   text: Record<string, string>
   vizDefaults?: Record<string, unknown>
+  generation?: {
+    prompt?: string
+    model?: string
+    date?: string
+    source?: string
+  }
 }
 
 export interface QuestionPayload {
