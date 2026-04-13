@@ -82,8 +82,8 @@ Plans:
   3. User can open the Splunk Ninja app nav and find an Activity dashboard showing agent run counts, error rates, average duration, and LLM token usage trends over time
 **Plans**: 2 plans
 Plans:
-- [ ] 04-01-PLAN.md — HEC dual-write pipeline, LLM metric extraction, Splunk user identity pass-through
-- [ ] 04-02-PLAN.md — Activity dashboard (Dashboard Studio), LogsView summary card, nav entry, production build
+- [x] 04-01-PLAN.md — HEC dual-write pipeline, LLM metric extraction, Splunk user identity pass-through
+- [x] 04-02-PLAN.md — Activity dashboard (Dashboard Studio), LogsView summary card, nav entry, production build
 **UI hint**: yes
 
 ## Progress
