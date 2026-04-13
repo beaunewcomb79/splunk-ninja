@@ -2,6 +2,7 @@
   <view name="control_plane" default="true" label="Control Plane" />
   <view name="ml_data_monitoring" label="ML Data Monitoring" />
   <view name="builder_output" label="Dashboard Builder" />
+  <view name="ninja-activity--default--v1" label="Activity" />
   <view name="setup" label="Telemetry" />
   <collection label="Reports">
     <view source="reports" />
