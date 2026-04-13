@@ -1,10 +1,8 @@
-import { useEffect, useCallback, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
-import { getRunHistory, saveRunHistory, getSplunkUser } from '@/lib/splunk'
-import type { CommandMeta, RunHistoryItem } from '@/stores/workflowStore'
-import { CommandPalette } from './CommandPalette'
+import { saveRunHistory, getSplunkUser } from '@/lib/splunk'
 import { ArgumentInput } from './ArgumentInput'
 import { StepList } from './StepList'
 import { LogTerminal } from './LogTerminal'
@@ -12,12 +10,11 @@ import { QuestionForm } from './QuestionForm'
 import { AbortButton } from './AbortButton'
 import { AbortDialog } from './AbortDialog'
 import { OutputCard } from './OutputCard'
-import { RunHistory } from './RunHistory'
 import { Separator } from '@/components/ui/separator'
 
 export function WorkflowRunner() {
   // ── Store access ──────────────────────────────────────────────────────────
-  const { gatewayUrl, authToken, status: gwStatus } = useGatewayStore()
+  const { gatewayUrl, authToken } = useGatewayStore()
 
   const {
     phase,
@@ -27,9 +24,7 @@ export function WorkflowRunner() {
     currentQuestion,
     outputFiles,
     errorMessage,
-    commandsLoaded,
     sessionStartedAt,
-    setCommands,
     startSession,
     appendLogLine,
     updateStep,
@@ -37,39 +32,11 @@ export function WorkflowRunner() {
     completeSession,
     failSession,
     cancelSession,
-    setRunHistory,
   } = useWorkflowStore()
 
   // ── Local state ───────────────────────────────────────────────────────────
   const [abortDialogOpen, setAbortDialogOpen] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
-
-  // ── Load commands on mount ────────────────────────────────────────────────
-  useEffect(() => {
-    if (!gatewayUrl || gwStatus !== 'connected' || commandsLoaded) return
-
-    fetch(`${gatewayUrl}/ui/commands`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      signal: AbortSignal.timeout(10000),
-    })
-      .then((res) => {
-        if (!res.ok) return
-        return res.json()
-      })
-      .then((data: CommandMeta[] | undefined) => {
-        if (data) setCommands(data)
-      })
-      .catch(() => {
-        // Gateway unreachable — CommandPalette shows empty state
-      })
-  }, [gatewayUrl, gwStatus, commandsLoaded, authToken, setCommands])
-
-  // ── Load / refresh run history ────────────────────────────────────────────
-  useEffect(() => {
-    getRunHistory()
-      .then((items) => setRunHistory(items as RunHistoryItem[]))
-      .catch(() => {})
-  }, [phase, setRunHistory])
 
   // ── SSE event handler ─────────────────────────────────────────────────────
   const handleSSEEvent = useCallback(
@@ -222,14 +189,6 @@ export function WorkflowRunner() {
       </div>
 
       <Separator className="bg-border" />
-
-      {/* Top split: Command Palette (flex-1) + Run History (w-280px) */}
-      <div className="flex gap-[24px]">
-        <div className="flex-1">
-          <CommandPalette />
-        </div>
-        <RunHistory />
-      </div>
 
       {/* Argument Input — visible when a command is selected */}
       {(phase === 'argument-input' || phase === 'running' || phase === 'paused') &&

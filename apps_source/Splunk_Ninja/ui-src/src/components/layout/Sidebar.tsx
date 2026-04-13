@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Workflow, Palette, ScrollText, Settings } from 'lucide-react'
+import { LayoutGrid, Palette, ScrollText, Settings } from 'lucide-react'
 import { NavItem } from './NavItem'
 import { HealthDot } from '@/components/health/HealthDot'
 
 const NAV_ITEMS = [
-  { icon: Workflow, label: 'Pipeline', to: '/pipeline' },
+  { icon: LayoutGrid, label: 'Dashboards', to: '/dashboards' },
   { icon: Palette, label: 'Themes', to: '/themes' },
   { icon: ScrollText, label: 'Logs', to: '/logs' },
   { icon: Settings, label: 'Settings', to: '/settings' },
