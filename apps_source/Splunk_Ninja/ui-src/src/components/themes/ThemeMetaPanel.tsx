@@ -54,7 +54,7 @@ export function ThemeMetaPanel({ theme }: ThemeMetaPanelProps) {
           y: 0,
           transition: { type: 'spring' as const, stiffness: 400, damping: 28 },
         },
-        exit: { opacity: 0, y: -8, transition: { duration: 0.15, ease: 'easeIn' } },
+        exit: { opacity: 0, y: -8, transition: { duration: 0.15, ease: 'easeIn' as const } },
       }
 
   const darkLightLabel = getDarkLightLabel(theme.backgrounds?.dashboard ?? '')

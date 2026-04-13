@@ -22,20 +22,20 @@ import type { CommandMeta } from '@/stores/workflowStore'
 
 const gridVariants = {
   initial: { opacity: 0, scale: 0.92 },
-  animate: { opacity: 1, scale: 1, transition: { type: 'spring', stiffness: 350, damping: 25, duration: 0.22 } },
-  exit: { opacity: 0, scale: 0.85, y: -12, transition: { duration: 0.2, ease: 'easeIn' } },
+  animate: { opacity: 1, scale: 1, transition: { type: 'spring' as const, stiffness: 350, damping: 25, duration: 0.22 } },
+  exit: { opacity: 0, scale: 0.85, y: -12, transition: { duration: 0.2, ease: 'easeIn' as const } },
 }
 
 const formVariants = {
   initial: { opacity: 0, y: 24 },
-  animate: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 400, damping: 28, duration: 0.25 } },
-  exit: { opacity: 0, y: 16, transition: { duration: 0.18, ease: 'easeIn' } },
+  animate: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 400, damping: 28, duration: 0.25 } },
+  exit: { opacity: 0, y: 16, transition: { duration: 0.18, ease: 'easeIn' as const } },
 }
 
 const runningVariants = {
   initial: { opacity: 0, y: 20 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.28, ease: 'easeOut' } },
-  exit: { opacity: 0, y: -8, transition: { duration: 0.15, ease: 'easeIn' } },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.28, ease: 'easeOut' as const } },
+  exit: { opacity: 0, y: -8, transition: { duration: 0.15, ease: 'easeIn' as const } },
 }
 
 // ── Synthetic theme commands (TH-07) ──────────────────────────────────────────
