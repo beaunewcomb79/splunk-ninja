@@ -1,4 +1,5 @@
 import { SettingsForm } from '@/components/settings/SettingsForm'
+import { AgentList } from '@/components/settings/AgentList'
 
 export function SettingsView() {
   return (
@@ -7,8 +8,9 @@ export function SettingsView() {
       <p className="mt-1 text-sm text-[#8A9BA8]">
         Configure the gateway endpoint and authentication token.
       </p>
-      <div className="mt-6">
+      <div className="mt-6 flex flex-col gap-6">
         <SettingsForm />
+        <AgentList />
       </div>
     </div>
   )
