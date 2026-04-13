@@ -12,7 +12,7 @@ Build a React control plane embedded in the Splunk_Ninja app so users can execut
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Foundation** - Gateway API skeleton + React app scaffolded inside the Splunk_Ninja app, CSP-safe, health check visible
+- [x] **Phase 1: Foundation** - Gateway API skeleton + React app scaffolded inside the Splunk_Ninja app, CSP-safe, health check visible
 - [ ] **Phase 2: Workflow Runner** - SSE streaming, agent execution, interactive Q&A, full run lifecycle from command selection to artifact output
 - [ ] **Phase 3: Visual Layer** - Animated pipeline viewer with per-agent scenes and 3D theme carousel with live preview
 - [ ] **Phase 4: Observability** - HEC logging pipeline and Dashboard Studio activity dashboard wired into Splunk
@@ -77,7 +77,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/3 | Planning complete | - |
+| 1. Foundation | 3/3 | Complete | 2026-04-13 |
 | 2. Workflow Runner | 0/TBD | Not started | - |
 | 3. Visual Layer | 0/TBD | Not started | - |
 | 4. Observability | 0/TBD | Not started | - |
