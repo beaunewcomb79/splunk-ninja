@@ -47,6 +47,10 @@ class GatewayConfig(BaseSettings):
         alias="MAX_PAYLOAD_MB",
         description="Maximum alert payload size in MB (default 10MB). Rejects payloads larger than this before agent processing.",
     )
+    cors_origins: list[str] = Field(
+        default=["http://localhost:8000", "http://splunk:8000"],
+        description="Allowed CORS origins for Splunk Web cross-origin requests to the gateway",
+    )
 
 
 class AnthropicConfig(BaseSettings):

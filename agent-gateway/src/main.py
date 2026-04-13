@@ -17,9 +17,11 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
+from src.ui.router import ui_router
 from src.agents.data_quality import create_data_quality_agent
 from src.agents.drift_agent import create_drift_agent
 from src.agents.es_agent import create_es_agent
@@ -115,7 +117,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().gateway.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 app.add_middleware(PayloadSizeLimitMiddleware)
+app.include_router(ui_router)
 
 
 # ------------------------------------------------------------------
