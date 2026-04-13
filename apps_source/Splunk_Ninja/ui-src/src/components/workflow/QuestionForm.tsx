@@ -3,13 +3,6 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useWorkflowStore, type QuestionPayload, type ThemeData } from '@/stores/workflowStore'
 import { CarouselInline } from '@/components/themes/CarouselInline'
@@ -20,7 +13,7 @@ import { CarouselInline } from '@/components/themes/CarouselInline'
  * Detect if a question is asking the user to pick a theme.
  * A question is considered a theme question if any of its option labels
  * matches a loaded theme name. Falls back to false if themeList is empty
- * (graceful degradation — shows standard dropdown instead).
+ * (graceful degradation — shows standard button cards instead).
  */
 function isThemeQuestion(
   question: QuestionPayload['questions'][number],
@@ -41,8 +34,8 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const themeList = useWorkflowStore((s) => s.themeList)
 
-  // Per-question state: singleSelect value, multiSelect selected set, textarea value
-  const [singleSelects, setSingleSelects] = useState<Record<number, string>>({})
+  // Per-question state: multiSelect selected set, textarea value
+  // singleSelect no longer uses local state — submits immediately on click (per DB-10)
   const [multiSelects, setMultiSelects] = useState<Record<number, string[]>>({})
   const [textValues, setTextValues] = useState<Record<number, string>>({})
 
@@ -58,8 +51,6 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
     if (q.options && q.options.length > 0) {
       if (q.multiSelect) {
         return (multiSelects[idx] ?? []).join(', ')
-      } else {
-        return singleSelects[idx] ?? ''
       }
     }
     return textValues[idx] ?? ''
@@ -79,6 +70,11 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
       setSubmitting(false)
     }
   }
+
+  // Hide submit button when all questions are single-select with options (they submit on click)
+  const hasSingleSelectOnly = question.questions.every(
+    (q) => q.options && q.options.length > 0 && !q.multiSelect && !isThemeQuestion(q, themeList)
+  )
 
   return (
     <form
@@ -106,9 +102,9 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
             {q.question}
           </p>
 
-          {/* Render input variant: theme carousel, multi-select, single-select, or textarea */}
+          {/* Render input variant: theme carousel, multi-select, single-select button cards, or textarea */}
           {q.options && q.options.length > 0 && isThemeQuestion(q, themeList) ? (
-            // Theme question — render carousel instead of dropdown
+            // Theme question — render carousel instead of button cards
             <CarouselInline
               themes={themeList}
               onSelect={(themeName) => {
@@ -157,30 +153,26 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
                 })}
               </div>
             ) : (
-              // Single-select dropdown
-              <Select
-                value={singleSelects[idx] ?? ''}
-                onValueChange={(value) => {
-                  if (value !== null) setSingleSelects((prev) => ({ ...prev, [idx]: value }))
-                }}
-              >
-                <SelectTrigger className="glass-input border-border text-foreground w-full">
-                  <SelectValue placeholder="Select an option..." />
-                </SelectTrigger>
-                <SelectContent className="glass-panel border-border">
-                  {q.options.map((option) => (
-                    <SelectItem key={option.label} value={option.label}>
-                      <span>{option.label}</span>
-                      {option.description && (
-                        <span className="text-[12px] text-muted-foreground ml-[8px]">
-                          {option.description}
-                        </span>
-                      )}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
+              // Single-select glass-panel button cards — clicking immediately submits (per DB-10)
+              <div className="flex flex-col gap-[8px]">
+                {q.options.map((option) => (
+                  <button
+                    key={option.label}
+                    type="button"
+                    onClick={() => void onAnswer(question.tool_use_id, option.label)}
+                    className={[
+                      'glass-panel rounded-md p-[8px] cursor-pointer border border-border w-full text-left',
+                      'hover:border-[var(--color-link-blue)] transition-colors duration-200',
+                      'focus-visible:ring-1 focus-visible:ring-ring',
+                    ].join(' ')}
+                  >
+                    <span className="text-[14px] font-semibold text-foreground block">{option.label}</span>
+                    {option.description && (
+                      <span className="text-[12px] text-muted-foreground">{option.description}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             )
           ) : (
             // Free-text textarea
@@ -197,15 +189,17 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
         </div>
       ))}
 
-      {/* Submit button */}
-      <Button
-        type="submit"
-        disabled={submitting}
-        className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold"
-      >
-        {submitting && <Loader2 className="h-4 w-4 animate-spin mr-[4px]" />}
-        Submit Answer
-      </Button>
+      {/* Submit button — hidden for pure single-select questions (they submit on click) */}
+      {!hasSingleSelectOnly && (
+        <Button
+          type="submit"
+          disabled={submitting}
+          className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold"
+        >
+          {submitting && <Loader2 className="h-4 w-4 animate-spin mr-[4px]" />}
+          Submit Answer
+        </Button>
+      )}
     </form>
   )
 }
