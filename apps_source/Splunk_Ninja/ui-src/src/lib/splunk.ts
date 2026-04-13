@@ -9,13 +9,19 @@ export interface GatewayConfig {
 const KV_BASE = '/en-US/splunkd/__raw/servicesNS/nobody/Splunk_Ninja/storage/collections/data'
 
 export async function getGatewayConfig(): Promise<GatewayConfig | null> {
-  const res = await fetch(
-    `${KV_BASE}/ninja_gateway_connections?output_mode=json`,
-    { credentials: 'include' }
-  )
-  if (!res.ok) return null
-  const records: GatewayConfig[] = await res.json()
-  return records.find((r) => r.is_default) ?? records[0] ?? null
+  try {
+    const res = await fetch(
+      `${KV_BASE}/ninja_gateway_connections?output_mode=json`,
+      { credentials: 'include' }
+    )
+    if (!res.ok) return null
+    const text = await res.text()
+    if (!text || text[0] !== '[') return null
+    const records: GatewayConfig[] = JSON.parse(text)
+    return records.find((r) => r.is_default) ?? records[0] ?? null
+  } catch {
+    return null
+  }
 }
 
 export async function saveGatewayConfig(config: GatewayConfig): Promise<void> {
