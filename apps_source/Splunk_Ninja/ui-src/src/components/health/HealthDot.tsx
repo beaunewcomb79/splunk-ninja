@@ -14,10 +14,10 @@ export function HealthDot({ collapsed }: HealthDotProps) {
 
   const dotColor =
     status === 'connected'
-      ? 'bg-[#3DA97C]'
+      ? 'bg-[var(--color-status-connected)]'
       : status === 'connecting'
-        ? 'bg-[#D4891A] animate-health-pulse'
-        : 'bg-[#C0392B]'
+        ? 'bg-[var(--color-status-connecting)] animate-health-pulse'
+        : 'bg-destructive'
 
   const badgeText =
     status === 'connected'
@@ -46,7 +46,7 @@ export function HealthDot({ collapsed }: HealthDotProps) {
             className={['inline-block h-2 w-2 shrink-0 rounded-full', dotColor].join(' ')}
           />
           {!collapsed && (
-            <span className="text-[12px] text-[#8A9BA8] leading-[1.3]">
+            <span className="text-[12px] text-muted-foreground leading-[1.3]">
               {badgeText}
             </span>
           )}
@@ -54,7 +54,7 @@ export function HealthDot({ collapsed }: HealthDotProps) {
         <TooltipContent side="right">
           {tooltipContent}
           {errorMessage && status === 'error' && (
-            <span className="block text-[#C0392B] text-xs mt-1">{errorMessage}</span>
+            <span className="block text-destructive text-xs mt-1">{errorMessage}</span>
           )}
         </TooltipContent>
       </Tooltip>

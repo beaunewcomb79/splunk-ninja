@@ -7,7 +7,7 @@ export function AppShell() {
   const status = useGatewayStore((s) => s.status)
 
   return (
-    <div className="min-h-screen bg-[#141A1E]">
+    <div className="bg-app-gradient">
       <Sidebar />
       <main
         className="transition-all duration-200 ease-in-out ml-[56px] p-[24px]"

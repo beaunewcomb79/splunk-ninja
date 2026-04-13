@@ -18,16 +18,16 @@ export function Sidebar() {
       onMouseEnter={() => setCollapsed(false)}
       onMouseLeave={() => setCollapsed(true)}
       className={[
-        'fixed top-0 left-0 h-full z-40 flex flex-col bg-[#141A1E]',
+        'fixed top-0 left-0 h-full z-40 flex flex-col glass-panel',
         'transition-all duration-200 ease-in-out overflow-hidden',
         collapsed ? 'w-[56px]' : 'w-[220px]',
       ].join(' ')}
     >
       {/* Logo area */}
       <div className="flex items-center min-h-[56px] px-4">
-        <span className="text-[#62929E] font-semibold text-sm shrink-0">SN</span>
+        <span className="text-sidebar-primary font-semibold text-sm shrink-0">SN</span>
         {!collapsed && (
-          <span className="ml-2 text-[#E8EEF2] font-semibold text-sm whitespace-nowrap">
+          <span className="ml-2 text-foreground font-semibold text-sm whitespace-nowrap">
             Splunk Ninja
           </span>
         )}
