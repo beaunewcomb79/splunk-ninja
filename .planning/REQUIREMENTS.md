@@ -21,7 +21,7 @@
 
 ### React Scaffolding
 
-- [ ] **UI-01**: React 18 + TypeScript + Vite project scaffolded in `apps_source/Splunk_Ninja/ui-src/`
+- [ ] **UI-01**: React 19 + TypeScript + Vite project scaffolded in `apps_source/Splunk_Ninja/ui-src/`
 - [ ] **UI-02**: Build output deploys to `apps_source/Splunk_Ninja/appserver/static/ui/` with no inline scripts or styles (CSP-safe)
 - [ ] **UI-03**: Splunk XML view (`control_plane.xml`) mounts the React app via external `<script>` tag
 - [ ] **UI-04**: React app loads standalone — no RequireJS/SplunkJS SDK integration
