@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Polish & Refinement
-status: defining_requirements
-stopped_at: Milestone v1.1 started
-last_updated: "2026-04-13T07:30:00.000Z"
+status: roadmap_ready
+stopped_at: Roadmap created — Phase 5 ready to plan
+last_updated: "2026-04-13T08:00:00.000Z"
 last_activity: 2026-04-13
 progress:
-  total_phases: 0
+  total_phases: 5
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-13)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** Defining requirements for v1.1
+**Current focus:** Phase 5 — Tech Debt & Settings (ready to plan)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-04-13 — Milestone v1.1 started
+Phase: 5 of 9 (Tech Debt & Settings)
+Plan: — of —
+Status: Ready to plan
+Last activity: 2026-04-13 — v1.1 roadmap created, 25/25 requirements mapped
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -49,13 +49,12 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- v1.0: Gateway API extends existing FastAPI — proven pattern
-- v1.0: React loads standalone via appserver/static/ — CSP-safe
-- v1.0: SSE over WebSocket — simpler, works with proxies
 - v1.0: Framer Motion import from 'framer-motion' (not '/react')
+- v1.0: SSE over WebSocket — simpler, works with proxies
 - v1.1: Glass neumorphism redesign — user request
 - v1.1: Rename Pipeline to Dashboards — user request
-- v1.1: Per-user settings persistence via KV Store
+- v1.1: Per-user settings persistence via KV Store keyed by Splunk username
+- v1.1: Phase 6 (design system) before Phase 7 (Dashboards restructure) — design changes affect all subsequent phases
 
 ### Pending Todos
 
@@ -63,11 +62,11 @@ None yet.
 
 ### Blockers/Concerns
 
-- KV Store settings not persisting — needs investigation and fix in v1.1
-- CORS wildcard in dev — needs specific origins for production
+- KV Store settings not persisting across reloads — root cause investigation needed in Phase 5
+- CORS wildcard in production — Phase 5 adds GATEWAY_CORS_ORIGINS env var
 
 ## Session Continuity
 
-Last session: 2026-04-13T07:30:00.000Z
-Stopped at: Milestone v1.1 started
-Resume file: .planning/PROJECT.md
+Last session: 2026-04-13T08:00:00.000Z
+Stopped at: v1.1 roadmap created — 5 phases, 25 requirements mapped
+Resume file: None

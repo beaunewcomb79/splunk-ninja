@@ -61,37 +61,37 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TD-01 | TBD | Pending |
-| TD-02 | TBD | Pending |
-| TD-03 | TBD | Pending |
-| TD-04 | TBD | Pending |
-| VR-01 | TBD | Pending |
-| VR-02 | TBD | Pending |
-| VR-03 | TBD | Pending |
-| DB-01 | TBD | Pending |
-| DB-02 | TBD | Pending |
-| DB-03 | TBD | Pending |
-| DB-04 | TBD | Pending |
-| DB-05 | TBD | Pending |
-| DB-06 | TBD | Pending |
-| DB-07 | TBD | Pending |
-| DB-08 | TBD | Pending |
-| DB-09 | TBD | Pending |
-| DB-10 | TBD | Pending |
-| DB-11 | TBD | Pending |
-| TH-05 | TBD | Pending |
-| TH-06 | TBD | Pending |
-| TH-07 | TBD | Pending |
-| TH-08 | TBD | Pending |
-| SET-01 | TBD | Pending |
-| SET-02 | TBD | Pending |
-| ACT-01 | TBD | Pending |
+| TD-01 | Phase 5 | Pending |
+| TD-02 | Phase 5 | Pending |
+| TD-03 | Phase 5 | Pending |
+| TD-04 | Phase 5 | Pending |
+| SET-01 | Phase 5 | Pending |
+| SET-02 | Phase 5 | Pending |
+| VR-01 | Phase 6 | Pending |
+| VR-02 | Phase 6 | Pending |
+| VR-03 | Phase 6 | Pending |
+| DB-01 | Phase 7 | Pending |
+| DB-02 | Phase 7 | Pending |
+| DB-03 | Phase 7 | Pending |
+| DB-04 | Phase 7 | Pending |
+| DB-05 | Phase 7 | Pending |
+| DB-06 | Phase 7 | Pending |
+| DB-07 | Phase 7 | Pending |
+| DB-08 | Phase 7 | Pending |
+| DB-09 | Phase 7 | Pending |
+| DB-10 | Phase 7 | Pending |
+| DB-11 | Phase 7 | Pending |
+| TH-05 | Phase 8 | Pending |
+| TH-06 | Phase 8 | Pending |
+| TH-07 | Phase 8 | Pending |
+| TH-08 | Phase 8 | Pending |
+| ACT-01 | Phase 9 | Pending |
 
 **Coverage:**
 - v1.1 requirements: 25 total
-- Mapped to phases: 0
-- Unmapped: 25
+- Mapped to phases: 25
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-13*
-*Last updated: 2026-04-13 after milestone v1.1 start*
+*Last updated: 2026-04-13 after roadmap creation*
