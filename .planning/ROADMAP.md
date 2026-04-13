@@ -45,7 +45,14 @@ Plans:
   3. When an agent pauses to ask a question, the UI presents a form (dropdown, checkbox, or text input) and resumes the workflow when the user submits an answer
   4. User can abort a running workflow and see it cleanly cancelled
   5. When a workflow completes, user sees the output file paths and can trigger a one-click deploy that surfaces a link to the live dashboard
-**Plans**: TBD
+**Plans**: 6 plans
+Plans:
+- [ ] 02-01-PLAN.md — Gateway session manager, agent/command introspection, KV Store schema
+- [ ] 02-02-PLAN.md — React state infrastructure: shadcn components, workflowStore, SSE hook, KV Store helpers
+- [ ] 02-03-PLAN.md — Gateway REST and SSE endpoints wired to session manager and introspection
+- [ ] 02-04-PLAN.md — UI components: CommandPalette, ArgumentInput, StepList, LogTerminal
+- [ ] 02-05-PLAN.md — UI components: QuestionForm, AbortDialog, OutputCard, DeployButton, RunHistory
+- [ ] 02-06-PLAN.md — WorkflowRunner orchestrator, PipelineView update, production build, visual verification
 **UI hint**: yes
 
 ### Phase 3: Visual Layer
@@ -73,11 +80,11 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4
+Phases execute in numeric order: 1 -> 2 -> 3 -> 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete | 2026-04-13 |
-| 2. Workflow Runner | 0/TBD | Not started | - |
+| 2. Workflow Runner | 0/6 | Not started | - |
 | 3. Visual Layer | 0/TBD | Not started | - |
 | 4. Observability | 0/TBD | Not started | - |
