@@ -102,12 +102,7 @@ Source: existing component patterns — retained. Geist Variable font already co
 | Display | 28px | 600 (semibold) | 1.2 | KPI numbers (`LogsView` stat values) |
 | Heading | 18px | 600 (semibold) | 1.3 | Page titles (`WorkflowRunner`, `LogsView`, `ThemesView`, `AbortDialog`) |
 | Body | 14px | 400 (regular) | 1.5 | Descriptions, list items, command descriptions, form labels |
-| Label | 12px | 400 (regular) | 1.3 | Status labels, muted secondary text, `NavItem` labels, `HealthDot` badge, timestamp text |
-
-Additional:
-- Monospace: 13px / weight 400 — used for `LogTerminal`, `ArgumentInput` (font-mono class, inherited from system stack)
-- Caption/micro: 11px / weight 400 — agent tool paths in `AgentList` only (existing `font-mono` pattern)
-- Section headers uppercase: 12px / weight 500 / `tracking-wide` — stat card labels in `LogsView` only
+| Label | 12px | 400 (regular) | 1.3 | Status labels, muted secondary text, `NavItem` labels, `HealthDot` badge, timestamp text, `LogTerminal` lines (`font-mono`), `ArgumentInput` (`font-mono`), agent tool paths in `AgentList` (`font-mono`), section headers uppercase (`tracking-wide`, weight 600) |
 
 Only 2 weights in use: 400 (regular) and 600 (semibold). No other weights permitted.
 
