@@ -102,7 +102,9 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. The activity dashboard loads in Splunk and all panels render without errors using Modern Slate colors
   2. The dashboard uses Absolute layout — panels are positioned precisely with no grid artifacts
-**Plans**: TBD
+**Plans:** 1 plan
+Plans:
+- [ ] 09-01-PLAN.md — Build Modern Slate absolute-layout dashboard, generate XML, validate, and deploy
 
 ## Progress
 
@@ -116,4 +118,4 @@ Plans:
 | 6. Glass Neumorphism Design System | v1.1 | 0/4 | Not started | - |
 | 7. Dashboards Page Restructure | v1.1 | 3/4 | In progress | - |
 | 8. Themes Page Restructure | v1.1 | 0/3 | Not started | - |
-| 9. Activity Dashboard Re-theme | v1.1 | 0/TBD | Not started | - |
+| 9. Activity Dashboard Re-theme | v1.1 | 0/1 | Not started | - |
