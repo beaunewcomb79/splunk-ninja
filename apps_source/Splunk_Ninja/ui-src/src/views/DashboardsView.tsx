@@ -98,6 +98,8 @@ export function DashboardsView() {
     sessionStartedAt,
     argumentInput,
     setCommands,
+    setAppList,
+    setIndexList,
     startSession,
     failSession,
     appendLogLine,
@@ -128,6 +130,27 @@ export function DashboardsView() {
         // Gateway unreachable — command grid shows empty state
       })
   }, [gatewayUrl, gwStatus, commandsLoaded, authToken, setCommands])
+
+  // ── Load context (app names, index names) from gateway on mount ─────────
+  useEffect(() => {
+    if (!gatewayUrl || gwStatus !== 'connected') return
+
+    fetch(`${gatewayUrl}/ui/context`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+      signal: AbortSignal.timeout(10000),
+    })
+      .then((res) => {
+        if (!res.ok) return
+        return res.json()
+      })
+      .then((data: { apps?: string[]; indexes?: string[] } | undefined) => {
+        if (data?.apps) setAppList(data.apps)
+        if (data?.indexes) setIndexList(data.indexes)
+      })
+      .catch(() => {
+        // Gateway unreachable or endpoint missing — dropdowns omitted gracefully
+      })
+  }, [gatewayUrl, gwStatus, authToken, setAppList, setIndexList])
 
   // ── SSE event handler ─────────────────────────────────────────────────────
   const handleSSEEvent = useCallback(

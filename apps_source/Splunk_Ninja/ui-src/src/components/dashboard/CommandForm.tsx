@@ -41,7 +41,11 @@ interface CommandFormProps {
 export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
   const [args, setArgs] = useState('')
   const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
+  const [selectedApp, setSelectedApp] = useState<string | null>(null)
+  const [selectedIndex, setSelectedIndex] = useState<string | null>(null)
   const themeList = useWorkflowStore((s) => s.themeList)
+  const appList = useWorkflowStore((s) => s.appList)
+  const indexList = useWorkflowStore((s) => s.indexList)
   const formRef = useRef<HTMLDivElement>(null)
 
   // Focus management: focus first focusable element on mount (matching QuestionForm pattern)
@@ -53,10 +57,17 @@ export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
   }, [])
 
   function buildFinalArgs(): string {
-    if (selectedTheme) {
-      return args.trim() ? `${args.trim()} --theme ${selectedTheme}` : `--theme ${selectedTheme}`
+    let result = args.trim()
+    if (selectedApp) {
+      result = result ? `${result} --app ${selectedApp}` : `--app ${selectedApp}`
     }
-    return args
+    if (selectedTheme) {
+      result = result ? `${result} --theme ${selectedTheme}` : `--theme ${selectedTheme}`
+    }
+    if (selectedIndex) {
+      result = result ? `${result} --index ${selectedIndex}` : `--index ${selectedIndex}`
+    }
+    return result || args
   }
 
   function handleRun() {
@@ -116,6 +127,33 @@ export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
           </p>
         </div>
 
+        {/* App name dropdown — only when app names are available (per DB-05) */}
+        {appList.length > 0 && (
+          <div className="flex flex-col gap-[4px]">
+            <Label htmlFor="command-app" className="text-[12px] text-muted-foreground">
+              App
+            </Label>
+            <Select
+              value={selectedApp ?? ''}
+              onValueChange={(val) => setSelectedApp(val || null)}
+            >
+              <SelectTrigger
+                id="command-app"
+                className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <SelectValue placeholder="Select app..." />
+              </SelectTrigger>
+              <SelectContent className="glass-panel border-border">
+                {appList.map((app) => (
+                  <SelectItem key={app} value={app}>
+                    {app}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
         {/* Theme dropdown — only when themes are available (per DB-05) */}
         {themeList.length > 0 && (
           <div className="flex flex-col gap-[4px]">
@@ -136,6 +174,33 @@ export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
                 {themeList.map((t) => (
                   <SelectItem key={t.name} value={t.name}>
                     {t.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {/* Index name dropdown — only when index names are available (per DB-05) */}
+        {indexList.length > 0 && (
+          <div className="flex flex-col gap-[4px]">
+            <Label htmlFor="command-index" className="text-[12px] text-muted-foreground">
+              Index
+            </Label>
+            <Select
+              value={selectedIndex ?? ''}
+              onValueChange={(val) => setSelectedIndex(val || null)}
+            >
+              <SelectTrigger
+                id="command-index"
+                className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <SelectValue placeholder="Select index..." />
+              </SelectTrigger>
+              <SelectContent className="glass-panel border-border">
+                {indexList.map((idx) => (
+                  <SelectItem key={idx} value={idx}>
+                    {idx}
                   </SelectItem>
                 ))}
               </SelectContent>
