@@ -70,6 +70,7 @@ class RunRequest(BaseModel):
 
     command: str    # e.g. "dash:studio:create"
     arguments: str  # raw argument string typed by the user
+    splunk_user: str = ""   # D-36: Splunk user identity for audit trail
 
 
 class AnswerRequest(BaseModel):
@@ -182,7 +183,7 @@ async def run_workflow(body: RunRequest, request: Request) -> dict:
         )
 
     manager: WorkflowSessionManager = request.app.state.session_manager
-    session = await manager.create_session(body.command, body.arguments)
+    session = await manager.create_session(body.command, body.arguments, splunk_user=body.splunk_user)
     return {"session_id": session.session_id, "status": session.status.value}
 
 

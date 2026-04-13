@@ -2,7 +2,7 @@ import { useEffect, useCallback, useState } from 'react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
-import { getRunHistory, saveRunHistory } from '@/lib/splunk'
+import { getRunHistory, saveRunHistory, getSplunkUser } from '@/lib/splunk'
 import type { CommandMeta, RunHistoryItem } from '@/stores/workflowStore'
 import { CommandPalette } from './CommandPalette'
 import { ArgumentInput } from './ArgumentInput'
@@ -144,13 +144,14 @@ export function WorkflowRunner() {
   const handleRun = async (command: string, args: string) => {
     setIsStarting(true)
     try {
+      const splunkUser = await getSplunkUser()
       const res = await fetch(`${gatewayUrl}/ui/run`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${authToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ command, arguments: args }),
+        body: JSON.stringify({ command, arguments: args, splunk_user: splunkUser }),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: 'Failed to start workflow' }))

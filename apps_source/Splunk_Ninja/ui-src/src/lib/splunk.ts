@@ -79,3 +79,26 @@ export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
     body: JSON.stringify(record),
   })
 }
+
+// ── Splunk User Identity (D-36) ──
+
+/**
+ * Extract the current Splunk username from the browser session.
+ * Uses the Splunk REST API authentication/current-context endpoint.
+ * Returns "unknown" if extraction fails (e.g., not running inside Splunk Web).
+ */
+export async function getSplunkUser(): Promise<string> {
+  try {
+    const res = await fetch(
+      '/en-US/splunkd/__raw/services/authentication/current-context?output_mode=json',
+      { credentials: 'include' }
+    )
+    if (!res.ok) return 'unknown'
+    const data = await res.json()
+    // Splunk REST response format: { entry: [{ content: { username: "admin" } }] }
+    const username = data?.entry?.[0]?.content?.username
+    return username || 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
