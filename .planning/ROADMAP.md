@@ -30,9 +30,9 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. All UI routes (pipeline, themes, logs, settings) are reachable via client-side navigation without full page reloads
 **Plans**: 3 plans
 Plans:
-- [ ] 01-01-PLAN.md — Gateway /ui/ APIRouter with CORS and health endpoint
-- [ ] 01-02-PLAN.md — React + Vite scaffold, Mako template, XML view, nav and KV Store schema
-- [ ] 01-03-PLAN.md — UI shell with sidebar, routing, health indicator, and settings form
+- [x] 01-01-PLAN.md — Gateway /ui/ APIRouter with CORS and health endpoint
+- [x] 01-02-PLAN.md — React + Vite scaffold, Mako template, XML view, nav and KV Store schema
+- [x] 01-03-PLAN.md — UI shell with sidebar, routing, health indicator, and settings form
 **UI hint**: yes
 
 ### Phase 2: Workflow Runner
