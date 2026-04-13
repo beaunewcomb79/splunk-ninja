@@ -40,3 +40,42 @@ export async function saveGatewayConfig(config: GatewayConfig): Promise<void> {
     }),
   })
 }
+
+// ── Run History (KV Store: ninja_workflow_runs) ──
+
+export interface RunHistoryRecord {
+  _key?: string
+  session_id: string
+  command: string
+  arguments?: string
+  status: string
+  started_at: string
+  finished_at?: string
+  duration_ms: number | null
+  output_files: string[]
+  error_message?: string
+}
+
+export async function getRunHistory(): Promise<RunHistoryRecord[]> {
+  try {
+    const res = await fetch(
+      `${KV_BASE}/ninja_workflow_runs?output_mode=json&sort=started_at&sort_dir=desc&count=50`,
+      { credentials: 'include' }
+    )
+    if (!res.ok) return []
+    const text = await res.text()
+    if (!text || text[0] !== '[') return []
+    return JSON.parse(text) as RunHistoryRecord[]
+  } catch {
+    return []
+  }
+}
+
+export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
+  await fetch(`${KV_BASE}/ninja_workflow_runs`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+  })
+}
