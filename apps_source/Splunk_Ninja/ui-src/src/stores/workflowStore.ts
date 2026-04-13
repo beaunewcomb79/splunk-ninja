@@ -129,7 +129,11 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
     }),
 
   appendLogLine: (line) =>
-    set((state) => ({ logLines: [...state.logLines, line] })),
+    set((state) => {
+      const updated = [...state.logLines, line]
+      // T-02-13: cap at 5000 lines to prevent unbounded memory growth
+      return { logLines: updated.length > 5000 ? updated.slice(-5000) : updated }
+    }),
 
   updateStep: (stepName, status, error) =>
     set((state) => ({
