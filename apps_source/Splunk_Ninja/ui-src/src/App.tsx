@@ -1,9 +1,41 @@
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { useEffect } from 'react'
+import { AppShell } from '@/components/layout/AppShell'
+import { PipelineView } from '@/views/PipelineView'
+import { ThemesView } from '@/views/ThemesView'
+import { LogsView } from '@/views/LogsView'
+import { SettingsView } from '@/views/SettingsView'
+import { useGatewayHealth } from '@/hooks/useGatewayHealth'
+import { useGatewayStore } from '@/stores/gatewayStore'
+import { getGatewayConfig } from '@/lib/splunk'
+
 function App() {
+  const setConfig = useGatewayStore((s) => s.setConfig)
+
+  // Load saved config from KV Store on mount
+  useEffect(() => {
+    getGatewayConfig().then((config) => {
+      if (config) {
+        setConfig(config.gateway_url || '', config.auth_token || '')
+      }
+    }).catch(() => {
+      // KV Store unavailable (e.g., not in Splunk context) — proceed with empty config
+    })
+  }, [setConfig])
+
+  // Start health polling
+  useGatewayHealth()
+
   return (
-    <div className="min-h-screen bg-[#141A1E] text-[#E8EEF2]">
-      <h1 className="p-6 text-lg font-semibold">Splunk Ninja Control Plane</h1>
-      <p className="px-6 text-sm text-[#8A9BA8]">React scaffold loaded. UI shell coming in Plan 03.</p>
-    </div>
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/pipeline" element={<PipelineView />} />
+        <Route path="/themes" element={<ThemesView />} />
+        <Route path="/logs" element={<LogsView />} />
+        <Route path="/settings" element={<SettingsView />} />
+        <Route path="*" element={<Navigate to="/pipeline" replace />} />
+      </Route>
+    </Routes>
   )
 }
 
