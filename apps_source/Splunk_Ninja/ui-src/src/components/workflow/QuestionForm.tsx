@@ -11,7 +11,25 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
-import type { QuestionPayload } from '@/stores/workflowStore'
+import { useWorkflowStore, type QuestionPayload, type ThemeData } from '@/stores/workflowStore'
+import { CarouselInline } from '@/components/themes/CarouselInline'
+
+// ── Theme question detection ──────────────────────────────────────────────
+
+/**
+ * Detect if a question is asking the user to pick a theme.
+ * A question is considered a theme question if any of its option labels
+ * matches a loaded theme name. Falls back to false if themeList is empty
+ * (graceful degradation — shows standard dropdown instead).
+ */
+function isThemeQuestion(
+  question: QuestionPayload['questions'][number],
+  themeList: ThemeData[],
+): boolean {
+  if (!question.options?.length || themeList.length === 0) return false
+  const themeNames = new Set(themeList.map((t) => t.name))
+  return question.options.some((o) => themeNames.has(o.label))
+}
 
 interface QuestionFormProps {
   question: QuestionPayload
@@ -21,6 +39,7 @@ interface QuestionFormProps {
 export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
   const [submitting, setSubmitting] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
+  const themeList = useWorkflowStore((s) => s.themeList)
 
   // Per-question state: singleSelect value, multiSelect selected set, textarea value
   const [singleSelects, setSingleSelects] = useState<Record<number, string>>({})
@@ -87,8 +106,18 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
             {q.question}
           </p>
 
-          {/* Render input variant based on options and multiSelect */}
-          {q.options && q.options.length > 0 ? (
+          {/* Render input variant: theme carousel, multi-select, single-select, or textarea */}
+          {q.options && q.options.length > 0 && isThemeQuestion(q, themeList) ? (
+            // Theme question — render carousel instead of dropdown
+            <CarouselInline
+              themes={themeList}
+              onSelect={(themeName) => {
+                if (themeName) {
+                  void onAnswer(question.tool_use_id, themeName)
+                }
+              }}
+            />
+          ) : q.options && q.options.length > 0 ? (
             q.multiSelect ? (
               // Multi-select checkboxes
               <div className="flex flex-col gap-[8px]">
