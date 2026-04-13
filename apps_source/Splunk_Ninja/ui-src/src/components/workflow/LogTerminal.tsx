@@ -1,6 +1,5 @@
 import { useRef, useEffect, useState } from 'react'
 import { ArrowDown } from 'lucide-react'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { useWorkflowStore } from '@/stores/workflowStore'
 
 interface LogTerminalProps {

@@ -1,4 +1,4 @@
-import { CommandMeta } from '@/stores/workflowStore'
+import type { CommandMeta } from '@/stores/workflowStore'
 
 interface CommandItemProps {
   command: CommandMeta

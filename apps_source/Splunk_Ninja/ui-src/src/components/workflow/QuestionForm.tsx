@@ -131,9 +131,9 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
               // Single-select dropdown
               <Select
                 value={singleSelects[idx] ?? ''}
-                onValueChange={(value) =>
-                  setSingleSelects((prev) => ({ ...prev, [idx]: value }))
-                }
+                onValueChange={(value) => {
+                  if (value !== null) setSingleSelects((prev) => ({ ...prev, [idx]: value }))
+                }}
               >
                 <SelectTrigger className="bg-[#272E34] border-[#2E373E] text-[#E8EEF2] w-full">
                   <SelectValue placeholder="Select an option..." />
@@ -151,6 +151,7 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
                   ))}
                 </SelectContent>
               </Select>
+
             )
           ) : (
             // Free-text textarea

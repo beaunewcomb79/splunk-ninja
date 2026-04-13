@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge'
-import { StepState, StepStatus } from '@/stores/workflowStore'
+import type { StepState, StepStatus } from '@/stores/workflowStore'
 
 interface StepItemProps {
   step: StepState

@@ -3,7 +3,7 @@ import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
 import { getRunHistory, saveRunHistory } from '@/lib/splunk'
-import type { CommandMeta } from '@/stores/workflowStore'
+import type { CommandMeta, RunHistoryItem } from '@/stores/workflowStore'
 import { CommandPalette } from './CommandPalette'
 import { ArgumentInput } from './ArgumentInput'
 import { StepList } from './StepList'
@@ -66,7 +66,7 @@ export function WorkflowRunner() {
   // ── Load / refresh run history ────────────────────────────────────────────
   useEffect(() => {
     getRunHistory()
-      .then((items) => setRunHistory(items))
+      .then((items) => setRunHistory(items as RunHistoryItem[]))
       .catch(() => {})
   }, [phase, setRunHistory])
 
