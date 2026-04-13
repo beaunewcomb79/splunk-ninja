@@ -18,7 +18,7 @@ export function Sidebar() {
       onMouseEnter={() => setCollapsed(false)}
       onMouseLeave={() => setCollapsed(true)}
       className={[
-        'fixed top-0 left-0 h-full z-40 flex flex-col glass-panel',
+        'fixed top-0 left-0 h-full z-40 flex flex-col bg-[#0B1520] border-r border-white/8',
         'transition-all duration-200 ease-in-out overflow-hidden',
         collapsed ? 'w-[56px]' : 'w-[220px]',
       ].join(' ')}
