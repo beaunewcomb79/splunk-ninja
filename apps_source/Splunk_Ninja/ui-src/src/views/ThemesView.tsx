@@ -1,7 +1,27 @@
+import { useWorkflowStore } from '@/stores/workflowStore'
+import { useThemeList } from '@/hooks/useThemeList'
+import { ThemeCarousel } from '@/components/themes/ThemeCarousel'
+
+/**
+ * Theme browser view — primary content for the Themes nav section.
+ * Fetches available themes from the gateway and displays them in a 3D carousel.
+ */
 export function ThemesView() {
+  useThemeList()
+  const themeList = useWorkflowStore((s) => s.themeList)
+
   return (
-    <div className="flex items-center justify-center pt-[48px]">
-      <p className="text-sm text-[#8A9BA8]">Theme browser coming in Phase 3.</p>
+    <div className="flex flex-col gap-[24px]">
+      {/* Header */}
+      <div>
+        <h1 className="text-[18px] font-semibold text-[#E8EEF2]">Theme Browser</h1>
+        <p className="text-[14px] text-[#8A9BA8] mt-[4px]">
+          Browse and preview dashboard themes.
+        </p>
+      </div>
+
+      {/* Carousel */}
+      <ThemeCarousel themes={themeList} />
     </div>
   )
 }
