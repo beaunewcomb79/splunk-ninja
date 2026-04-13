@@ -1,4 +1,4 @@
-import { ThemeData } from '@/stores/workflowStore'
+import type { ThemeData } from '@/stores/workflowStore'
 
 interface MiniDashPreviewProps {
   theme: ThemeData

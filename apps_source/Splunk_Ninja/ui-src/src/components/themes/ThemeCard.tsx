@@ -1,4 +1,4 @@
-import { ThemeData } from '@/stores/workflowStore'
+import type { ThemeData } from '@/stores/workflowStore'
 import { PaletteSwatch } from './PaletteSwatch'
 import { MiniDashPreview } from './MiniDashPreview'
 

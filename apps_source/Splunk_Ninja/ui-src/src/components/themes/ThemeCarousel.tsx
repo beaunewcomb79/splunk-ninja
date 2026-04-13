@@ -1,5 +1,5 @@
 import { useRef, useState, useCallback, useEffect } from 'react'
-import { ThemeData } from '@/stores/workflowStore'
+import type { ThemeData } from '@/stores/workflowStore'
 import { ThemeCard } from './ThemeCard'
 
 interface ThemeCarouselProps {
