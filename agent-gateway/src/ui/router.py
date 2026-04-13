@@ -139,6 +139,28 @@ async def list_agents(request: Request) -> list[dict]:
     return request.app.state.agents
 
 
+@ui_router.get("/themes", dependencies=[Depends(_verify_ui_token)])
+async def list_themes(request: Request) -> list[dict]:
+    """Return all available themes from themes/ directory (authenticated).
+
+    Reads all .json files from the project's themes/ directory, parses each,
+    and returns an array of theme objects for the React theme carousel (TH-01).
+    Skips files that fail to parse.
+    """
+    import pathlib
+
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    themes_dir = pathlib.Path(manager._project_root) / "themes"
+    result = []
+    for f in sorted(themes_dir.glob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            result.append(data)
+        except (json.JSONDecodeError, OSError):
+            pass
+    return result
+
+
 @ui_router.post("/run", dependencies=[Depends(_verify_ui_token)])
 async def run_workflow(body: RunRequest, request: Request) -> dict:
     """Start a new workflow session (authenticated).
