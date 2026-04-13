@@ -88,7 +88,11 @@ Plans:
   2. Below the carousel, each selected theme displays its original creation prompt (if available), stats, and metadata
   3. "Create" and "Browse" command buttons are present on the Themes page and open contextual workflow forms on click
   4. The Create form is constructed by inspecting the theme agent definition and create command, not by hardcoding fields
-**Plans**: TBD
+**Plans:** 3 plans
+Plans:
+- [ ] 08-01-PLAN.md — ThemeScrollStrip component (Apple-style horizontal scroll snap) and enlarged ThemeCard/MiniDashPreview (340x420)
+- [ ] 08-02-PLAN.md — ThemeMetaPanel with animated parallax metadata, ThemeData generation field, browse icon in CommandCard
+- [ ] 08-03-PLAN.md — ThemesView rewrite with 3-state machine, synthetic theme commands, agent introspection, and running state
 **UI hint**: yes
 
 ### Phase 9: Activity Dashboard Re-theme
@@ -111,5 +115,5 @@ Plans:
 | 5. Tech Debt & Settings | v1.1 | 0/2 | Not started | - |
 | 6. Glass Neumorphism Design System | v1.1 | 0/4 | Not started | - |
 | 7. Dashboards Page Restructure | v1.1 | 3/4 | In progress | - |
-| 8. Themes Page Restructure | v1.1 | 0/TBD | Not started | - |
+| 8. Themes Page Restructure | v1.1 | 0/3 | Not started | - |
 | 9. Activity Dashboard Re-theme | v1.1 | 0/TBD | Not started | - |
