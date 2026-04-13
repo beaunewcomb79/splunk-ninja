@@ -211,6 +211,9 @@ async def stream_session(
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
 
     async def event_generator():
+        # SSE comment to force response flush and confirm stream is open
+        yield ": stream-open\n\n"
+
         # Replay missed events if client reconnected with Last-Event-ID (GW-08)
         if last_event_id is not None:
             try:
@@ -221,7 +224,7 @@ async def stream_session(
                 yield format_sse(buffered_event)
 
         # Stream new events until client disconnects or session ends
-        while not await request.is_disconnected():
+        while True:
             try:
                 event = await asyncio.wait_for(session.event_queue.get(), timeout=15.0)
                 yield format_sse(event)
@@ -244,6 +247,7 @@ async def stream_session(
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
         },
     )
 

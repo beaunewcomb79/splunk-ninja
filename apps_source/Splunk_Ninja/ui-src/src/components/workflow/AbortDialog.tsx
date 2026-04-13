@@ -18,7 +18,7 @@ export function AbortDialog({ open, onConfirm, onCancel }: AbortDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onCancel() }}>
       <DialogContent
-        className="bg-[#1E2428] border-[#2E373E] max-w-[400px]"
+        className="bg-[#1E2428] border-[#2E373E] !max-w-[400px] !w-[400px]"
         showCloseButton={false}
       >
         <DialogHeader>

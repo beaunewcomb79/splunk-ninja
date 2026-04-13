@@ -250,12 +250,10 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
     try:
         session.process = await asyncio.create_subprocess_exec(
             "claude",
-            "--print",
+            "-p", prompt,
             "--verbose",
             "--output-format", "stream-json",
-            "--input-format", "stream-json",
             "--dangerously-skip-permissions",
-            prompt,
             cwd=project_root,
             stdout=asyncio.subprocess.PIPE,
             stdin=asyncio.subprocess.PIPE,
