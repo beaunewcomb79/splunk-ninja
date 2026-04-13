@@ -73,7 +73,7 @@ export function DeployButton({ jsonFile }: DeployButtonProps) {
         <Button
           type="button"
           onClick={() => { void handleDeploy() }}
-          className="bg-[#62929E] text-[#141A1E] hover:bg-[#85B0BB] text-[14px] font-semibold"
+          className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold"
         >
           <Upload className="h-4 w-4 mr-[4px]" />
           Deploy to Splunk
@@ -84,7 +84,7 @@ export function DeployButton({ jsonFile }: DeployButtonProps) {
         <Button
           type="button"
           disabled
-          className="bg-[#62929E] text-[#141A1E] text-[14px] font-semibold opacity-50 cursor-not-allowed"
+          className="bg-primary text-primary-foreground text-[14px] font-semibold opacity-50 cursor-not-allowed"
         >
           <Loader2 className="h-4 w-4 mr-[4px] animate-spin" />
           Deploying...
@@ -96,19 +96,19 @@ export function DeployButton({ jsonFile }: DeployButtonProps) {
           <Button
             type="button"
             disabled
-            className="bg-[#102C1E] border border-[#3DA97C] text-[#3DA97C] text-[14px] font-semibold cursor-default"
+            className="bg-[var(--color-status-connected)]/10 border border-[var(--color-status-connected)] text-[var(--color-status-connected)] text-[14px] font-semibold cursor-default"
           >
             <ExternalLink className="h-4 w-4 mr-[4px]" />
             Deployed
           </Button>
-          <p className="text-[12px] text-[#3DA97C]">
+          <p className="text-[12px] text-[var(--color-status-connected)]">
             Dashboard deployed.{' '}
             {deployUrl ? (
               <a
                 href={deployUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline hover:text-[#5AC997]"
+                className="underline hover:opacity-80"
               >
                 Open in Splunk.
               </a>
@@ -124,11 +124,11 @@ export function DeployButton({ jsonFile }: DeployButtonProps) {
           <Button
             type="button"
             onClick={() => { void handleDeploy() }}
-            className="bg-[#2C1010] border border-[#C0392B] text-[#C0392B] text-[14px] font-semibold hover:bg-[#3A1818]"
+            className="bg-destructive/10 border border-destructive text-destructive text-[14px] font-semibold hover:bg-destructive/20"
           >
             Deploy failed
           </Button>
-          <p className="text-[12px] text-[#C0392B]">
+          <p className="text-[12px] text-destructive">
             Deploy failed: {errorMessage}. Check the gateway logs.
           </p>
         </div>
