@@ -52,7 +52,12 @@ Plans:
   1. Every major surface (sidebar, cards, inputs, buttons, health dot) renders with a frosted glass / translucent appearance
   2. The color palette is visibly black, gray, ocean blue, and light gray — no legacy purple, green, or mismatched colors remain
   3. Opening each page (Dashboards, Themes, Settings, Logs) shows the new aesthetic without any unstyled or legacy-styled elements
-**Plans**: TBD
+**Plans:** 4 plans
+Plans:
+- [ ] 06-01-PLAN.md — CSS infrastructure: glass.css utilities, ocean blue token overrides, card.tsx ring removal
+- [ ] 06-02-PLAN.md — Hex replacement in layout, health, views, and settings components (10 files)
+- [ ] 06-03-PLAN.md — Hex replacement in workflow components (14 files)
+- [ ] 06-04-PLAN.md — Hex replacement in pipeline and theme components (8 files)
 **UI hint**: yes
 
 ### Phase 7: Dashboards Page Restructure
@@ -99,7 +104,7 @@ Plans:
 | 3. Visual Layer | v1.0 | 4/4 | Complete | 2026-04-13 |
 | 4. Observability | v1.0 | 2/2 | Complete | 2026-04-13 |
 | 5. Tech Debt & Settings | v1.1 | 0/2 | Not started | - |
-| 6. Glass Neumorphism Design System | v1.1 | 0/TBD | Not started | - |
+| 6. Glass Neumorphism Design System | v1.1 | 0/4 | Not started | - |
 | 7. Dashboards Page Restructure | v1.1 | 0/TBD | Not started | - |
 | 8. Themes Page Restructure | v1.1 | 0/TBD | Not started | - |
 | 9. Activity Dashboard Re-theme | v1.1 | 0/TBD | Not started | - |
