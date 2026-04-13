@@ -1,0 +1,185 @@
+{
+    "dataSources": {
+        "ds_base": {
+            "type": "ds.search",
+            "options": {
+                "query": "source=ninja:gateway sourcetype=ninja:activity event_type!=\"llm_usage\"\n| eval duration_s=duration_ms/1000",
+                "queryParameters": {
+                    "earliest": "$global_time.earliest$",
+                    "latest": "$global_time.latest$"
+                }
+            },
+            "name": "Activity Events Base"
+        },
+        "ds_runCounts": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| timechart span=1h count by agent_name"
+            },
+            "name": "Run Counts by Agent"
+        },
+        "ds_errorRate": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| stats count as total, count(eval(event_type=\"error\")) as errors\n| eval error_rate=round(errors/total*100, 1)\n| eval error_rate=if(isnotnull(error_rate), error_rate, 0)"
+            },
+            "name": "Error Rate"
+        },
+        "ds_errorTrend": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| timechart span=1h count(eval(event_type=\"error\")) as errors, count as total\n| eval error_rate=round(errors/total*100, 1)\n| fields _time error_rate"
+            },
+            "name": "Error Rate Trend"
+        },
+        "ds_avgDuration": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_base",
+                "query": "| search event_type=\"complete\"\n| stats avg(duration_s) as avg_duration_s by agent_name\n| eval avg_duration_s=round(avg_duration_s, 1)"
+            },
+            "name": "Avg Duration by Agent"
+        },
+        "ds_llmBase": {
+            "type": "ds.search",
+            "options": {
+                "query": "source=ninja:gateway sourcetype=ninja:activity event_type=\"llm_usage\"",
+                "queryParameters": {
+                    "earliest": "$global_time.earliest$",
+                    "latest": "$global_time.latest$"
+                }
+            },
+            "name": "LLM Usage Events Base"
+        },
+        "ds_llmTokens": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_llmBase",
+                "query": "| timechart span=1h sum(input_tokens) as \"Input Tokens\", sum(output_tokens) as \"Output Tokens\""
+            },
+            "name": "LLM Token Usage"
+        }
+    },
+    "visualizations": {
+        "viz_runCounts": {
+            "type": "splunk.line",
+            "dataSources": {
+                "primary": "ds_runCounts"
+            },
+            "title": "Agent Run Counts",
+            "options": {
+                "legendDisplay": "right",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleVisibility": "show",
+                "yAxisTitleText": "Run Count"
+            }
+        },
+        "viz_errorRate": {
+            "type": "splunk.singlevalue",
+            "dataSources": {
+                "primary": "ds_errorTrend"
+            },
+            "title": "Error Rate",
+            "options": {
+                "unit": "%",
+                "unitPosition": "after",
+                "numberPrecision": 1,
+                "sparklineDisplay": "below",
+                "trendDisplay": "percent",
+                "showSparklineAreaGraph": true
+            }
+        },
+        "viz_avgDuration": {
+            "type": "splunk.bar",
+            "dataSources": {
+                "primary": "ds_avgDuration"
+            },
+            "title": "Avg Duration by Command",
+            "options": {
+                "xAxisTitleText": "Command",
+                "yAxisTitleText": "Seconds",
+                "xAxisTitleVisibility": "show",
+                "yAxisTitleVisibility": "show",
+                "legendDisplay": "off"
+            }
+        },
+        "viz_llmTokens": {
+            "type": "splunk.area",
+            "dataSources": {
+                "primary": "ds_llmTokens"
+            },
+            "title": "LLM Token Usage",
+            "options": {
+                "stackMode": "stacked",
+                "legendDisplay": "right",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleVisibility": "show",
+                "yAxisTitleText": "Tokens",
+                "areaOpacity": 0.4
+            }
+        }
+    },
+    "inputs": {
+        "input_timerange": {
+            "type": "input.timerange",
+            "options": {
+                "token": "global_time",
+                "defaultValue": "-24h@h,now"
+            },
+            "title": "Time Range"
+        }
+    },
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "earliest": "$global_time.earliest$",
+                        "latest": "$global_time.latest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                { "layoutId": "layout_activity", "label": "Activity" }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_activity": {
+                "type": "grid",
+                "options": {},
+                "structure": [
+                    {
+                        "item": "viz_runCounts",
+                        "type": "block",
+                        "position": { "x": 0, "y": 0, "w": 720, "h": 250 }
+                    },
+                    {
+                        "item": "viz_errorRate",
+                        "type": "block",
+                        "position": { "x": 720, "y": 0, "w": 720, "h": 250 }
+                    },
+                    {
+                        "item": "viz_avgDuration",
+                        "type": "block",
+                        "position": { "x": 0, "y": 250, "w": 720, "h": 300 }
+                    },
+                    {
+                        "item": "viz_llmTokens",
+                        "type": "block",
+                        "position": { "x": 720, "y": 250, "w": 720, "h": 300 }
+                    }
+                ]
+            }
+        },
+        "globalInputs": ["input_timerange"]
+    },
+    "title": "Splunk Ninja Activity",
+    "description": "Agent execution telemetry — run counts, error rates, duration, and LLM token usage"
+}
