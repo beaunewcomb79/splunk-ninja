@@ -182,10 +182,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_cors_origins = get_settings().gateway.cors_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=get_settings().gateway.cors_origins,
-    allow_credentials=True,
+    allow_origins=_cors_origins,
+    allow_credentials=("*" not in _cors_origins),
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
