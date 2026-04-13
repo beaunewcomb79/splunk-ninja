@@ -90,9 +90,9 @@ Plans:
   4. The Create form is constructed by inspecting the theme agent definition and create command, not by hardcoding fields
 **Plans:** 3 plans
 Plans:
-- [ ] 08-01-PLAN.md — ThemeScrollStrip component (Apple-style horizontal scroll snap) and enlarged ThemeCard/MiniDashPreview (340x420)
-- [ ] 08-02-PLAN.md — ThemeMetaPanel with animated parallax metadata, ThemeData generation field, browse icon in CommandCard
-- [ ] 08-03-PLAN.md — ThemesView rewrite with 3-state machine, synthetic theme commands, agent introspection, and running state
+- [x] 08-01-PLAN.md — ThemeScrollStrip component (Apple-style horizontal scroll snap) and enlarged ThemeCard/MiniDashPreview (340x420)
+- [x] 08-02-PLAN.md — ThemeMetaPanel with animated parallax metadata, ThemeData generation field, browse icon in CommandCard
+- [x] 08-03-PLAN.md — ThemesView rewrite with 3-state machine, synthetic theme commands, agent introspection, and running state
 **UI hint**: yes
 
 ### Phase 9: Activity Dashboard Re-theme
