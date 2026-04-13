@@ -41,8 +41,8 @@
   5. Settings saved on one page load are present on the next page load, keyed to the logged-in Splunk username
 **Plans:** 2 plans
 Plans:
-- [ ] 05-01-PLAN.md — Fix duration_ms null, remove DeployButton dead prop, env-aware CORS
-- [ ] 05-02-PLAN.md — Per-user settings persistence via KV Store, wire /ui/agents to React UI
+- [x] 05-01-PLAN.md — Fix duration_ms null, remove DeployButton dead prop, env-aware CORS
+- [x] 05-02-PLAN.md — Per-user settings persistence via KV Store, wire /ui/agents to React UI
 
 ### Phase 6: Glass Neumorphism Design System
 **Goal**: A unified visual language — frosted glass panels, depth shadows, and ocean blue / black / gray gradients — is applied consistently across all UI surfaces
