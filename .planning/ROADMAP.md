@@ -64,7 +64,12 @@ Plans:
   2. When an agent enters "running" state its node plays a themed animation (construction site, blueprint review, paint studio, etc.) and shows an info bubble with the current action
   3. User can open the theme browser, spin the 3D carousel, and see each theme card's actual palette colors
   4. When the Theme Builder agent asks the user to choose a theme, the carousel appears as the question form and the selected theme is submitted as the answer
-**Plans**: TBD
+**Plans**: 4 plans
+Plans:
+- [ ] 03-01-PLAN.md — Install framer-motion, extend workflowStore, add /ui/themes endpoint, utility hooks
+- [ ] 03-02-PLAN.md — Pipeline DAG: PipelineNode, NodeConnector, InfoBubble, PipelineDAG container
+- [ ] 03-03-PLAN.md — Theme Carousel: PaletteSwatch, MiniDashPreview, ThemeCard, ThemeCarousel container
+- [ ] 03-04-PLAN.md — CarouselInline Q&A integration, QuestionForm theme detection, production build, visual verification
 **UI hint**: yes
 
 ### Phase 4: Observability
@@ -86,5 +91,5 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete | 2026-04-13 |
 | 2. Workflow Runner | 0/6 | Not started | - |
-| 3. Visual Layer | 0/TBD | Not started | - |
+| 3. Visual Layer | 0/4 | Not started | - |
 | 4. Observability | 0/TBD | Not started | - |
