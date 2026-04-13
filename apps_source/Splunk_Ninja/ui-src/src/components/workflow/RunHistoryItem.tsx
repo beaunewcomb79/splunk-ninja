@@ -42,19 +42,19 @@ const STATUS_STYLES: Record<
   { badge: string; label: string }
 > = {
   complete: {
-    badge: 'bg-[#102C1E] text-[#3DA97C] border border-[#183A28]',
+    badge: 'bg-[var(--color-step-complete)]/10 text-[var(--color-step-complete)] border border-[var(--color-step-complete)]/30',
     label: 'Complete',
   },
   error: {
-    badge: 'bg-[#2C1010] text-[#C0392B] border border-[#3A1818]',
+    badge: 'bg-destructive/10 text-destructive border border-destructive/30',
     label: 'Failed',
   },
   cancelled: {
-    badge: 'bg-[#272E34] text-[#4A5560] border border-[#2E373E]',
+    badge: 'bg-secondary text-muted-foreground border border-border',
     label: 'Aborted',
   },
   running: {
-    badge: 'bg-[#2C2010] text-[#D4891A] border border-[#3A2E18]',
+    badge: 'bg-[var(--color-step-running)]/10 text-[var(--color-step-running)] border border-[var(--color-step-running)]/30',
     label: 'Running',
   },
 }
@@ -66,17 +66,17 @@ export function RunHistoryItem({ run }: RunHistoryItemProps) {
   const duration = formatDuration(run.duration_ms)
 
   return (
-    <div className="flex items-center gap-[8px] py-[8px] border-b border-[#2E373E]">
+    <div className="flex items-center gap-[8px] py-[8px] border-b border-border">
       <Badge className={`text-[12px] ${statusStyle.badge}`}>
         {statusStyle.label}
       </Badge>
-      <span className="text-[14px] text-[#E8EEF2] flex-1 truncate">
+      <span className="text-[14px] text-foreground flex-1 truncate">
         {slug}
       </span>
       <div className="flex flex-col items-end gap-[2px] flex-shrink-0">
-        <span className="text-[12px] text-[#8A9BA8]">{relativeTime}</span>
+        <span className="text-[12px] text-muted-foreground">{relativeTime}</span>
         {duration && (
-          <span className="text-[12px] text-[#8A9BA8]">{duration}</span>
+          <span className="text-[12px] text-muted-foreground">{duration}</span>
         )}
       </div>
     </div>

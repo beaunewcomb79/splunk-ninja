@@ -7,12 +7,12 @@ export function RunHistory() {
 
   return (
     <div className="w-[280px] flex flex-col">
-      <h2 className="text-[14px] font-semibold text-[#E8EEF2] mb-[8px]">
+      <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">
         Recent Runs
       </h2>
       <ScrollArea className="flex-1">
         {runHistory.length === 0 ? (
-          <p className="text-[14px] text-[#4A5560]">
+          <p className="text-[14px] text-muted-foreground">
             No runs yet. Select a command and run a workflow to get started.
           </p>
         ) : (

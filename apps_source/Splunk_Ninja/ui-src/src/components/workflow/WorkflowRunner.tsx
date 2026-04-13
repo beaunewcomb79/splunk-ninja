@@ -217,11 +217,11 @@ export function WorkflowRunner() {
     <div className="flex flex-col gap-[24px]">
       {/* Header */}
       <div>
-        <h1 className="text-[18px] font-semibold text-[#E8EEF2]">Workflow Runner</h1>
-        <p className="text-[14px] text-[#8A9BA8] mt-[4px]">Select a command to start a workflow.</p>
+        <h1 className="text-[18px] font-semibold text-foreground">Workflow Runner</h1>
+        <p className="text-[14px] text-muted-foreground mt-[4px]">Select a command to start a workflow.</p>
       </div>
 
-      <Separator className="bg-[#2E373E]" />
+      <Separator className="bg-border" />
 
       {/* Top split: Command Palette (flex-1) + Run History (w-280px) */}
       <div className="flex gap-[24px]">
@@ -240,7 +240,7 @@ export function WorkflowRunner() {
         phase === 'paused' ||
         phase === 'complete' ||
         phase === 'error') && (
-        <div className="flex flex-col gap-[16px] bg-[#1E2428] border border-[#2E373E] rounded-md p-[24px]">
+        <div className="flex flex-col gap-[16px] glass-panel rounded-md p-[24px]">
           <StepList />
 
           <div className="relative">
@@ -270,8 +270,8 @@ export function WorkflowRunner() {
 
       {/* Error display — visible on error */}
       {phase === 'error' && errorMessage && (
-        <div className="bg-[#2C1010] border border-[#C0392B] rounded-md p-[16px]">
-          <p className="text-[14px] text-[#C0392B]">{errorMessage}</p>
+        <div className="bg-destructive/10 border border-destructive/40 rounded-md p-[16px]">
+          <p className="text-[14px] text-destructive">{errorMessage}</p>
         </div>
       )}
 

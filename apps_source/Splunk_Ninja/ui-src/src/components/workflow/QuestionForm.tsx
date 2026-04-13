@@ -84,25 +84,25 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
     <form
       ref={formRef}
       aria-label="Agent question"
-      className="bg-[#1E2428] border-2 border-[#62929E] rounded-md p-[24px]"
+      className="glass-panel border-2 border-ring rounded-md p-[24px]"
       onSubmit={(e) => {
         e.preventDefault()
         void handleSubmit()
       }}
     >
       {/* Paused banner */}
-      <p className="text-[12px] text-[#D4891A] mb-[8px]">
+      <p className="text-[12px] text-[var(--color-step-running)] mb-[8px]">
         Agent is waiting for your answer.
       </p>
 
       {question.questions.map((q, idx) => (
         <div key={idx} className="mb-[16px]">
           {/* Header */}
-          <p className="text-[14px] font-semibold text-[#E8EEF2] mb-[4px]">
+          <p className="text-[14px] font-semibold text-foreground mb-[4px]">
             {q.header}
           </p>
           {/* Question text */}
-          <p className="text-[14px] text-[#E8EEF2] mb-[16px]">
+          <p className="text-[14px] text-foreground mb-[16px]">
             {q.question}
           </p>
 
@@ -139,15 +139,15 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
                             }
                           })
                         }}
-                        className="mt-[2px] data-[state=checked]:bg-[#62929E] data-[state=checked]:border-[#62929E]"
+                        className="mt-[2px] data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                       />
                       <Label
                         htmlFor={`q${idx}-${option.label}`}
-                        className="flex flex-col text-[#E8EEF2] cursor-pointer"
+                        className="flex flex-col text-foreground cursor-pointer"
                       >
                         <span className="text-[14px]">{option.label}</span>
                         {option.description && (
-                          <span className="text-[12px] text-[#8A9BA8]">
+                          <span className="text-[12px] text-muted-foreground">
                             {option.description}
                           </span>
                         )}
@@ -164,15 +164,15 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
                   if (value !== null) setSingleSelects((prev) => ({ ...prev, [idx]: value }))
                 }}
               >
-                <SelectTrigger className="bg-[#272E34] border-[#2E373E] text-[#E8EEF2] w-full">
+                <SelectTrigger className="glass-input border-border text-foreground w-full">
                   <SelectValue placeholder="Select an option..." />
                 </SelectTrigger>
-                <SelectContent className="bg-[#1E2428] border-[#2E373E]">
+                <SelectContent className="glass-panel border-border">
                   {q.options.map((option) => (
                     <SelectItem key={option.label} value={option.label}>
                       <span>{option.label}</span>
                       {option.description && (
-                        <span className="text-[12px] text-[#8A9BA8] ml-[8px]">
+                        <span className="text-[12px] text-muted-foreground ml-[8px]">
                           {option.description}
                         </span>
                       )}
@@ -190,7 +190,7 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
                 setTextValues((prev) => ({ ...prev, [idx]: e.target.value }))
               }
               placeholder="Type your answer..."
-              className="bg-[#272E34] border-[#2E373E] text-[#E8EEF2] font-mono text-[13px]"
+              className="glass-input border-border text-foreground font-mono text-[13px]"
               disabled={submitting}
             />
           )}
@@ -201,7 +201,7 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
       <Button
         type="submit"
         disabled={submitting}
-        className="bg-[#62929E] text-[#141A1E] hover:bg-[#85B0BB] text-[14px] font-semibold"
+        className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold"
       >
         {submitting && <Loader2 className="h-4 w-4 animate-spin mr-[4px]" />}
         Submit Answer

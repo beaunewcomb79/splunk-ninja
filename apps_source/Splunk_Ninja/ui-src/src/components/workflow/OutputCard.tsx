@@ -22,9 +22,9 @@ export function OutputCard({ files }: OutputCardProps) {
   const jsonFile = files.find((f) => f.endsWith('.json'))
 
   return (
-    <Card className="bg-[#1E2428] border-[#2E373E]">
+    <Card className="glass-panel">
       <CardHeader className="pb-[8px]">
-        <CardTitle className="text-[14px] font-semibold text-[#E8EEF2]">
+        <CardTitle className="text-[14px] font-semibold text-foreground">
           Output
         </CardTitle>
       </CardHeader>
@@ -35,7 +35,7 @@ export function OutputCard({ files }: OutputCardProps) {
               key={filePath}
               className="flex items-center justify-between py-[4px]"
             >
-              <span className="text-[13px] font-mono text-[#E8EEF2] truncate mr-[8px]">
+              <span className="text-[13px] font-mono text-foreground truncate mr-[8px]">
                 {filePath}
               </span>
               <div className="relative flex-shrink-0">
@@ -44,13 +44,13 @@ export function OutputCard({ files }: OutputCardProps) {
                   variant="ghost"
                   size="sm"
                   onClick={() => { void handleCopy(filePath) }}
-                  className="text-[#8A9BA8] hover:text-[#E8EEF2] h-[28px] px-[8px]"
+                  className="text-muted-foreground hover:text-foreground h-[28px] px-[8px]"
                   title={copiedFile === filePath ? 'Copied!' : 'Copy path'}
                 >
                   {copiedFile === filePath ? (
                     <>
-                      <Check className="h-[14px] w-[14px] text-[#3DA97C]" />
-                      <span className="text-[12px] ml-[4px] text-[#3DA97C]">Copied!</span>
+                      <Check className="h-[14px] w-[14px] text-[var(--color-status-connected)]" />
+                      <span className="text-[12px] ml-[4px] text-[var(--color-status-connected)]">Copied!</span>
                     </>
                   ) : (
                     <>

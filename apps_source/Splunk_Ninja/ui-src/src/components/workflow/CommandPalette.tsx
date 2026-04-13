@@ -21,10 +21,10 @@ export function CommandPalette() {
 
   return (
     <div className="flex flex-col gap-[8px]">
-      <h2 className="text-[14px] font-semibold text-[#E8EEF2]">Dashboard Commands</h2>
+      <h2 className="text-[14px] font-semibold text-foreground">Dashboard Commands</h2>
 
       {commands.length === 0 ? (
-        <p className="text-[14px] text-[#4A5560]">
+        <p className="text-[14px] text-muted-foreground">
           No commands available. Check that the gateway is connected.
         </p>
       ) : (

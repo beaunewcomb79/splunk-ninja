@@ -34,11 +34,11 @@ export function LogTerminal({ dimmed = false }: LogTerminalProps) {
 
   return (
     <div className="flex flex-col">
-      <h2 className="text-[14px] font-semibold text-[#E8EEF2] mb-[8px]">Agent Output</h2>
+      <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">Agent Output</h2>
 
       <div
         className={[
-          'relative h-[200px] bg-[#141A1E] border border-[#2E373E] rounded-md overflow-hidden',
+          'relative h-[200px] bg-app-gradient border border-border rounded-md overflow-hidden',
           dimmed ? 'opacity-40 pointer-events-none' : '',
         ].join(' ')}
         role="log"
@@ -52,7 +52,7 @@ export function LogTerminal({ dimmed = false }: LogTerminalProps) {
           className="h-full overflow-y-auto"
         >
           {logLines.length === 0 ? (
-            <p className="text-[13px] text-[#4A5560] font-mono px-[16px] pt-[16px]">
+            <p className="text-[13px] text-[var(--color-step-idle)] font-mono px-[16px] pt-[16px]">
               Waiting for agent output...
             </p>
           ) : (
@@ -62,7 +62,7 @@ export function LogTerminal({ dimmed = false }: LogTerminalProps) {
                   key={idx}
                   className={[
                     'font-mono text-[13px] leading-[20px] px-[16px]',
-                    line.startsWith('[tool]') ? 'text-[#8A9BA8]' : 'text-[#E8EEF2]',
+                    line.startsWith('[tool]') ? 'text-muted-foreground' : 'text-foreground',
                   ].join(' ')}
                 >
                   {line}
@@ -77,7 +77,7 @@ export function LogTerminal({ dimmed = false }: LogTerminalProps) {
           <button
             type="button"
             onClick={jumpToLatest}
-            className="absolute bottom-[8px] right-[8px] bg-[#272E34] text-[#8A9BA8] text-[12px] px-[8px] py-[4px] rounded-full cursor-pointer hover:bg-[#2E373E] flex items-center gap-[4px] transition-colors"
+            className="absolute bottom-[8px] right-[8px] bg-secondary text-muted-foreground text-[12px] px-[8px] py-[4px] rounded-full cursor-pointer hover:bg-secondary/80 flex items-center gap-[4px] transition-colors"
             aria-label="Jump to latest log output"
           >
             <ArrowDown className="h-3 w-3" />

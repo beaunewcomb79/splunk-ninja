@@ -6,17 +6,17 @@ interface StepItemProps {
 }
 
 const DOT_COLOR: Record<StepStatus, string> = {
-  idle: 'bg-[#4A5560]',
-  running: 'bg-[#D4891A] animate-health-pulse',
-  complete: 'bg-[#3DA97C]',
-  error: 'bg-[#C0392B]',
+  idle: 'bg-[var(--color-step-idle)]',
+  running: 'bg-[var(--color-step-running)] animate-health-pulse',
+  complete: 'bg-[var(--color-step-complete)]',
+  error: 'bg-[var(--color-step-error)]',
 }
 
 const BADGE_CLASS: Record<StepStatus, string> = {
-  idle: 'bg-[#272E34] text-[#4A5560] border-[#2E373E]',
-  running: 'bg-[#2C2010] text-[#D4891A] border-[#3A2E18]',
-  complete: 'bg-[#102C1E] text-[#3DA97C] border-[#183A28]',
-  error: 'bg-[#2C1010] text-[#C0392B] border-[#3A1818]',
+  idle: 'bg-secondary text-[var(--color-step-idle)] border-border',
+  running: 'bg-[var(--color-step-running)]/10 text-[var(--color-step-running)] border-[var(--color-step-running)]/30',
+  complete: 'bg-[var(--color-step-complete)]/10 text-[var(--color-step-complete)] border-[var(--color-step-complete)]/30',
+  error: 'bg-destructive/10 text-destructive border-destructive/30',
 }
 
 const BADGE_LABEL: Record<StepStatus, string> = {
@@ -47,7 +47,7 @@ export function StepItem({ step }: StepItemProps) {
         <span
           className={[
             'flex-1 text-[14px] leading-[1.5]',
-            step.status === 'idle' ? 'text-[#4A5560]' : 'text-[#E8EEF2]',
+            step.status === 'idle' ? 'text-[var(--color-step-idle)]' : 'text-foreground',
           ].join(' ')}
         >
           {step.name}
@@ -66,7 +66,7 @@ export function StepItem({ step }: StepItemProps) {
 
       {/* Inline error message (WF-11) */}
       {step.status === 'error' && step.error && (
-        <p className="text-[12px] text-[#C0392B] pl-[16px] leading-[1.4]">
+        <p className="text-[12px] text-destructive pl-[16px] leading-[1.4]">
           {step.error}
         </p>
       )}

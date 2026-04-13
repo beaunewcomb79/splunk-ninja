@@ -9,7 +9,7 @@ export function AbortButton({ onClick }: AbortButtonProps) {
     <Button
       type="button"
       onClick={onClick}
-      className="bg-transparent border border-[#C0392B] text-[#C0392B] hover:bg-[#2C1010] text-[14px]"
+      className="bg-transparent border border-destructive text-destructive hover:bg-destructive/10 text-[14px]"
     >
       Abort Workflow
     </Button>
