@@ -30,28 +30,28 @@ export function MiniDashPreview({ theme }: MiniDashPreviewProps) {
 
   return (
     <div
-      style={{ backgroundColor: dashBg, padding: 8, borderRadius: 4 }}
+      style={{ backgroundColor: dashBg, padding: 12, borderRadius: 4 }}
       className="flex flex-col gap-[4px] overflow-hidden"
     >
       {/* KPI Row — two side-by-side mock single values */}
       <div className="flex flex-row gap-[4px]">
         <div
-          style={{ backgroundColor: panelBg, flex: 1, padding: '4px 6px', borderRadius: 3 }}
+          style={{ backgroundColor: panelBg, flex: 1, padding: '6px 8px', borderRadius: 3 }}
         >
-          <div style={{ color: color0, fontSize: 11, fontWeight: 700, lineHeight: 1 }}>
+          <div style={{ color: color0, fontSize: 14, fontWeight: 700, lineHeight: 1 }}>
             99.9%
           </div>
-          <div style={{ color: positiveColor, fontSize: 8, marginTop: 1 }}>
+          <div style={{ color: positiveColor, fontSize: 10, marginTop: 1 }}>
             ↑ 2.1
           </div>
         </div>
         <div
-          style={{ backgroundColor: panelBg, flex: 1, padding: '4px 6px', borderRadius: 3 }}
+          style={{ backgroundColor: panelBg, flex: 1, padding: '6px 8px', borderRadius: 3 }}
         >
-          <div style={{ color: color1, fontSize: 11, fontWeight: 700, lineHeight: 1 }}>
+          <div style={{ color: color1, fontSize: 14, fontWeight: 700, lineHeight: 1 }}>
             1,204
           </div>
-          <div style={{ color: negativeColor, fontSize: 8, marginTop: 1 }}>
+          <div style={{ color: negativeColor, fontSize: 10, marginTop: 1 }}>
             ↓ 0.3
           </div>
         </div>
@@ -59,7 +59,7 @@ export function MiniDashPreview({ theme }: MiniDashPreviewProps) {
 
       {/* Sparkline/Bar Chart — thin vertical bars of varying heights */}
       <div
-        style={{ backgroundColor: panelBg, borderRadius: 3, padding: '4px 6px', height: 32 }}
+        style={{ backgroundColor: panelBg, borderRadius: 3, padding: '6px 8px', height: 48 }}
         className="flex flex-row items-end gap-[2px]"
       >
         {BAR_HEIGHTS.map((height, i) => (
@@ -88,7 +88,7 @@ export function MiniDashPreview({ theme }: MiniDashPreviewProps) {
               key={i}
               style={{
                 flex: 1,
-                height: 8,
+                height: 12,
                 color: secondaryText,
                 borderRight: i < 2 ? `1px solid ${dashBg}` : undefined,
               }}
@@ -107,7 +107,7 @@ export function MiniDashPreview({ theme }: MiniDashPreviewProps) {
                 key={colIdx}
                 style={{
                   flex: 1,
-                  height: 7,
+                  height: 10,
                   color: primaryText,
                   borderRight: colIdx < 2 ? `1px solid ${dashBg}` : undefined,
                   borderTop: `1px solid ${dashBg}`,
