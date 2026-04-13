@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { PipelineNode } from './PipelineNode'
 import { NodeConnector } from './NodeConnector'
-import { InfoBubble } from './InfoBubble'
+import { ChatBubble } from './ChatBubble'
 
 // ── Agent Icon Map (per UI-SPEC) ─────────────────────────────────────────────
 
@@ -21,7 +21,7 @@ const AGENT_ICONS: Record<string, LucideIcon> = {
 
 /**
  * Pipeline DAG — renders 6 agent nodes in a horizontal row with animated
- * connectors and live InfoBubbles on the currently running node.
+ * connectors and live ChatBubbles on the currently running node.
  *
  * Reads steps from workflowStore (D-31 — no hardcoded steps).
  * Each PipelineNode is connected to the next by a NodeConnector that
@@ -64,14 +64,14 @@ export function PipelineDAG() {
                 {/* Connector between previous and current node */}
                 {index > 0 && <NodeConnector active={connectorActive} />}
 
-                {/* Node with optional InfoBubble for running state */}
+                {/* Node with optional ChatBubble for running state */}
                 <PipelineNode step={step} icon={Icon}>
                   <AnimatePresence>
                     {isRunning && step.actionText && (
-                      <InfoBubble
-                        key={`infobubble-${step.name}`}
-                        actionText={step.actionText}
-                        startedAt={step.runningStartedAt ?? null}
+                      <ChatBubble
+                        key={`chatbubble-${step.name}`}
+                        agentName={step.name}
+                        message={step.actionText ?? ''}
                       />
                     )}
                   </AnimatePresence>

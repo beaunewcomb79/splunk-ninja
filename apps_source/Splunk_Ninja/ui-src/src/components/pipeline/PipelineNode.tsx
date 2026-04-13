@@ -104,9 +104,6 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
 
   return (
     <div className="relative flex flex-col items-center gap-[8px]">
-      {/* InfoBubble slot — renders above node via absolute positioning */}
-      {children}
-
       {/* Node circle */}
       <motion.div
         role="img"
@@ -173,6 +170,9 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
       >
         {step.name}
       </span>
+
+      {/* ChatBubble slot — renders below node via absolute positioning */}
+      {children}
     </div>
   )
 }
