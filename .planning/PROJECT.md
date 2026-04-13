@@ -31,19 +31,19 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - [x] Gateway `/ui/` router with CORS, health endpoint, bearer auth — Validated in Phase 1: Foundation
 - [x] Setup page in Splunk app for gateway endpoint + auth token configuration — Validated in Phase 1: Foundation
 - [x] React + Vite scaffold embedded in Splunk app via Mako template — Validated in Phase 1: Foundation
-- [ ] Gateway API that brokers between React UI and Claude Code agents (beyond /ui/ foundation)
-- [ ] Interactive workflow runner — kick off commands, present agent questions in UI, collect answers
-- [ ] Real-time progress bars and status indicators for running workflows
+- [x] Gateway API with SSE streaming, session management, agent/command introspection — Validated in Phase 2: Workflow Runner
+- [x] Interactive workflow runner — command palette, run lifecycle, Q&A, abort, deploy — Validated in Phase 2: Workflow Runner
+- [x] Real-time step-level status via SSE with 15s heartbeat — Validated in Phase 2: Workflow Runner
+- [x] Agent introspection — dynamically discovers agents from .claude/agents/*.md — Validated in Phase 2: Workflow Runner
+- [x] Command introspection — discovers dash:studio/* commands from .claude/commands/ — Validated in Phase 2: Workflow Runner
+- [x] SSE channel for real-time agent status streaming with 500-event replay buffer — Validated in Phase 2: Workflow Runner
+- [x] 15s heartbeat keepalive on SSE stream — Validated in Phase 2: Workflow Runner
 - [ ] Animated pipeline viewer — dashboard agents as themed scenes (construction site for Builder, etc.)
 - [ ] Info bubbles on pipeline nodes showing agent activity, current step, outputs
-- [ ] Agent introspection — dynamically discover agent capabilities from definitions
-- [ ] Command introspection — surface all dashboard commands and their parameters to the UI
 - [ ] 3D theme carousel — browse and preview existing themes visually
 - [ ] Theme preview — render sample dashboard panels with selected theme colors
 - [ ] HEC logging pipeline — capture all agent activity, LLM calls, system events to Splunk
 - [ ] System activity dashboard — visualize agent logs, LLM gateway logs, error rates, usage metrics
-- [ ] WebSocket or SSE channel for real-time agent status streaming
-- [ ] Regular heartbeat mechanism from gateway — UI always knows agent liveness, not just event-driven
 
 ### Out of Scope
 
