@@ -43,7 +43,26 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 
 ### Active
 
-(None — next milestone requirements to be defined via `/gsd-new-milestone`)
+- [ ] Glass neumorphism visual redesign (black/gray/ocean blue/light gray)
+- [ ] Dashboards page: command grid with animated fly-out transitions and contextual forms
+- [ ] Pipeline DAG: chat bubbles over agent icons, elegant message parsing, formatted log
+- [ ] Themes page: larger carousel, metadata display, command buttons (Create/Browse)
+- [ ] Settings persistence: per-user KV Store entries with Splunk username
+- [ ] Activity dashboard re-themed with Modern Slate + Absolute layout
+- [ ] Tech debt: fix duration_ms, remove dead props, wire /ui/agents, CORS config
+
+## Current Milestone: v1.1 Polish & Refinement
+
+**Goal:** Redesign the UI with glass neumorphism aesthetic, restructure Dashboards and Themes pages with command grids and animated transitions, improve agent communication UX with chat bubbles and elegant message parsing, fix settings persistence, and re-theme the activity dashboard.
+
+**Target features:**
+- Glass neumorphism redesign (black, gray, ocean blue, light gray gradients)
+- Dashboards page with command grid, fly-out animation, contextual forms
+- Enhanced pipeline DAG with chat bubbles and formatted agent messages
+- Themes page with larger carousel, metadata, and Create/Browse commands
+- Per-user settings persistence via KV Store
+- Activity dashboard with Modern Slate theme
+- Tech debt cleanup from v1.0 audit
 
 ### Out of Scope
 

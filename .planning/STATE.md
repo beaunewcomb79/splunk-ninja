@@ -1,34 +1,34 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.0
-milestone_name: milestone
-status: executing
-stopped_at: Phase 2 UI-SPEC approved
-last_updated: "2026-04-13T07:12:00.510Z"
+milestone: v1.1
+milestone_name: Polish & Refinement
+status: defining_requirements
+stopped_at: Milestone v1.1 started
+last_updated: "2026-04-13T07:30:00.000Z"
 last_activity: 2026-04-13
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 15
-  completed_plans: 15
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-04-12)
+See: .planning/PROJECT.md (updated 2026-04-13)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** Phase 04 — observability
+**Current focus:** Defining requirements for v1.1
 
 ## Current Position
 
-Phase: 04
-Plan: Not started
-Status: Executing Phase 04
-Last activity: 2026-04-13
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-04-13 — Milestone v1.1 started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -36,23 +36,9 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 15
+- Total plans completed: 0
 - Average duration: —
 - Total execution time: 0 hours
-
-**By Phase:**
-
-| Phase | Plans | Total | Avg/Plan |
-|-------|-------|-------|----------|
-| 01 | 3 | - | - |
-| 02 | 6 | - | - |
-| 03 | 4 | - | - |
-| 04 | 2 | - | - |
-
-**Recent Trend:**
-
-- Last 5 plans: —
-- Trend: —
 
 *Updated after each plan completion*
 
@@ -63,9 +49,13 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- Init: Gateway API extends existing FastAPI (not a new service) — proven pattern from ML Agent Gateway
-- Init: React loads standalone via `appserver/static/` — no RequireJS, no SplunkJS SDK (CSP constraint)
-- Init: Dashboard agents only for v1 — ML suite UI deferred to v2
+- v1.0: Gateway API extends existing FastAPI — proven pattern
+- v1.0: React loads standalone via appserver/static/ — CSP-safe
+- v1.0: SSE over WebSocket — simpler, works with proxies
+- v1.0: Framer Motion import from 'framer-motion' (not '/react')
+- v1.1: Glass neumorphism redesign — user request
+- v1.1: Rename Pipeline to Dashboards — user request
+- v1.1: Per-user settings persistence via KV Store
 
 ### Pending Todos
 
@@ -73,11 +63,11 @@ None yet.
 
 ### Blockers/Concerns
 
-- Phase 1: CSP enforcement in Splunk 9.4+ must be validated early — inline scripts/styles will silently fail
-- Phase 2: SSE connection limit (6 per origin on HTTP/1.1) — gateway must use HTTP/2 or single multiplexed stream
+- KV Store settings not persisting — needs investigation and fix in v1.1
+- CORS wildcard in dev — needs specific origins for production
 
 ## Session Continuity
 
-Last session: 2026-04-13T03:09:55.485Z
-Stopped at: Phase 2 UI-SPEC approved
-Resume file: .planning/phases/02-workflow-runner/02-UI-SPEC.md
+Last session: 2026-04-13T07:30:00.000Z
+Stopped at: Milestone v1.1 started
+Resume file: .planning/PROJECT.md
