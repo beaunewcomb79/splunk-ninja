@@ -54,10 +54,10 @@ Plans:
   3. Opening each page (Dashboards, Themes, Settings, Logs) shows the new aesthetic without any unstyled or legacy-styled elements
 **Plans:** 4 plans
 Plans:
-- [ ] 06-01-PLAN.md — CSS infrastructure: glass.css utilities, ocean blue token overrides, card.tsx ring removal
-- [ ] 06-02-PLAN.md — Hex replacement in layout, health, views, and settings components (10 files)
-- [ ] 06-03-PLAN.md — Hex replacement in workflow components (14 files)
-- [ ] 06-04-PLAN.md — Hex replacement in pipeline and theme components (8 files)
+- [x] 06-01-PLAN.md — CSS infrastructure: glass.css utilities, ocean blue token overrides, card.tsx ring removal
+- [x] 06-02-PLAN.md — Hex replacement in layout, health, views, and settings components (10 files)
+- [x] 06-03-PLAN.md — Hex replacement in workflow components (14 files)
+- [x] 06-04-PLAN.md — Hex replacement in pipeline and theme components (8 files)
 **UI hint**: yes
 
 ### Phase 7: Dashboards Page Restructure
