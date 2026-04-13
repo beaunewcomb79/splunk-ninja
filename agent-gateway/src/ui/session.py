@@ -1,0 +1,497 @@
+"""
+Workflow session manager — manages Claude CLI subprocess lifecycle for the UI workflow runner.
+
+Provides:
+  WorkflowStatus  — enum of possible session states
+  SessionInfo     — dataclass holding all per-session state (subprocess, event queue, Q&A gate)
+  WorkflowSessionManager — enforces single-session lifecycle, spawns agent subprocess
+  _run_agent_task — core subprocess lifecycle (spawns claude CLI, routes stream-json to SSE)
+  _stream_with_watchdog — async generator with 60-second hung-process timeout (Python 3.9 safe)
+  _enqueue_event  — append to buffer + queue for SSE dispatch
+  format_sse      — formats event dict as RFC 8895 SSE text
+  PIPELINE_STEPS  — canonical pipeline stage names for step detection
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+import uuid
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any
+
+logger = logging.getLogger("ninja.ui.session")
+
+# ── Constants ────────────────────────────────────────────────────────────────
+
+PIPELINE_STEPS = ["Builder", "Optimizer", "Viz Tuner", "Theme Builder", "Validator", "Deploy"]
+
+# Regex to extract dashboard file paths from agent result text
+_FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
+
+
+# ── Enums ────────────────────────────────────────────────────────────────────
+
+class WorkflowStatus(str, Enum):
+    """Status of a workflow session."""
+
+    RUNNING = "running"
+    PAUSED_FOR_QUESTION = "paused"
+    COMPLETE = "complete"
+    ERROR = "error"
+    CANCELLED = "cancelled"
+
+
+# ── SessionInfo ──────────────────────────────────────────────────────────────
+
+@dataclass
+class SessionInfo:
+    """Holds all per-session state for one running workflow.
+
+    Created on POST /ui/run, destroyed on completion / abort / error.
+    """
+
+    session_id: str
+    command: str            # e.g. "dash:studio:create"
+    arguments: str          # raw argument string from user
+    started_at: datetime
+    status: WorkflowStatus = WorkflowStatus.RUNNING
+    process: asyncio.subprocess.Process | None = None  # type: ignore[type-arg]
+    event_queue: asyncio.Queue = field(default_factory=asyncio.Queue)  # type: ignore[type-arg]
+    event_buffer: deque = field(default_factory=lambda: deque(maxlen=500))
+    event_counter: int = 0
+    # Q&A gate — cleared by session, set when answer arrives
+    qa_event: asyncio.Event = field(default_factory=asyncio.Event)
+    pending_question: dict | None = None    # AskUserQuestion payload awaiting answer
+    finished_at: datetime | None = None
+    output_files: list[str] = field(default_factory=list)
+    error_message: str | None = None
+    current_step: str | None = None         # current pipeline stage name
+
+
+# ── SSE helpers ──────────────────────────────────────────────────────────────
+
+def format_sse(event: dict) -> str:
+    """Format an event dict as an RFC 8895 Server-Sent Event string.
+
+    Args:
+        event: Dict with at minimum ``id``, ``type``, and additional payload keys.
+
+    Returns:
+        Multi-line string ending with double newline for SSE framing.
+
+    Example::
+
+        format_sse({"id": 1, "type": "heartbeat", "ts": 0})
+        # -> "id: 1\\nevent: heartbeat\\ndata: {json}\\n\\n"
+    """
+    event_id = event.get("id", "")
+    event_type = event.get("type", "message")
+    data = json.dumps(event)
+    return f"id: {event_id}\nevent: {event_type}\ndata: {data}\n\n"
+
+
+# ── Event queue helpers ──────────────────────────────────────────────────────
+
+async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -> None:
+    """Increment counter, build event dict, append to buffer and put in queue.
+
+    Args:
+        session:    The active SessionInfo.
+        event_type: One of: progress, question, tool_use, heartbeat, complete, error.
+        payload:    Type-specific fields merged into the event dict.
+    """
+    session.event_counter += 1
+    event = {
+        "id": session.event_counter,
+        "type": event_type,
+        "session_id": session.session_id,
+        "ts": time.time(),
+        **payload,
+    }
+    session.event_buffer.append(event)
+    await session.event_queue.put(event)
+
+
+# ── Watchdog stream reader ────────────────────────────────────────────────────
+
+async def _stream_with_watchdog(stdout: Any, timeout: int = 60):
+    """Async generator that yields lines from stdout with a hung-process timeout.
+
+    Uses ``asyncio.wait_for`` (not ``asyncio.timeout``) for Python 3.9 compatibility.
+
+    Args:
+        stdout:  StreamReader from an asyncio subprocess.
+        timeout: Seconds of silence before TimeoutError is raised.
+
+    Yields:
+        Decoded, stripped lines (skips empty lines at EOF break).
+
+    Raises:
+        asyncio.TimeoutError: If no line is received within ``timeout`` seconds.
+    """
+    while True:
+        try:
+            raw = await asyncio.wait_for(stdout.readline(), timeout=timeout)
+        except asyncio.TimeoutError:
+            raise
+
+        if not raw:
+            # EOF
+            break
+
+        line = raw.decode("utf-8", errors="replace").strip()
+        if line:
+            yield line
+
+
+# ── Stream-json routing ──────────────────────────────────────────────────────
+
+async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
+    """Route one parsed stream-json line to the appropriate SSE event type.
+
+    Handles:
+      - assistant/text      → progress event (also updates current_step)
+      - assistant/tool_use  → question (AskUserQuestion) or tool_use event
+      - result              → complete or error event
+    """
+    msg_type = data.get("type")
+
+    if msg_type == "assistant":
+        content_list = data.get("message", {}).get("content", [])
+        for item in content_list:
+            item_type = item.get("type")
+
+            if item_type == "text":
+                text_content = item.get("text", "")
+                # Detect pipeline stage keywords to update current_step
+                for step in PIPELINE_STEPS:
+                    if step in text_content:
+                        session.current_step = step
+                        break
+                await _enqueue_event(
+                    session,
+                    "progress",
+                    {"step": session.current_step, "message": text_content},
+                )
+
+            elif item_type == "tool_use":
+                tool_name = item.get("name", "")
+                tool_id = item.get("id", "")
+                tool_input = item.get("input", {})
+
+                if tool_name == "AskUserQuestion":
+                    # Suspend the readline loop and wait for user answer
+                    session.status = WorkflowStatus.PAUSED_FOR_QUESTION
+                    session.pending_question = {
+                        "tool_use_id": tool_id,
+                        "questions": tool_input.get("questions", []),
+                    }
+                    session.qa_event.clear()
+                    await _enqueue_event(
+                        session,
+                        "question",
+                        {
+                            "tool_use_id": tool_id,
+                            "questions": tool_input.get("questions", []),
+                        },
+                    )
+                    # Block the readline loop until inject_answer sets the event (D-07)
+                    await session.qa_event.wait()
+                else:
+                    await _enqueue_event(
+                        session,
+                        "tool_use",
+                        {
+                            "tool": tool_name,
+                            "input": str(tool_input)[:200],
+                        },
+                    )
+
+    elif msg_type == "result":
+        is_error = data.get("is_error", False)
+        subtype = data.get("subtype", "")
+        if is_error or subtype == "error":
+            error_msg = data.get("result", "Unknown error")
+            session.status = WorkflowStatus.ERROR
+            session.error_message = error_msg
+            await _enqueue_event(session, "error", {"message": error_msg})
+        else:
+            # Scan result text for output file paths
+            result_text = data.get("result", "")
+            session.output_files = _FILE_PATH_RE.findall(result_text)
+            session.status = WorkflowStatus.COMPLETE
+            await _enqueue_event(
+                session,
+                "complete",
+                {"output_files": session.output_files, "result": result_text},
+            )
+
+
+# ── Agent task ────────────────────────────────────────────────────────────────
+
+async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
+    """Core subprocess lifecycle for one workflow session.
+
+    Spawns the claude CLI, reads its stdout line-by-line through the watchdog,
+    routes each stream-json line to an SSE event, and handles Q&A suspension.
+
+    Args:
+        session:      The active SessionInfo for this run.
+        project_root: Working directory for the subprocess (project root).
+    """
+    prompt = f"/{session.command} {session.arguments}"
+    try:
+        session.process = await asyncio.create_subprocess_exec(
+            "claude",
+            "--print",
+            "--verbose",
+            "--output-format", "stream-json",
+            "--input-format", "stream-json",
+            "--dangerously-skip-permissions",
+            prompt,
+            cwd=project_root,
+            stdout=asyncio.subprocess.PIPE,
+            stdin=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+
+        async for line in _stream_with_watchdog(session.process.stdout, timeout=60):
+            # Skip non-JSON lines (hooks output startup messages — Pitfall 6)
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                logger.debug("Non-JSON stdout line (skipped): %s", line[:120])
+                continue
+
+            await _route_stream_json_line(data, session)
+
+        await session.process.wait()
+
+        if session.status == WorkflowStatus.RUNNING:
+            session.status = WorkflowStatus.ERROR
+            session.error_message = "Agent exited unexpectedly"
+            await _enqueue_event(
+                session, "error", {"message": "Agent exited unexpectedly"}
+            )
+
+    except asyncio.TimeoutError:
+        logger.error("Session %s: watchdog timeout — no stdout for 60s", session.session_id)
+        if session.process and session.process.returncode is None:
+            session.process.terminate()
+            try:
+                await asyncio.wait_for(session.process.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                session.process.kill()
+        session.status = WorkflowStatus.ERROR
+        session.error_message = "Agent timed out (no output for 60 seconds)"
+        await _enqueue_event(
+            session, "error", {"message": "Agent timed out (no output for 60 seconds)"}
+        )
+
+    except Exception as exc:
+        logger.exception("Session %s: unexpected error in agent task", session.session_id)
+        session.status = WorkflowStatus.ERROR
+        session.error_message = str(exc)
+        await _enqueue_event(session, "error", {"message": str(exc)})
+
+    finally:
+        _cleanup(session)
+
+
+# ── Cleanup ──────────────────────────────────────────────────────────────────
+
+def _cleanup(session: SessionInfo) -> None:
+    """Finalize a session — record finished_at, ensure process is not running."""
+    if session.finished_at is None:
+        session.finished_at = datetime.now(timezone.utc)
+    if session.process and session.process.returncode is None:
+        try:
+            session.process.terminate()
+        except Exception:
+            pass
+
+
+# ── WorkflowSessionManager ───────────────────────────────────────────────────
+
+class WorkflowSessionManager:
+    """Manages the lifecycle of a single concurrent workflow session.
+
+    Enforces at most one active session at a time (D-08). The session is
+    accessible by session_id until explicitly cleaned up.
+
+    Args:
+        project_root: Absolute path to the project root. Passed as ``cwd`` to
+                      the agent subprocess so slash commands resolve correctly.
+    """
+
+    def __init__(self, project_root: str) -> None:
+        self._project_root = project_root
+        self._session: SessionInfo | None = None
+        self._lock = asyncio.Lock()
+
+    # ── Queries ──────────────────────────────────────────────────────────────
+
+    def get_session(self, session_id: str) -> SessionInfo | None:
+        """Return the session if its ID matches, otherwise None."""
+        if self._session and self._session.session_id == session_id:
+            return self._session
+        return None
+
+    def get_active_session(self) -> SessionInfo | None:
+        """Return the session if it is currently RUNNING or PAUSED_FOR_QUESTION."""
+        if self._session and self._session.status in (
+            WorkflowStatus.RUNNING,
+            WorkflowStatus.PAUSED_FOR_QUESTION,
+        ):
+            return self._session
+        return None
+
+    def get_events_after(self, session: SessionInfo, last_id: int) -> list[dict]:
+        """Return buffered events with id > last_id for Last-Event-ID reconnect replay (GW-08).
+
+        Args:
+            session: The SessionInfo whose buffer to scan.
+            last_id: Last event ID the client received (0 = replay all).
+
+        Returns:
+            List of event dicts in insertion order.
+        """
+        return [e for e in session.event_buffer if e["id"] > last_id]
+
+    # ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    async def create_session(self, command: str, arguments: str) -> SessionInfo:
+        """Create and start a new workflow session.
+
+        Rejects with HTTP 409 if an active session already exists (D-08).
+
+        Args:
+            command:   Slash-command name, e.g. ``dash:studio:create``.
+            arguments: Raw argument string typed by the user.
+
+        Returns:
+            The newly created SessionInfo.
+
+        Raises:
+            HTTPException(409): If a session is already active.
+        """
+        from fastapi import HTTPException  # local import avoids top-level fastapi dependency
+
+        async with self._lock:
+            active = self.get_active_session()
+            if active:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Session {active.session_id} is already active. "
+                           "Cancel it before starting a new workflow.",
+                )
+
+            session = SessionInfo(
+                session_id=str(uuid.uuid4()),
+                command=command,
+                arguments=arguments,
+                started_at=datetime.now(timezone.utc),
+            )
+            self._session = session
+
+        # Spawn agent task outside the lock to avoid holding it during subprocess creation
+        asyncio.create_task(
+            _run_agent_task(session, self._project_root),
+            name=f"agent-{session.session_id}",
+        )
+        logger.info(
+            "Session %s created — command=%s", session.session_id, command
+        )
+        return session
+
+    async def cancel_session(self, session_id: str) -> None:
+        """Terminate the active session and enqueue a cancellation error event.
+
+        Args:
+            session_id: Must match the currently active session.
+
+        Raises:
+            HTTPException(404): If no session with that ID exists.
+        """
+        from fastapi import HTTPException
+
+        session = self.get_session(session_id)
+        if not session:
+            raise HTTPException(
+                status_code=404, detail=f"Session {session_id} not found"
+            )
+
+        if session.process and session.process.returncode is None:
+            session.process.terminate()
+            try:
+                await asyncio.wait_for(session.process.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                session.process.kill()
+
+        session.status = WorkflowStatus.CANCELLED
+        await _enqueue_event(session, "error", {"message": "cancelled"})
+        _cleanup(session)
+        logger.info("Session %s cancelled", session_id)
+
+    async def inject_answer(
+        self, session_id: str, tool_use_id: str, answer: str
+    ) -> None:
+        """Write a tool_result JSON to the agent's stdin to resume after AskUserQuestion.
+
+        Validates that the session is in PAUSED_FOR_QUESTION state (T-02-01).
+
+        Args:
+            session_id:  Must match the active paused session.
+            tool_use_id: ID from the original AskUserQuestion tool_use event.
+            answer:      User's answer string.
+
+        Raises:
+            HTTPException(404): If session not found.
+            HTTPException(409): If session is not paused (already answered or not waiting).
+        """
+        from fastapi import HTTPException
+
+        session = self.get_session(session_id)
+        if not session:
+            raise HTTPException(
+                status_code=404, detail=f"Session {session_id} not found"
+            )
+        if session.status != WorkflowStatus.PAUSED_FOR_QUESTION:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Session {session_id} is not waiting for an answer "
+                       f"(current status: {session.status.value})",
+            )
+
+        tool_result_msg = {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": tool_use_id,
+                        "content": answer,
+                    }
+                ],
+            },
+        }
+        line = json.dumps(tool_result_msg) + "\n"
+        session.process.stdin.write(line.encode())
+        await session.process.stdin.drain()
+
+        # Resume the readline loop in _run_agent_task
+        session.pending_question = None
+        session.status = WorkflowStatus.RUNNING
+        session.qa_event.set()
+
+        logger.info(
+            "Session %s: answer injected for tool_use_id=%s", session_id, tool_use_id
+        )
