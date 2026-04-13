@@ -32,19 +32,19 @@ export function CommandItem({ command, isSelected, isDisabled, onSelect }: Comma
       className={[
         'w-full text-left px-[16px] py-[12px] min-h-[48px]',
         'flex items-start gap-[8px] rounded-md transition-colors',
-        'border focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#62929E] focus-visible:outline-offset-2',
+        'border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
         isSelected
-          ? 'bg-[#272E34] border-l-[3px] border-l-[#62929E] border-t-[#2E373E] border-r-[#2E373E] border-b-[#2E373E]'
-          : 'bg-[#1E2428] border-[#2E373E] hover:bg-[#272E34]',
+          ? 'bg-sidebar-accent border-l-[3px] border-l-sidebar-primary border-t-border border-r-border border-b-border'
+          : 'bg-sidebar-accent/30 border-border hover:bg-sidebar-accent',
         isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
       ].join(' ')}
     >
       <div className="flex flex-col gap-[2px] min-w-0">
         <div className="flex items-baseline gap-[4px]">
-          <span className="text-[12px] text-[#4A5560] shrink-0">{command.namespace}:</span>
-          <span className="text-[14px] font-semibold text-[#E8EEF2] truncate">{command.slug}</span>
+          <span className="text-[12px] text-[var(--color-step-idle)] shrink-0">{command.namespace}:</span>
+          <span className="text-[14px] font-semibold text-foreground truncate">{command.slug}</span>
         </div>
-        <span className="text-[14px] text-[#8A9BA8] leading-[1.4] text-left">{command.description}</span>
+        <span className="text-[14px] text-muted-foreground leading-[1.4] text-left">{command.description}</span>
       </div>
     </button>
   )

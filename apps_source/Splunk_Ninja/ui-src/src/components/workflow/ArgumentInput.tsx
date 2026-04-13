@@ -34,7 +34,7 @@ export function ArgumentInput({ onRun }: ArgumentInputProps) {
       <div className="flex flex-col gap-[4px]">
         <Label
           htmlFor="argument-input"
-          className="text-[12px] text-[#8A9BA8]"
+          className="text-[12px] text-muted-foreground"
         >
           Arguments
         </Label>
@@ -45,13 +45,13 @@ export function ArgumentInput({ onRun }: ArgumentInputProps) {
           onChange={(e) => setArguments(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="e.g. Splunk usage stats for the last 7 days"
-          className="bg-[#272E34] border-[#2E373E] text-[#E8EEF2] font-mono text-[13px] placeholder:text-[#4A5560] focus-visible:border-[#62929E]"
+          className="glass-input border-border text-foreground font-mono text-[13px] placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
           disabled={phase !== 'argument-input'}
           aria-describedby="argument-helper"
         />
         <p
           id="argument-helper"
-          className="text-[12px] text-[#4A5560]"
+          className="text-[12px] text-[var(--color-step-idle)]"
         >
           Describe what you want the agent to build.
         </p>
@@ -62,9 +62,9 @@ export function ArgumentInput({ onRun }: ArgumentInputProps) {
         onClick={handleRun}
         disabled={isDisabled}
         className={[
-          'bg-[#62929E] text-[#141A1E] hover:bg-[#85B0BB]',
+          'bg-primary text-primary-foreground hover:bg-primary/80',
           'text-[14px] font-semibold',
-          'focus-visible:outline-2 focus-visible:outline-[#62929E] focus-visible:outline-offset-2',
+          'focus-visible:ring-1 focus-visible:ring-ring',
           'disabled:opacity-50 disabled:cursor-not-allowed',
         ].join(' ')}
       >
