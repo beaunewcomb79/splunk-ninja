@@ -71,11 +71,12 @@ Plans:
   4. Command forms include pre-populated dropdowns for app names, indexes, and theme names sourced from live context
   5. During a workflow run, pipeline DAG icons animate with status changes and chat bubbles appear over agent icons showing parsed, human-readable messages
   6. Agent questions are presented with clickable proposed-answer buttons (not raw text options)
-**Plans:** 3 plans
+**Plans:** 4 plans
 Plans:
-- [ ] 07-01-PLAN.md — Rename Pipeline to Dashboards (nav, route, redirect), create DashboardsView skeleton, delete obsolete components
-- [ ] 07-02-PLAN.md — Build CommandGrid, CommandCard, CommandForm with fly-out animations and contextual theme dropdown
-- [ ] 07-03-PLAN.md — ChatBubble below nodes, LogPanel, QuestionForm button cards, SSE parsing, complete running state
+- [x] 07-01-PLAN.md — Rename Pipeline to Dashboards (nav, route, redirect), create DashboardsView skeleton, delete obsolete components
+- [x] 07-02-PLAN.md — Build CommandGrid, CommandCard, CommandForm with fly-out animations and contextual theme dropdown
+- [x] 07-03-PLAN.md — ChatBubble below nodes, LogPanel, QuestionForm button cards, SSE parsing, complete running state
+- [ ] 07-04-PLAN.md — Gap closure: Add /ui/context endpoint, wire app name and index name dropdowns in CommandForm (DB-05)
 **UI hint**: yes
 
 ### Phase 8: Themes Page Restructure
@@ -109,6 +110,6 @@ Plans:
 | 4. Observability | v1.0 | 2/2 | Complete | 2026-04-13 |
 | 5. Tech Debt & Settings | v1.1 | 0/2 | Not started | - |
 | 6. Glass Neumorphism Design System | v1.1 | 0/4 | Not started | - |
-| 7. Dashboards Page Restructure | v1.1 | 0/3 | Not started | - |
+| 7. Dashboards Page Restructure | v1.1 | 3/4 | In progress | - |
 | 8. Themes Page Restructure | v1.1 | 0/TBD | Not started | - |
 | 9. Activity Dashboard Re-theme | v1.1 | 0/TBD | Not started | - |
