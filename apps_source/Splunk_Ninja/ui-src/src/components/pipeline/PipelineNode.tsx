@@ -40,44 +40,44 @@ function getTransition(status: StepStatus) {
 
 // ── Status Visual Maps ───────────────────────────────────────────────────────
 
-// Ring color per status
+// Ring color per status — CSS var() valid in inline style props
 const RING_COLOR: Record<StepStatus, string> = {
-  idle:     '#4A5560',
-  running:  '#D4891A',
-  complete: '#3DA97C',
-  error:    '#C0392B',
+  idle:     'var(--color-step-idle)',
+  running:  'var(--color-step-running)',
+  complete: 'var(--color-step-complete)',
+  error:    'var(--color-step-error)',
 }
 
-// Background fill tint per status
+// Background fill tint per status — concrete rgba (tints are derived values)
 const FILL_TINT: Record<StepStatus, string> = {
-  idle:     '#1E2428',
-  running:  '#2C2010',
-  complete: '#102C1E',
-  error:    '#2C1010',
+  idle:     'rgba(15, 26, 36, 0.65)',   // glass-panel bg equivalent
+  running:  'rgba(180, 120, 20, 0.15)', // amber tint at 15%
+  complete: 'rgba(61, 169, 124, 0.15)', // green tint at 15%
+  error:    'rgba(192, 57, 43, 0.15)',  // red tint at 15%
 }
 
-// Icon color per status
+// Icon color per status — CSS var() valid in inline style props
 const ICON_COLOR: Record<StepStatus, string> = {
-  idle:     '#4A5560',
-  running:  '#D4891A',
-  complete: '#3DA97C',
-  error:    '#C0392B',
+  idle:     'var(--color-step-idle)',
+  running:  'var(--color-step-running)',
+  complete: 'var(--color-step-complete)',
+  error:    'var(--color-step-error)',
 }
 
-// Glow filter per status (CSS filter)
+// Glow filter per status (CSS filter) — rgba for drop-shadow (no CSS var in filter)
 const GLOW_FILTER: Record<StepStatus, string> = {
   idle:     'none',
-  running:  'drop-shadow(0 0 12px rgba(212,137,26,0.3))',
-  complete: 'drop-shadow(0 0 8px rgba(61,169,124,0.2))',
-  error:    'drop-shadow(0 0 12px rgba(192,57,43,0.3))',
+  running:  'drop-shadow(0 0 6px rgba(180, 120, 20, 0.5))',
+  complete: 'drop-shadow(0 0 6px rgba(61, 169, 124, 0.5))',
+  error:    'drop-shadow(0 0 6px rgba(192, 57, 43, 0.5))',
 }
 
-// Label text color per status
+// Label text color per status — CSS var() valid in inline style props
 const LABEL_COLOR: Record<StepStatus, string> = {
-  idle:     '#4A5560',
-  running:  '#D4891A',
-  complete: '#3DA97C',
-  error:    '#C0392B',
+  idle:     'var(--muted-foreground)',
+  running:  'var(--color-step-running)',
+  complete: 'var(--color-step-complete)',
+  error:    'var(--color-step-error)',
 }
 
 // ── SVG Ring Constants ───────────────────────────────────────────────────────
@@ -136,7 +136,7 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
             cy={RING_CY}
             r={RING_R}
             fill="none"
-            stroke={RING_COLOR[status]}
+            style={{ stroke: RING_COLOR[status] }}
             strokeWidth={3}
             strokeDasharray={isDashed ? '4 4' : undefined}
           />
@@ -148,12 +148,11 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
               cy={RING_CY}
               r={RING_R}
               fill="none"
-              stroke="#D4891A"
+              style={{ stroke: 'var(--color-step-running)', transformOrigin: `${RING_CX}px ${RING_CY}px` }}
               strokeWidth={3}
               strokeDasharray={`${CIRCUMFERENCE * 0.25} ${CIRCUMFERENCE * 0.75}`}
               strokeLinecap="round"
               className={reduceMotion ? '' : 'animate-spin-ring'}
-              style={{ transformOrigin: `${RING_CX}px ${RING_CY}px` }}
             />
           )}
         </svg>

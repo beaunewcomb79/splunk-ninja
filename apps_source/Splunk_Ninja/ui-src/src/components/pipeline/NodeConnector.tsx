@@ -9,9 +9,11 @@ interface NodeConnectorProps {
 // ── Framer Motion Variants ───────────────────────────────────────────────────
 
 // SVG pathLength animation: draws from left to right when source node completes
+// NOTE: Framer Motion cannot interpolate CSS var() strings for animated props.
+// Use concrete rgba/oklch values here (Pitfall 3 from RESEARCH.md).
 const connectorVariants = {
-  idle:   { pathLength: 0, opacity: 0.3, stroke: '#2E373E' },
-  active: { pathLength: 1, opacity: 1.0, stroke: '#62929E' },
+  idle:   { pathLength: 0, opacity: 0.3, stroke: 'rgba(255, 255, 255, 0.08)' },
+  active: { pathLength: 1, opacity: 1.0, stroke: 'rgba(46, 125, 168, 1)' },
 }
 
 const connectorTransition = { duration: 0.4, ease: 'easeOut' as const }

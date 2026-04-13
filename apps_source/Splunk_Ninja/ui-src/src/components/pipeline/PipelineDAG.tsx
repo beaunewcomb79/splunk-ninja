@@ -39,17 +39,14 @@ export function PipelineDAG() {
     >
       {/* DAG container */}
       <div
-        className="w-full rounded-lg p-[24px]"
+        className="glass-panel w-full rounded-lg p-[24px]"
         style={{
           minHeight: '140px',
-          backgroundColor: '#141A1E',
-          border: '1px solid #2E373E',
         }}
       >
         {/* Section heading */}
         <h2
-          className="text-[18px] font-semibold leading-[1.4] mb-[16px]"
-          style={{ color: '#E8EEF2' }}
+          className="text-[18px] font-semibold leading-[1.4] mb-[16px] text-foreground"
         >
           Pipeline
         </h2>
@@ -87,8 +84,7 @@ export function PipelineDAG() {
         {/* Idle state message (per UI-SPEC copywriting) */}
         {phase === 'idle' && (
           <p
-            className="text-[14px] leading-[1.5] text-center mt-[12px]"
-            style={{ color: '#8A9BA8' }}
+            className="text-[14px] leading-[1.5] text-center mt-[12px] text-muted-foreground"
           >
             Select a command and run a workflow to see the pipeline activate.
           </p>

@@ -53,25 +53,21 @@ export function InfoBubble({ actionText, startedAt }: InfoBubbleProps) {
     >
       {/* Bubble body */}
       <div
-        className="rounded px-[8px] py-[6px] flex items-center gap-[8px]"
+        className="glass-tooltip rounded px-[8px] py-[6px] flex items-center gap-[8px]"
         style={{
-          backgroundColor: '#1E2428',
-          border: '1px solid #62929E',
+          border: '1px solid var(--color-link-blue)',
         }}
       >
         {/* Action text — truncated to single line */}
         <span
-          className="text-[14px] leading-[1.4] truncate"
-          style={{ color: '#E8EEF2', maxWidth: '180px' }}
+          className="text-[14px] leading-[1.4] truncate text-foreground"
+          style={{ maxWidth: '180px' }}
         >
           {actionText}
         </span>
 
         {/* Elapsed time */}
-        <span
-          className="text-[12px] leading-[1.4] shrink-0"
-          style={{ color: '#8A9BA8' }}
-        >
+        <span className="text-[12px] leading-[1.4] shrink-0 text-muted-foreground">
           ({seconds}s)
         </span>
       </div>
@@ -87,7 +83,7 @@ export function InfoBubble({ actionText, startedAt }: InfoBubbleProps) {
           height: 0,
           borderLeft: '6px solid transparent',
           borderRight: '6px solid transparent',
-          borderTop: '8px solid #62929E',
+          borderTop: '8px solid var(--color-link-blue)',
         }}
       />
       {/* Arrow inner fill (covers the border color with fill color) */}
@@ -101,7 +97,7 @@ export function InfoBubble({ actionText, startedAt }: InfoBubbleProps) {
           height: 0,
           borderLeft: '5px solid transparent',
           borderRight: '5px solid transparent',
-          borderTop: '7px solid #1E2428',
+          borderTop: '7px solid rgba(10, 10, 15, 0.85)',
         }}
       />
     </motion.div>
