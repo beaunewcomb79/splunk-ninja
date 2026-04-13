@@ -610,7 +610,7 @@ Step 2.5: SKIPPED — This is a greenfield phase, not a rename/refactor/migratio
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Where should `auth_token` live in the KV Store schema?**
    - What we know: Current `ninja_gateway_connections` schema has `hec_token_ref` (not `auth_token`). The UI gateway token needs a storage field.
