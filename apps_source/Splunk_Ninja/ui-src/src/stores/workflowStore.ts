@@ -14,6 +14,18 @@ export interface StepState {
   name: string
   status: StepStatus
   error?: string
+  actionText?: string          // Last progress message for this step (drives InfoBubble)
+  runningStartedAt?: number    // Date.now() when step entered 'running' (drives elapsed timer)
+}
+
+export interface ThemeData {
+  name: string
+  description?: string
+  seriesColors: string[]
+  status: Record<string, string>
+  backgrounds: Record<string, string>
+  text: Record<string, string>
+  vizDefaults?: Record<string, unknown>
 }
 
 export interface QuestionPayload {
@@ -70,13 +82,17 @@ export interface WorkflowState {
   runHistory: RunHistoryItem[]
   setRunHistory: (items: RunHistoryItem[]) => void
 
+  // Theme data (for carousel)
+  themeList: ThemeData[]
+  setThemeList: (themes: ThemeData[]) => void
+
   // Actions
   selectCommand: (cmd: CommandMeta) => void
   clearCommand: () => void
   setArguments: (args: string) => void
   startSession: (sessionId: string) => void
   appendLogLine: (line: string) => void
-  updateStep: (stepName: string, status: StepStatus, error?: string) => void
+  updateStep: (stepName: string, status: StepStatus, error?: string, actionText?: string) => void
   setQuestion: (q: QuestionPayload | null) => void
   completeSession: (files: string[]) => void
   failSession: (error: string) => void
@@ -107,6 +123,10 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   runHistory: [],
   setRunHistory: (items) => set({ runHistory: items }),
 
+  // Theme data (for carousel)
+  themeList: [],
+  setThemeList: (themes) => set({ themeList: themes }),
+
   // Actions
   selectCommand: (cmd) =>
     set({ selectedCommand: cmd, phase: 'argument-input', argumentInput: '' }),
@@ -120,7 +140,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
     set({
       sessionId,
       phase: 'running',
-      steps: INITIAL_STEPS.map((s) => ({ ...s })),
+      steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, runningStartedAt: undefined })),
       logLines: [],
       currentQuestion: null,
       outputFiles: [],
@@ -135,10 +155,23 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       return { logLines: updated.length > 5000 ? updated.slice(-5000) : updated }
     }),
 
-  updateStep: (stepName, status, error) =>
+  updateStep: (stepName, status, error, actionText) =>
     set((state) => ({
       steps: state.steps.map((s) =>
-        s.name === stepName ? { ...s, status, error } : s
+        s.name === stepName
+          ? {
+              ...s,
+              status,
+              error,
+              actionText: actionText ?? s.actionText,
+              runningStartedAt:
+                status === 'running' && s.status !== 'running'
+                  ? Date.now()
+                  : status !== 'running'
+                    ? undefined
+                    : s.runningStartedAt,
+            }
+          : s
       ),
     })),
 
@@ -161,7 +194,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       sessionId: null,
       selectedCommand: null,
       argumentInput: '',
-      steps: INITIAL_STEPS.map((s) => ({ ...s })),
+      steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, runningStartedAt: undefined })),
       logLines: [],
       currentQuestion: null,
       outputFiles: [],

@@ -76,7 +76,7 @@ export function WorkflowRunner() {
       switch (event.type) {
         case 'progress':
           if (event.message) appendLogLine(event.message)
-          if (event.step) updateStep(event.step, 'running')
+          if (event.step) updateStep(event.step, 'running', undefined, event.message)
           break
 
         case 'question':
