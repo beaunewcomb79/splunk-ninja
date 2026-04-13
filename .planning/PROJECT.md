@@ -28,8 +28,10 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 
 ### Active
 
-- [ ] Gateway API that brokers between React UI and Claude Code agents
-- [ ] Setup page in Splunk app for gateway endpoint + auth token configuration
+- [x] Gateway `/ui/` router with CORS, health endpoint, bearer auth — Validated in Phase 1: Foundation
+- [x] Setup page in Splunk app for gateway endpoint + auth token configuration — Validated in Phase 1: Foundation
+- [x] React + Vite scaffold embedded in Splunk app via Mako template — Validated in Phase 1: Foundation
+- [ ] Gateway API that brokers between React UI and Claude Code agents (beyond /ui/ foundation)
 - [ ] Interactive workflow runner — kick off commands, present agent questions in UI, collect answers
 - [ ] Real-time progress bars and status indicators for running workflows
 - [ ] Animated pipeline viewer — dashboard agents as themed scenes (construction site for Builder, etc.)
@@ -41,6 +43,7 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - [ ] HEC logging pipeline — capture all agent activity, LLM calls, system events to Splunk
 - [ ] System activity dashboard — visualize agent logs, LLM gateway logs, error rates, usage metrics
 - [ ] WebSocket or SSE channel for real-time agent status streaming
+- [ ] Regular heartbeat mechanism from gateway — UI always knows agent liveness, not just event-driven
 
 ### Out of Scope
 
@@ -72,8 +75,8 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Gateway API (not Splunk backend scripts) | Splunk app and agents may be on different servers; gateway provides clean separation and reuse of existing FastAPI patterns | — Pending |
-| React inside Splunk app (not standalone) | Users should manage everything from the Splunk UI they already use; no separate app to deploy | — Pending |
+| Gateway API (not Splunk backend scripts) | Splunk app and agents may be on different servers; gateway provides clean separation and reuse of existing FastAPI patterns | Phase 1: /ui/ router added to existing FastAPI gateway |
+| React inside Splunk app (not standalone) | Users should manage everything from the Splunk UI they already use; no separate app to deploy | Phase 1: Mako template + XML view serving React via Splunk Web |
 | Dashboard agents only for v1 | Reduces scope to a single well-defined pipeline; ML suite added later | — Pending |
 | Dynamic agent introspection | Hardcoding agent features in the UI creates maintenance burden; reading agent definitions ensures UI stays current | — Pending |
 | Workflow runner before visual polish | Core value is executing workflows from the browser; animations enhance but aren't the foundation | — Pending |
@@ -96,4 +99,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-12 after initialization*
+*Last updated: 2026-04-13 after Phase 1: Foundation completion*
