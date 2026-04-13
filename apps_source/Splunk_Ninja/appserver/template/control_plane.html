@@ -4,10 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Splunk Ninja Control Plane</title>
-  <link rel="icon" href="${make_url('/static/img/favicon.ico', appendcachebust=True)}" />
+  <link rel="shortcut icon" href="${make_url('/static/img/favicon.ico', appendcachebust=True)}" />
   <link rel="stylesheet" href="${make_url('/static/app/Splunk_Ninja/ui/assets/main.css', appendcachebust=True)}" />
 </head>
 <body>
+  <!-- Splunk bootstrap: config, i18n, and splunkd context -->
+  <script src="${make_url('/config?autoload=1', appendcachebust=True)}"></script>
+  <script src="${make_url('/static/js/i18n.js', appendcachebust=True)}"></script>
+  <script src="${make_url('/i18ncatalog?autoload=1', appendcachebust=True)}"></script>
+  <script>__splunkd_partials__ = ${json_decode(splunkd)};</script>
+
   <div id="root"></div>
   <script src="${make_url('/static/app/Splunk_Ninja/ui/assets/main.js', appendcachebust=True)}" type="module"></script>
 </body>
