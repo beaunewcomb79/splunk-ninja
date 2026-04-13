@@ -22,6 +22,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from src.ui.router import ui_router
+from src.ui.session import WorkflowSessionManager
+from src.ui.introspect import load_commands, load_agents
 from src.agents.data_quality import create_data_quality_agent
 from src.agents.drift_agent import create_drift_agent
 from src.agents.es_agent import create_es_agent
@@ -88,6 +90,28 @@ async def lifespan(app: FastAPI):
     app.state.hec = hec
     app.state.settings = settings
 
+    # ── UI Workflow Runner (Phase 2) ──
+    import pathlib
+    # __file__ = agent-gateway/src/main.py  →  .parent.parent.parent = project root
+    project_root = str(pathlib.Path(__file__).resolve().parent.parent.parent)
+
+    # Initialize workflow session manager
+    session_manager = WorkflowSessionManager(project_root)
+    app.state.session_manager = session_manager
+
+    # Cache command and agent metadata for the UI
+    commands_root = str(pathlib.Path(project_root) / ".claude" / "commands")
+    agents_root = str(pathlib.Path(project_root) / ".claude" / "agents")
+
+    app.state.commands = load_commands(commands_root)
+    app.state.agents = load_agents(agents_root)
+
+    logger.info(
+        "UI workflow runner ready — commands=%d agents=%d",
+        len(app.state.commands),
+        len(app.state.agents),
+    )
+
     logger.info(
         "Gateway ready — port=%d max_concurrent=%d model=%s",
         settings.gateway.port,
@@ -97,35 +121,16 @@ async def lifespan(app: FastAPI):
 
     yield  # ---- application is running ----
 
+    # Clean up active workflow session if any
+    active = session_manager.get_active_session()
+    if active:
+        logger.info("Shutting down — cancelling active workflow session %s", active.session_id)
+        await session_manager.cancel_session(active.session_id)
+
     logger.info("Shutting down — closing clients")
     await splunk.close()
     await hec.close()
     hec_handler.close()
-
-
-# ------------------------------------------------------------------
-# FastAPI app
-# ------------------------------------------------------------------
-
-app = FastAPI(
-    title="Ninja ML Agent Gateway",
-    description=(
-        "ML Analytics Agent Gateway for Splunk Ninja.  "
-        "Receives alert webhooks and dispatches to specialised module agents."
-    ),
-    version="0.1.0",
-    lifespan=lifespan,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=get_settings().gateway.cors_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
-)
-app.add_middleware(PayloadSizeLimitMiddleware)
-app.include_router(ui_router)
 
 
 # ------------------------------------------------------------------
@@ -161,6 +166,31 @@ class PayloadSizeLimitMiddleware(BaseHTTPMiddleware):
                 )
 
         return await call_next(request)
+
+
+# ------------------------------------------------------------------
+# FastAPI app
+# ------------------------------------------------------------------
+
+app = FastAPI(
+    title="Ninja ML Agent Gateway",
+    description=(
+        "ML Analytics Agent Gateway for Splunk Ninja.  "
+        "Receives alert webhooks and dispatches to specialised module agents."
+    ),
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().gateway.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.add_middleware(PayloadSizeLimitMiddleware)
+app.include_router(ui_router)
 
 
 # ------------------------------------------------------------------
