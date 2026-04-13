@@ -28,6 +28,7 @@ export function WorkflowRunner() {
     outputFiles,
     errorMessage,
     commandsLoaded,
+    sessionStartedAt,
     setCommands,
     startSession,
     appendLogLine,
@@ -104,7 +105,7 @@ export function WorkflowRunner() {
             arguments: argumentInput,
             status: 'complete',
             started_at: new Date().toISOString(),
-            duration_ms: null,
+            duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
             output_files: event.output_files ?? [],
           }).catch(() => {})
           break
@@ -118,7 +119,7 @@ export function WorkflowRunner() {
             arguments: argumentInput,
             status: 'error',
             started_at: new Date().toISOString(),
-            duration_ms: null,
+            duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
             output_files: [],
             error_message: event.message,
           }).catch(() => {})
@@ -134,6 +135,7 @@ export function WorkflowRunner() {
       sessionId,
       selectedCommand,
       argumentInput,
+      sessionStartedAt,
     ],
   )
 
@@ -199,7 +201,7 @@ export function WorkflowRunner() {
         arguments: argumentInput,
         status: 'cancelled',
         started_at: new Date().toISOString(),
-        duration_ms: null,
+        duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
         output_files: [],
       }).catch(() => {})
     } catch {
@@ -263,7 +265,7 @@ export function WorkflowRunner() {
 
       {/* Output Card — visible after completion with files */}
       {phase === 'complete' && outputFiles.length > 0 && (
-        <OutputCard files={outputFiles} selectedCommand={selectedCommand?.name} />
+        <OutputCard files={outputFiles} />
       )}
 
       {/* Error display — visible on error */}

@@ -7,7 +7,9 @@ default and will raise a ValidationError at startup if unset.
 
 from __future__ import annotations
 
-from pydantic import Field
+from typing import Any
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -49,8 +51,16 @@ class GatewayConfig(BaseSettings):
     )
     cors_origins: list[str] = Field(
         default=["*"],
+        alias="GATEWAY_CORS_ORIGINS",
         description="Allowed CORS origins for Splunk Web cross-origin requests to the gateway",
     )
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, v: Any) -> list[str]:
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
 
 
 class AnthropicConfig(BaseSettings):

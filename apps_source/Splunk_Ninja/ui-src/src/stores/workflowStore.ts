@@ -77,6 +77,7 @@ export interface WorkflowState {
   outputFiles: string[]
   errorMessage: string | null
   deployUrl: string | null
+  sessionStartedAt: number | null
 
   // Run history
   runHistory: RunHistoryItem[]
@@ -118,6 +119,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   outputFiles: [],
   errorMessage: null,
   deployUrl: null,
+  sessionStartedAt: null,
 
   // Run history
   runHistory: [],
@@ -140,6 +142,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
     set({
       sessionId,
       phase: 'running',
+      sessionStartedAt: Date.now(),
       steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, runningStartedAt: undefined })),
       logLines: [],
       currentQuestion: null,

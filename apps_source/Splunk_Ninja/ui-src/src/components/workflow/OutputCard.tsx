@@ -6,10 +6,9 @@ import { DeployButton } from './DeployButton'
 
 interface OutputCardProps {
   files: string[]
-  selectedCommand?: string
 }
 
-export function OutputCard({ files, selectedCommand }: OutputCardProps) {
+export function OutputCard({ files }: OutputCardProps) {
   // Track "copied" state per file path
   const [copiedFile, setCopiedFile] = useState<string | null>(null)
 
@@ -67,7 +66,7 @@ export function OutputCard({ files, selectedCommand }: OutputCardProps) {
 
         {jsonFile && (
           <div className="mt-[16px]">
-            <DeployButton jsonFile={jsonFile} commandName={selectedCommand} />
+            <DeployButton jsonFile={jsonFile} />
           </div>
         )}
       </CardContent>

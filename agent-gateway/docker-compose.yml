@@ -19,6 +19,7 @@ services:
       MAX_CONCURRENT_AGENTS: "${MAX_CONCURRENT_AGENTS:-3}"
       MAX_PAYLOAD_MB: "${MAX_PAYLOAD_MB:-10}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      GATEWAY_CORS_ORIGINS: "${GATEWAY_CORS_ORIGINS:-*}"
     env_file:
       - path: .env
         required: false

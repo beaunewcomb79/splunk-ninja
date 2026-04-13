@@ -8,7 +8,6 @@ type DeployState = 'default' | 'loading' | 'success' | 'error'
 
 interface DeployButtonProps {
   jsonFile: string
-  commandName?: string
 }
 
 export function DeployButton({ jsonFile }: DeployButtonProps) {
