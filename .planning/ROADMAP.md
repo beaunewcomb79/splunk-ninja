@@ -39,7 +39,10 @@
   3. DeployButton no longer has a commandName prop in source or any call site
   4. Gateway reads GATEWAY_CORS_ORIGINS env var in production; wildcard only applies when that var is unset
   5. Settings saved on one page load are present on the next page load, keyed to the logged-in Splunk username
-**Plans**: TBD
+**Plans:** 2 plans
+Plans:
+- [ ] 05-01-PLAN.md — Fix duration_ms null, remove DeployButton dead prop, env-aware CORS
+- [ ] 05-02-PLAN.md — Per-user settings persistence via KV Store, wire /ui/agents to React UI
 
 ### Phase 6: Glass Neumorphism Design System
 **Goal**: A unified visual language — frosted glass panels, depth shadows, and ocean blue / black / gray gradients — is applied consistently across all UI surfaces
@@ -95,7 +98,7 @@
 | 2. Workflow Runner | v1.0 | 6/6 | Complete | 2026-04-13 |
 | 3. Visual Layer | v1.0 | 4/4 | Complete | 2026-04-13 |
 | 4. Observability | v1.0 | 2/2 | Complete | 2026-04-13 |
-| 5. Tech Debt & Settings | v1.1 | 0/TBD | Not started | - |
+| 5. Tech Debt & Settings | v1.1 | 0/2 | Not started | - |
 | 6. Glass Neumorphism Design System | v1.1 | 0/TBD | Not started | - |
 | 7. Dashboards Page Restructure | v1.1 | 0/TBD | Not started | - |
 | 8. Themes Page Restructure | v1.1 | 0/TBD | Not started | - |
