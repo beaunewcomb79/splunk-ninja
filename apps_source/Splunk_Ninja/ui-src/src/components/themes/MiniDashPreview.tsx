@@ -11,19 +11,22 @@ const BAR_HEIGHTS = [30, 55, 45, 70, 60, 80, 50, 90, 40, 65]
  * Renders a miniature mock dashboard preview inside a theme card.
  * Shows KPI row, sparkline bar chart, and a table — all colored with the
  * theme's actual palette so users see exactly how the theme will look.
+ *
+ * Fallback values use new-palette equivalents (not old hardcoded hex).
  */
 export function MiniDashPreview({ theme }: MiniDashPreviewProps) {
   const { seriesColors, status, backgrounds, text } = theme
 
-  const color0 = seriesColors[0] ?? '#62929E'
-  const color1 = seriesColors[1] ?? '#4A90B8'
-  const positiveColor = status.healthy ?? '#3DA97C'
-  const negativeColor = status.critical ?? '#C0392B'
-  const panelBg = backgrounds.panel ?? '#1E2428'
-  const dashBg = backgrounds.dashboard ?? '#141A1E'
-  const headerBg = backgrounds.header ?? '#0F1316'
-  const primaryText = text.primary ?? '#E8EEF2'
-  const secondaryText = text.secondary ?? '#8A9BA8'
+  // New-palette fallbacks (updated from old hex per plan 06-04)
+  const color0 = seriesColors[0] ?? 'oklch(0.55 0.15 230)'          // primary ocean blue
+  const color1 = seriesColors[1] ?? 'oklch(0.62 0.16 235)'          // link blue
+  const positiveColor = status.healthy ?? 'oklch(0.62 0.15 152)'    // step-complete green
+  const negativeColor = status.critical ?? 'oklch(0.55 0.22 25)'    // step-error red
+  const panelBg = backgrounds.panel ?? 'rgba(15, 26, 36, 0.65)'     // glass-panel bg
+  const dashBg = backgrounds.dashboard ?? '#0F1A24'                  // top of gradient
+  const headerBg = backgrounds.header ?? 'rgba(10, 10, 15, 0.85)'   // deeper dark
+  const primaryText = text.primary ?? 'oklch(0.93 0.005 210)'       // foreground
+  const secondaryText = text.secondary ?? 'oklch(0.52 0.01 215)'    // muted-foreground
 
   return (
     <div

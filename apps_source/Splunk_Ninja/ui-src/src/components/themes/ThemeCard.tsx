@@ -15,9 +15,9 @@ interface ThemeCardProps {
  * the theme name, and a "Select Theme" button (only visible when center card).
  */
 export function ThemeCard({ theme, isCenter, isSelected, onSelect }: ThemeCardProps) {
-  const borderColor = isSelected ? '#62929E' : '#2E373E'
+  const borderColor = isSelected ? 'var(--primary)' : 'var(--border)'
   const borderWidth = isSelected ? 2 : 1
-  const backgroundColor = isSelected ? '#272E34' : '#1E2428'
+  const backgroundColor = isSelected ? 'var(--secondary)' : 'rgba(15, 26, 36, 0.65)'
 
   return (
     <div
@@ -36,6 +36,7 @@ export function ThemeCard({ theme, isCenter, isSelected, onSelect }: ThemeCardPr
         gap: 10,
         boxSizing: 'border-box',
         flexShrink: 0,
+        backdropFilter: 'blur(12px)',
       }}
     >
       {/* Palette swatches — series[0:6] + status colors */}
@@ -51,9 +52,9 @@ export function ThemeCard({ theme, isCenter, isSelected, onSelect }: ThemeCardPr
 
       {/* Theme name */}
       <div
+        className="text-foreground"
         style={{
           fontSize: 14,
-          color: '#E8EEF2',
           fontWeight: 400,
           whiteSpace: 'nowrap',
           overflow: 'hidden',
@@ -68,8 +69,8 @@ export function ThemeCard({ theme, isCenter, isSelected, onSelect }: ThemeCardPr
         <button
           onClick={() => onSelect(theme.name)}
           style={{
-            backgroundColor: '#62929E',
-            color: '#141A1E',
+            backgroundColor: 'var(--primary)',
+            color: 'var(--primary-foreground)',
             border: 'none',
             borderRadius: 4,
             padding: '6px 12px',
@@ -79,10 +80,10 @@ export function ThemeCard({ theme, isCenter, isSelected, onSelect }: ThemeCardPr
             width: '100%',
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = '#85B0BB'
+            e.currentTarget.style.opacity = '0.8'
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = '#62929E'
+            e.currentTarget.style.opacity = '1'
           }}
         >
           Select Theme

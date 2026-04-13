@@ -79,10 +79,10 @@ export function ThemeCarousel({ themes, onSelect, selectedTheme }: ThemeCarousel
         className="flex flex-col items-center justify-center"
         style={{ minHeight: 320, gap: 8 }}
       >
-        <p style={{ fontSize: 18, fontWeight: 600, color: '#E8EEF2' }}>
+        <p className="text-foreground" style={{ fontSize: 18, fontWeight: 600 }}>
           No themes available
         </p>
-        <p style={{ fontSize: 14, color: '#8A9BA8', textAlign: 'center', maxWidth: 320 }}>
+        <p className="text-muted-foreground" style={{ fontSize: 14, textAlign: 'center', maxWidth: 320 }}>
           Could not load themes from the gateway. Check your connection.
         </p>
       </div>
@@ -105,10 +105,10 @@ export function ThemeCarousel({ themes, onSelect, selectedTheme }: ThemeCarousel
           disabled={selectedIndex === 0}
           style={{
             background: 'none',
-            border: '1px solid #2E373E',
+            border: '1px solid var(--border)',
             borderRadius: 4,
             padding: '8px 12px',
-            color: selectedIndex === 0 ? '#4A5560' : '#E8EEF2',
+            color: selectedIndex === 0 ? 'var(--muted-foreground)' : 'var(--foreground)',
             cursor: selectedIndex === 0 ? 'default' : 'pointer',
             fontSize: 16,
             flexShrink: 0,
@@ -169,10 +169,10 @@ export function ThemeCarousel({ themes, onSelect, selectedTheme }: ThemeCarousel
           disabled={selectedIndex === themes.length - 1}
           style={{
             background: 'none',
-            border: '1px solid #2E373E',
+            border: '1px solid var(--border)',
             borderRadius: 4,
             padding: '8px 12px',
-            color: selectedIndex === themes.length - 1 ? '#4A5560' : '#E8EEF2',
+            color: selectedIndex === themes.length - 1 ? 'var(--muted-foreground)' : 'var(--foreground)',
             cursor: selectedIndex === themes.length - 1 ? 'default' : 'pointer',
             fontSize: 16,
             flexShrink: 0,
@@ -196,7 +196,7 @@ export function ThemeCarousel({ themes, onSelect, selectedTheme }: ThemeCarousel
               height: 8,
               borderRadius: '50%',
               border: 'none',
-              backgroundColor: i === selectedIndex ? '#62929E' : '#2E373E',
+              backgroundColor: i === selectedIndex ? 'var(--primary)' : 'var(--secondary)',
               cursor: 'pointer',
               padding: 0,
               transition: 'background-color 0.2s ease',

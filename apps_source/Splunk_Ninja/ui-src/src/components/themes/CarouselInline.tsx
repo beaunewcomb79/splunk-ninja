@@ -35,7 +35,7 @@ export function CarouselInline({ themes, onSelect }: CarouselInlineProps) {
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="bg-[#141A1E]/80 rounded-lg p-[24px]"
+      className="glass-panel rounded-lg p-[24px]"
       // Keyboard: Escape dismisses the carousel
       onKeyDown={(e: React.KeyboardEvent) => {
         if (e.key === 'Escape') {
@@ -45,13 +45,13 @@ export function CarouselInline({ themes, onSelect }: CarouselInlineProps) {
       tabIndex={-1}
     >
       {/* Prompt banner */}
-      <p className="text-[14px] text-[#E8EEF2] mb-[16px]">
+      <p className="text-[14px] text-foreground mb-[16px]">
         Choose a theme for your dashboard.
       </p>
 
       {selectedThemeName ? (
         // Confirmation message after selection
-        <p className="text-[14px] text-[#3DA97C]">
+        <p className="text-[14px]" style={{ color: 'var(--color-step-complete)' }}>
           Theme selected. The agent will continue with {selectedThemeName}.
         </p>
       ) : (
