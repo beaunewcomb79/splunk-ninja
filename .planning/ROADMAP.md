@@ -76,7 +76,7 @@ Plans:
 - [x] 07-01-PLAN.md — Rename Pipeline to Dashboards (nav, route, redirect), create DashboardsView skeleton, delete obsolete components
 - [x] 07-02-PLAN.md — Build CommandGrid, CommandCard, CommandForm with fly-out animations and contextual theme dropdown
 - [x] 07-03-PLAN.md — ChatBubble below nodes, LogPanel, QuestionForm button cards, SSE parsing, complete running state
-- [ ] 07-04-PLAN.md — Gap closure: Add /ui/context endpoint, wire app name and index name dropdowns in CommandForm (DB-05)
+- [x] 07-04-PLAN.md — Gap closure: Add /ui/context endpoint, wire app name and index name dropdowns in CommandForm (DB-05)
 **UI hint**: yes
 
 ### Phase 8: Themes Page Restructure
