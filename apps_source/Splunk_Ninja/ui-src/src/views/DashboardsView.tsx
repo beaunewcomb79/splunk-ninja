@@ -3,6 +3,9 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useThemeList } from '@/hooks/useThemeList'
+import { getSplunkUser } from '@/lib/splunk'
+import { CommandGrid } from '@/components/dashboard/CommandGrid'
+import { CommandForm } from '@/components/dashboard/CommandForm'
 import type { CommandMeta } from '@/stores/workflowStore'
 
 // ── Animation variants (per UI-SPEC Fly-Out Animation Contract) ───────────────
@@ -37,10 +40,11 @@ export function DashboardsView() {
   // Pre-cache themes so carousel is ready if Theme Builder asks a question
   useThemeList()
 
-  // ── Load commands from gateway on mount ────────────────────────────────────
+  // ── Store access ───────────────────────────────────────────────────────────
   const { gatewayUrl, authToken, status: gwStatus } = useGatewayStore()
-  const { commandsLoaded, setCommands } = useWorkflowStore()
+  const { commands, commandsLoaded, setCommands, startSession, failSession, setArguments } = useWorkflowStore()
 
+  // ── Load commands from gateway on mount ────────────────────────────────────
   useEffect(() => {
     if (!gatewayUrl || gwStatus !== 'connected' || commandsLoaded) return
 
@@ -60,12 +64,31 @@ export function DashboardsView() {
       })
   }, [gatewayUrl, gwStatus, commandsLoaded, authToken, setCommands])
 
-  // Suppress unused warning for selectedCommand/setSelectedCommand/pageState/setPageState
-  // until Plan 02 wires them to CommandGrid
-  void selectedCommand
-  void setSelectedCommand
-  void pageState
-  void setPageState
+  // ── Run handler — calls gateway /ui/run and transitions to running state ───
+  const handleRun = async (commandName: string, args: string) => {
+    try {
+      setArguments(args)
+      const splunkUser = await getSplunkUser()
+      const res = await fetch(`${gatewayUrl}/ui/run`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ command: commandName, arguments: args, splunk_user: splunkUser }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Failed to start workflow' }))
+        failSession((err as { detail?: string }).detail ?? 'Failed to start workflow')
+        return
+      }
+      const data = (await res.json()) as { session_id: string }
+      startSession(data.session_id)
+      setPageState('running')
+    } catch (err) {
+      failSession(err instanceof Error ? err.message : 'Network error')
+    }
+  }
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -79,11 +102,18 @@ export function DashboardsView() {
             animate="animate"
             exit="exit"
           >
-            <div>Command grid placeholder</div>
+            <CommandGrid
+              commands={commands}
+              onSelect={(cmd) => {
+                setSelectedCommand(cmd)
+                setPageState('form')
+              }}
+              disabled={false}
+            />
           </motion.div>
         )}
 
-        {pageState === 'form' && (
+        {pageState === 'form' && selectedCommand && (
           <motion.div
             key="form"
             variants={formVariants}
@@ -91,7 +121,14 @@ export function DashboardsView() {
             animate="animate"
             exit="exit"
           >
-            <div>Command form placeholder</div>
+            <CommandForm
+              command={selectedCommand}
+              onBack={() => {
+                setSelectedCommand(null)
+                setPageState('grid')
+              }}
+              onRun={handleRun}
+            />
           </motion.div>
         )}
 
