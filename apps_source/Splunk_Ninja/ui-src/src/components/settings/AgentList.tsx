@@ -41,12 +41,12 @@ export function AgentList() {
   if (status !== 'connected') return null
   if (loading) {
     return (
-      <Card className="bg-[#1E2428] border-[#2E373E]">
+      <Card className="glass-panel border-border">
         <CardHeader>
-          <CardTitle className="text-[#E8EEF2]">Agents</CardTitle>
+          <CardTitle className="text-foreground">Agents</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-[14px] text-[#8A9BA8]">Loading agents...</p>
+          <p className="text-[14px] text-muted-foreground">Loading agents...</p>
         </CardContent>
       </Card>
     )
@@ -55,29 +55,29 @@ export function AgentList() {
   if (agents.length === 0) return null
 
   return (
-    <Card className="bg-[#1E2428] border-[#2E373E]">
+    <Card className="glass-panel border-border">
       <CardHeader>
-        <CardTitle className="text-[#E8EEF2]">Agents</CardTitle>
+        <CardTitle className="text-foreground">Agents</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="flex flex-col gap-[12px]">
           {agents.map((agent) => (
             <div
               key={agent.name}
-              className="flex items-start gap-[12px] py-[8px] border-b border-[#2E373E] last:border-0"
+              className="flex items-start gap-[12px] py-[8px] border-b border-border last:border-0"
             >
-              <Bot className="h-[18px] w-[18px] text-[#62929E] mt-[2px] shrink-0" />
+              <Bot className="h-[18px] w-[18px] text-sidebar-primary mt-[2px] shrink-0" />
               <div className="flex-1 min-w-0">
-                <p className="text-[14px] font-medium text-[#E8EEF2] truncate">
+                <p className="text-[14px] font-medium text-foreground truncate">
                   {agent.name}
                 </p>
                 {agent.description && (
-                  <p className="text-[12px] text-[#8A9BA8] mt-[2px]">
+                  <p className="text-[12px] text-muted-foreground mt-[2px]">
                     {agent.description}
                   </p>
                 )}
                 {agent.model && (
-                  <p className="text-[11px] text-[#4A5560] mt-[2px] font-mono">
+                  <p className="text-[11px] text-[var(--color-step-idle)] mt-[2px] font-mono">
                     {agent.model}
                   </p>
                 )}

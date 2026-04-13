@@ -14,8 +14,8 @@ export function ThemesView() {
     <div className="flex flex-col gap-[24px]">
       {/* Header */}
       <div>
-        <h1 className="text-[18px] font-semibold text-[#E8EEF2]">Theme Browser</h1>
-        <p className="text-[14px] text-[#8A9BA8] mt-[4px]">
+        <h1 className="text-[18px] font-semibold text-foreground">Theme Browser</h1>
+        <p className="text-[14px] text-muted-foreground mt-[4px]">
           Browse and preview dashboard themes.
         </p>
       </div>

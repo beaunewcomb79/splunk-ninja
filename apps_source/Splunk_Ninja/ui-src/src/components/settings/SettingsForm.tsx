@@ -79,15 +79,15 @@ export function SettingsForm() {
 
   return (
     <div className="relative">
-      <Card className="bg-[#1E2428] border-[#2E373E]">
+      <Card className="glass-panel border-border">
         <CardHeader>
-          <CardTitle className="text-[#E8EEF2]">Gateway Connection</CardTitle>
+          <CardTitle className="text-foreground">Gateway Connection</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-4">
             {/* Gateway URL */}
             <div className="flex flex-col gap-2">
-              <Label htmlFor="gateway-url" className="text-[#E8EEF2] text-sm">
+              <Label htmlFor="gateway-url" className="text-foreground text-sm">
                 Gateway URL
               </Label>
               <Input
@@ -96,13 +96,13 @@ export function SettingsForm() {
                 value={urlValue}
                 onChange={(e) => setUrlValue(e.target.value)}
                 placeholder="https://gateway-host:8443"
-                className="font-mono bg-[#272E34] border-[#2E373E] text-[#E8EEF2] placeholder:text-[#4A5560] focus-visible:border-[#62929E]"
+                className="font-mono glass-input border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
               />
             </div>
 
             {/* Auth Token */}
             <div className="flex flex-col gap-2">
-              <Label htmlFor="auth-token" className="text-[#E8EEF2] text-sm">
+              <Label htmlFor="auth-token" className="text-foreground text-sm">
                 Auth Token
               </Label>
               <div className="relative">
@@ -112,13 +112,13 @@ export function SettingsForm() {
                   value={tokenValue}
                   onChange={(e) => setTokenValue(e.target.value)}
                   placeholder="Bearer token for gateway authentication"
-                  className="font-mono bg-[#272E34] border-[#2E373E] text-[#E8EEF2] placeholder:text-[#4A5560] focus-visible:border-[#62929E] pr-10"
+                  className="font-mono glass-input border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring pr-10"
                 />
                 <button
                   type="button"
                   aria-label={showToken ? 'Hide token' : 'Show token'}
                   onClick={() => setShowToken((v) => !v)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8A9BA8] hover:text-[#E8EEF2] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62929E]"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -131,7 +131,7 @@ export function SettingsForm() {
                 type="button"
                 onClick={() => { void handleTestConnection() }}
                 disabled={testingConnection}
-                className="px-4 py-2 text-sm rounded-md bg-[#272E34] hover:bg-[#3A4450] text-[#E8EEF2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed min-h-[36px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62929E]"
+                className="px-4 py-2 text-sm rounded-md bg-secondary hover:bg-secondary/80 text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed min-h-[36px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {testingConnection ? 'Testing...' : 'Test Connection'}
               </button>
@@ -139,7 +139,7 @@ export function SettingsForm() {
                 type="button"
                 onClick={() => { void handleSaveSettings() }}
                 disabled={savingSettings}
-                className="px-4 py-2 text-sm rounded-md bg-[#62929E] hover:bg-[#85B0BB] text-[#141A1E] font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed min-h-[36px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62929E]"
+                className="px-4 py-2 text-sm rounded-md bg-primary hover:bg-primary/80 text-primary-foreground font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed min-h-[36px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {savingSettings ? 'Saving...' : 'Save Settings'}
               </button>
@@ -153,12 +153,12 @@ export function SettingsForm() {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="flex items-center gap-2 px-4 py-3 rounded-md shadow-lg bg-[#1E2428] border border-[#2E373E] text-[#E8EEF2] text-sm"
+            className="flex items-center gap-2 px-4 py-3 rounded-md shadow-lg glass-panel border border-border text-foreground text-sm"
           >
             {toast.type === 'success' ? (
-              <CheckCircle className="h-4 w-4 text-[#3DA97C] shrink-0" />
+              <CheckCircle className="h-4 w-4 text-[var(--color-status-connected)] shrink-0" />
             ) : (
-              <XCircle className="h-4 w-4 text-[#C0392B] shrink-0" />
+              <XCircle className="h-4 w-4 text-destructive shrink-0" />
             )}
             <span>{toast.message}</span>
           </div>

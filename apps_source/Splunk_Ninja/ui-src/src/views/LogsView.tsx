@@ -58,48 +58,48 @@ export function LogsView() {
     <div className="flex flex-col gap-[24px] pt-[8px]">
       {/* Header */}
       <div>
-        <h1 className="text-[18px] font-semibold text-[#E8EEF2]">Activity</h1>
-        <p className="text-[14px] text-[#8A9BA8] mt-[4px]">
+        <h1 className="text-[18px] font-semibold text-foreground">Activity</h1>
+        <p className="text-[14px] text-muted-foreground mt-[4px]">
           Today's workflow execution summary.
         </p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-3 gap-[16px]">
-        <Card className="bg-[#1E2428] border-[#2E373E]">
+        <Card className="glass-panel border-border">
           <CardHeader className="pb-[8px]">
-            <CardTitle className="text-[12px] font-medium text-[#8A9BA8] uppercase tracking-wide">
+            <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
               Total Runs
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-[28px] font-semibold text-[#E8EEF2]">
+            <p className="text-[28px] font-semibold text-foreground">
               {summary.totalRuns}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="bg-[#1E2428] border-[#2E373E]">
+        <Card className="glass-panel border-border">
           <CardHeader className="pb-[8px]">
-            <CardTitle className="text-[12px] font-medium text-[#8A9BA8] uppercase tracking-wide">
+            <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
               Error Rate
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-[28px] font-semibold text-[#E8EEF2]">
+            <p className="text-[28px] font-semibold text-foreground">
               {summary.errorRate}%
             </p>
           </CardContent>
         </Card>
 
-        <Card className="bg-[#1E2428] border-[#2E373E]">
+        <Card className="glass-panel border-border">
           <CardHeader className="pb-[8px]">
-            <CardTitle className="text-[12px] font-medium text-[#8A9BA8] uppercase tracking-wide">
+            <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
               Avg Duration
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-[28px] font-semibold text-[#E8EEF2]">
+            <p className="text-[28px] font-semibold text-foreground">
               {summary.avgDurationS === '--' ? '--' : `${summary.avgDurationS}s`}
             </p>
           </CardContent>
@@ -111,18 +111,18 @@ export function LogsView() {
         href={dashboardUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex items-center gap-[12px] bg-[#1E2428] border border-[#2E373E] rounded-md p-[20px] hover:border-[#4A9BD9] transition-colors"
+        className="flex items-center gap-[12px] glass-panel border border-border rounded-md p-[20px] hover:border-[var(--color-link-blue)] transition-colors"
       >
         <div className="flex-1">
-          <p className="text-[14px] font-medium text-[#E8EEF2]">
+          <p className="text-[14px] font-medium text-foreground">
             Activity Dashboard
           </p>
-          <p className="text-[12px] text-[#8A9BA8] mt-[4px]">
+          <p className="text-[12px] text-muted-foreground mt-[4px]">
             Full Dashboard Studio view with run counts, error rates, duration
             trends, and LLM token usage over time.
           </p>
         </div>
-        <span className="text-[#4A9BD9] text-[14px]">Open in Splunk</span>
+        <span className="text-[var(--color-link-blue)] text-[14px]">Open in Splunk</span>
       </a>
     </div>
   )
