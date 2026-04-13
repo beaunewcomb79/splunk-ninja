@@ -90,6 +90,10 @@ async def lifespan(app: FastAPI):
     app.state.hec = hec
     app.state.settings = settings
 
+    # D-33: Wire HEC writer to session module for dual-write
+    from src.ui.session import set_hec_writer
+    set_hec_writer(hec)
+
     # ── UI Workflow Runner (Phase 2) ──
     import pathlib
     # __file__ = agent-gateway/src/main.py  →  .parent.parent.parent = project root

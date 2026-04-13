@@ -24,9 +24,22 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from src.splunk.hec import HECWriter
 
 logger = logging.getLogger("ninja.ui.session")
+
+# ── HEC dual-write (D-33) ─────────────────────────────────────────────────────
+
+_hec_writer: HECWriter | None = None
+
+
+def set_hec_writer(hec: HECWriter) -> None:
+    """Wire the shared HECWriter instance for dual-write (D-33)."""
+    global _hec_writer
+    _hec_writer = hec
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -73,6 +86,7 @@ class SessionInfo:
     output_files: list[str] = field(default_factory=list)
     error_message: str | None = None
     current_step: str | None = None         # current pipeline stage name
+    splunk_user: str = ""                   # D-36: Splunk user identity for audit trail
 
 
 # ── SSE helpers ──────────────────────────────────────────────────────────────
@@ -117,6 +131,30 @@ async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -
     }
     session.event_buffer.append(event)
     await session.event_queue.put(event)
+
+    # D-33: Dual-write to HEC alongside SSE queue
+    if _hec_writer is not None:
+        now = datetime.now(timezone.utc)
+        duration_ms = int((now - session.started_at).total_seconds() * 1000)
+        hec_event = {
+            "event": {
+                "session_id": session.session_id,
+                "agent_name": session.command,
+                "step_name": session.current_step or "unknown",
+                "status": session.status.value,
+                "timestamp": now.isoformat(),
+                "duration_ms": duration_ms,
+                "event_type": event_type,
+                "splunk_user": session.splunk_user,
+                **payload,
+            },
+            "source": "ninja:gateway",
+            "sourcetype": "ninja:activity",
+        }
+        try:
+            await _hec_writer._post(json.dumps(hec_event))
+        except Exception:
+            logger.debug("HEC dual-write failed for event %d — continuing", event["id"])
 
 
 # ── Watchdog stream reader ────────────────────────────────────────────────────
@@ -215,6 +253,32 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
                     )
 
     elif msg_type == "result":
+        # D-35: Extract LLM token metrics from result event
+        usage = data.get("usage", {})
+        if usage and _hec_writer is not None:
+            now = datetime.now(timezone.utc)
+            duration_ms = int((now - session.started_at).total_seconds() * 1000)
+            llm_event = {
+                "event": {
+                    "session_id": session.session_id,
+                    "agent_name": session.command,
+                    "event_type": "llm_usage",
+                    "model": data.get("model", "unknown"),
+                    "input_tokens": usage.get("input_tokens", 0),
+                    "output_tokens": usage.get("output_tokens", 0),
+                    "cost_usd": data.get("total_cost_usd", 0),
+                    "latency_ms": duration_ms,
+                    "splunk_user": session.splunk_user,
+                    "timestamp": now.isoformat(),
+                },
+                "source": "ninja:gateway",
+                "sourcetype": "ninja:activity",
+            }
+            try:
+                await _hec_writer._post(json.dumps(llm_event))
+            except Exception:
+                logger.debug("HEC LLM metric write failed — continuing")
+
         is_error = data.get("is_error", False)
         subtype = data.get("subtype", "")
         if is_error or subtype == "error":
@@ -365,7 +429,7 @@ class WorkflowSessionManager:
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
 
-    async def create_session(self, command: str, arguments: str) -> SessionInfo:
+    async def create_session(self, command: str, arguments: str, splunk_user: str = "") -> SessionInfo:
         """Create and start a new workflow session.
 
         Rejects with HTTP 409 if an active session already exists (D-08).
@@ -396,6 +460,7 @@ class WorkflowSessionManager:
                 command=command,
                 arguments=arguments,
                 started_at=datetime.now(timezone.utc),
+                splunk_user=splunk_user,
             )
             self._session = session
 
