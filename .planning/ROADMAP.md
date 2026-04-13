@@ -28,7 +28,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. User can open the Settings view and enter a gateway URL + auth token that persists across page reloads
   3. A health indicator in the UI shows connected/disconnected/error based on a live gateway health endpoint ping
   4. All UI routes (pipeline, themes, logs, settings) are reachable via client-side navigation without full page reloads
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 01-01-PLAN.md — Gateway /ui/ APIRouter with CORS and health endpoint
+- [ ] 01-02-PLAN.md — React + Vite scaffold, Mako template, XML view, nav and KV Store schema
+- [ ] 01-03-PLAN.md — UI shell with sidebar, routing, health indicator, and settings form
 **UI hint**: yes
 
 ### Phase 2: Workflow Runner
@@ -73,7 +77,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/TBD | Not started | - |
+| 1. Foundation | 0/3 | Planning complete | - |
 | 2. Workflow Runner | 0/TBD | Not started | - |
 | 3. Visual Layer | 0/TBD | Not started | - |
 | 4. Observability | 0/TBD | Not started | - |
