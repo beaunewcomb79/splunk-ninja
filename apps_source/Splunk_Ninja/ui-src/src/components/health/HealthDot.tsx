@@ -36,22 +36,20 @@ export function HealthDot({ collapsed }: HealthDotProps) {
   return (
     <TooltipProvider>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <div
-            role="status"
-            aria-live="polite"
-            aria-label={badgeText}
-            className="flex items-center gap-2 cursor-default min-h-[36px]"
-          >
-            <span
-              className={['inline-block h-2 w-2 shrink-0 rounded-full', dotColor].join(' ')}
-            />
-            {!collapsed && (
-              <span className="text-[12px] text-[#8A9BA8] leading-[1.3]">
-                {badgeText}
-              </span>
-            )}
-          </div>
+        <TooltipTrigger
+          role="status"
+          aria-live="polite"
+          aria-label={badgeText}
+          className="flex items-center gap-2 cursor-default min-h-[36px] bg-transparent border-0 p-0 text-left"
+        >
+          <span
+            className={['inline-block h-2 w-2 shrink-0 rounded-full', dotColor].join(' ')}
+          />
+          {!collapsed && (
+            <span className="text-[12px] text-[#8A9BA8] leading-[1.3]">
+              {badgeText}
+            </span>
+          )}
         </TooltipTrigger>
         <TooltipContent side="right">
           {tooltipContent}

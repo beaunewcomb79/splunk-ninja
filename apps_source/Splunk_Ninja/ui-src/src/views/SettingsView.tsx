@@ -1,3 +1,5 @@
+import { SettingsForm } from '@/components/settings/SettingsForm'
+
 export function SettingsView() {
   return (
     <div className="max-w-2xl">
@@ -5,6 +7,9 @@ export function SettingsView() {
       <p className="mt-1 text-sm text-[#8A9BA8]">
         Configure the gateway endpoint and authentication token.
       </p>
+      <div className="mt-6">
+        <SettingsForm />
+      </div>
     </div>
   )
 }
