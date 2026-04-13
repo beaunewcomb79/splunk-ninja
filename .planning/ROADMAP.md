@@ -66,10 +66,10 @@ Plans:
   4. When the Theme Builder agent asks the user to choose a theme, the carousel appears as the question form and the selected theme is submitted as the answer
 **Plans**: 4 plans
 Plans:
-- [ ] 03-01-PLAN.md — Install framer-motion, extend workflowStore, add /ui/themes endpoint, utility hooks
-- [ ] 03-02-PLAN.md — Pipeline DAG: PipelineNode, NodeConnector, InfoBubble, PipelineDAG container
-- [ ] 03-03-PLAN.md — Theme Carousel: PaletteSwatch, MiniDashPreview, ThemeCard, ThemeCarousel container
-- [ ] 03-04-PLAN.md — CarouselInline Q&A integration, QuestionForm theme detection, production build, visual verification
+- [x] 03-01-PLAN.md — Install framer-motion, extend workflowStore, add /ui/themes endpoint, utility hooks
+- [x] 03-02-PLAN.md — Pipeline DAG: PipelineNode, NodeConnector, InfoBubble, PipelineDAG container
+- [x] 03-03-PLAN.md — Theme Carousel: PaletteSwatch, MiniDashPreview, ThemeCard, ThemeCarousel container
+- [x] 03-04-PLAN.md — CarouselInline Q&A integration, QuestionForm theme detection, production build, visual verification
 **UI hint**: yes
 
 ### Phase 4: Observability
