@@ -87,6 +87,12 @@ export interface WorkflowState {
   themeList: ThemeData[]
   setThemeList: (themes: ThemeData[]) => void
 
+  // Context data (for command form dropdowns)
+  appList: string[]
+  setAppList: (apps: string[]) => void
+  indexList: string[]
+  setIndexList: (indexes: string[]) => void
+
   // Actions
   selectCommand: (cmd: CommandMeta) => void
   clearCommand: () => void
@@ -128,6 +134,12 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   // Theme data (for carousel)
   themeList: [],
   setThemeList: (themes) => set({ themeList: themes }),
+
+  // Context data (for command form dropdowns)
+  appList: [],
+  setAppList: (apps) => set({ appList: apps }),
+  indexList: [],
+  setIndexList: (indexes) => set({ indexList: indexes }),
 
   // Actions
   selectCommand: (cmd) =>

@@ -162,6 +162,48 @@ async def list_themes(request: Request) -> list[dict]:
     return result
 
 
+@ui_router.get("/context", dependencies=[Depends(_verify_ui_token)])
+async def get_context(request: Request) -> dict:
+    """Return contextual data for command forms (authenticated).
+
+    Scans the project's apps/ directory for Splunk app names and optionally
+    reads instance/indexes.md for cached index names. Returns empty arrays
+    when data is unavailable — the frontend omits dropdowns accordingly (DB-05).
+    """
+    import pathlib
+    import re
+
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    project_root = pathlib.Path(manager._project_root)
+
+    # Discover app names from apps/ directory (subdirectories with dashboards/)
+    apps: list[str] = []
+    apps_dir = project_root / "apps"
+    if apps_dir.is_dir():
+        for child in sorted(apps_dir.iterdir()):
+            if child.is_dir() and (child / "dashboards").is_dir():
+                apps.append(child.name)
+
+    # Discover index names from instance/indexes.md cache (gitignored, may not exist)
+    indexes: list[str] = []
+    indexes_file = project_root / "instance" / "indexes.md"
+    if indexes_file.is_file():
+        try:
+            content = indexes_file.read_text(encoding="utf-8")
+            # Parse markdown table rows like "| myindex | ..." — extract first column
+            for line in content.splitlines():
+                match = re.match(r"^\|\s*(\w[\w-]*)\s*\|", line)
+                if match:
+                    name = match.group(1).strip()
+                    # Skip markdown header separators and header row keywords
+                    if name and name not in ("Index", "index", "---"):
+                        indexes.append(name)
+        except OSError:
+            pass
+
+    return {"apps": apps, "indexes": indexes}
+
+
 @ui_router.post("/run", dependencies=[Depends(_verify_ui_token)])
 async def run_workflow(body: RunRequest, request: Request) -> dict:
     """Start a new workflow session (authenticated).
