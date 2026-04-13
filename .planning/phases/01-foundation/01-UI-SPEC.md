@@ -66,14 +66,14 @@ Exceptions:
 | Role | Size | Weight | Line Height | Usage |
 |------|------|--------|-------------|-------|
 | Body | 14px | 400 (regular) | 1.5 | Settings form labels, description text, tooltip content |
-| Label | 12px | 500 (medium) | 1.3 | Nav item labels (expanded), badge text, meta text |
+| Label | 12px | 400 (regular) | 1.3 | Nav item labels (expanded), badge text, meta text |
 | Heading | 18px | 600 (semibold) | 1.2 | Page titles ("Settings", "Control Plane") |
 | Mono | 13px | 400 (regular) | 1.4 | Gateway URL field, auth token field, latency readout |
 
 Notes:
 - Font family: `Inter, system-ui, -apple-system, sans-serif`
 - Mono family: `ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace`
-- Only 2 weights active in Phase 1: 400 and 600. Weight 500 used for nav labels only (Lucide icons carry visual weight; label at 500 balances without competing).
+- Exactly 2 weights active in Phase 1: 400 (regular) and 600 (semibold). Lucide icons are visually distinct SVG elements and carry sufficient visual weight — nav labels do not need a third weight.
 - No text smaller than 12px.
 
 ---
@@ -273,6 +273,7 @@ Phase 1 surfaces: Settings view, health indicator, disconnected banner, route st
 - Minimum contrast: text secondary (`#8A9BA8`) on secondary (`#1E2428`) = 5.1:1 (WCAG AA)
 - Auth token field: `type="password"` with show/hide toggle (eye icon, Lucide `Eye` / `EyeOff`)
 - ARIA roles: sidebar nav uses `<nav>` + `aria-label="Main navigation"`, health dot uses `role="status"` + `aria-live="polite"`
+- Icon-only NavItem (collapsed sidebar rail): each NavItem's interactive element renders `aria-label="{label}"` and `title="{label}"` where `{label}` is the nav item's display name (e.g., "Pipeline", "Themes", "Logs", "Settings"). This ensures screen readers and pointer hover both convey item identity when the text label is hidden.
 
 ---
 
