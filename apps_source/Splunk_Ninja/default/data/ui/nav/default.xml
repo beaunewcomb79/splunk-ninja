@@ -1,5 +1,6 @@
 <nav search_view="search">
-  <view name="ml_data_monitoring" default="true" label="ML Data Monitoring" />
+  <view name="control_plane" default="true" label="Control Plane" />
+  <view name="ml_data_monitoring" label="ML Data Monitoring" />
   <view name="builder_output" label="Dashboard Builder" />
   <view name="setup" label="Telemetry" />
   <collection label="Reports">
