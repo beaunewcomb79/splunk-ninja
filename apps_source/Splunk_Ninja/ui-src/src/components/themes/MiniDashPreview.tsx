@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { ThemeData } from '@/stores/workflowStore'
 
 interface MiniDashPreviewProps {
@@ -14,7 +15,7 @@ const BAR_HEIGHTS = [30, 55, 45, 70, 60, 80, 50, 90, 40, 65]
  *
  * Fallback values use new-palette equivalents (not old hardcoded hex).
  */
-export function MiniDashPreview({ theme }: MiniDashPreviewProps) {
+export const MiniDashPreview = memo(function MiniDashPreview({ theme }: MiniDashPreviewProps) {
   const { seriesColors, status, backgrounds, text } = theme
 
   // New-palette fallbacks (updated from old hex per plan 06-04)
@@ -119,4 +120,4 @@ export function MiniDashPreview({ theme }: MiniDashPreviewProps) {
       </div>
     </div>
   )
-}
+})
