@@ -49,22 +49,32 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Activity dashboard re-themed with Modern Slate + Absolute layout — v1.1
 - ✓ Tech debt: fix duration_ms, remove dead props, wire /ui/agents, CORS config — v1.1
 
+- ✓ Fix pipeline DAG icon animation during real agent execution — v1.2
+- ✓ Command-specific intelligent form interfaces per dash:studio command — v1.2
+- ✓ Themes page: Browse/Create tabs with prompt-driven Create form — v1.2
+- ✓ Per-agent audit log with accordion sections — v1.2
+
 ### Active
 
-- [ ] Fix pipeline DAG icon animation during real agent execution — SSE step names don't match node names
-- [ ] Command-specific intelligent form interfaces per dash:studio command (replace generic ARGUMENTS text box)
-- [ ] Themes page: move carousel into Browse, build prompt-driven Create form from agent introspection
-- [ ] Clean, readable audit log showing what each agent did during workflow execution
+- [ ] Fix Themes carousel background scroll-off bug
+- [ ] Fix "No Dashboards Found" on all commands — /ui/context dashboards not loading
+- [ ] Add app dropdown to all file-picker commands; session-sticky app/dashboard selections
+- [ ] Per-form fixes: Create (None theme + preview), Theme (grid style), Fix (app+dashboard not theme)
+- [ ] Default layout to absolute for theme commands
+- [ ] Fix settings KV Store persistence + auto-populate gateway URL from server IP
 
-## Current Milestone: v1.2 Smart Forms & Live Pipeline
+## Current Milestone: v1.3 Bug Fixes & UX Polish
 
-**Goal:** Fix pipeline DAG icon animation during agent execution, replace generic command forms with command-specific intelligent interfaces, and restructure the Themes page to move the carousel into Browse and build a prompt-driven Create form.
+**Goal:** Fix carousel scroll bug, dashboard form issues (no dashboards found, missing app dropdowns, sticky selections, per-form fixes), and settings persistence with auto-populated gateway URL.
 
 **Target features:**
-- Fix SSE-to-step mapping so pipeline DAG icons light up with agent status during real workflow execution
-- Research each dash:studio command/agent and design specific, innovative form interfaces per command
-- Move theme carousel into Browse command; build Create form from theme agent's actual parameters
-- Design what shows in chat bubbles vs the audit log; make the log a clean agent activity audit
+- Fix Themes carousel background scroll-off
+- Fix /ui/context dashboards endpoint + populate store correctly
+- App dropdown on every file-picker form; session-sticky selections
+- Create form: "None" theme option + selected theme preview
+- Theme form: grid style dropdown (grid/absolute), default absolute
+- Fix form: app + dashboard pickers (no theme dropdown)
+- Settings KV Store persistence fix + server-detected IP prefill
 
 ### Out of Scope
 
@@ -108,13 +118,10 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 | HEC dual-write (not separate logging layer) | Every SSE event simultaneously to browser and Splunk | ✓ Good — minimal code, fire-and-forget |
 | CORS wildcard for dev | Dev environments need flexibility | ⚠️ Revisit — production should use specific origins |
 
-## Known Tech Debt (from v1.1 audit)
+## Known Tech Debt (from v1.2 audit)
 
-- WorkflowRunner.tsx — dead code, absorbed into DashboardsView
-- InfoBubble.tsx — dead code, replaced by ChatBubble
-- useElapsedTimer.ts — dead code, only used by InfoBubble
-- Stale comments in CarouselInline.tsx and useThemeList.ts referencing deleted PipelineView
+- Stale comments in CarouselInline.tsx referencing deleted PipelineView
 - TH-08 interpretation B (dynamic form field generation from agent schema) not implemented — shows agent description as text
 
 ---
-*Last updated: 2026-04-14 after v1.1 milestone completion*
+*Last updated: 2026-04-14 after v1.2 milestone completion*
