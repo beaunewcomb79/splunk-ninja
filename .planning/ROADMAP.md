@@ -56,7 +56,7 @@
 
 - [x] **Phase 17: Wizard Scaffold + Core Steps** - Install @stepperize/react, build wizard state machine, wire layout/prompt/validation steps, plug into existing dispatch table (completed 2026-04-14)
 - [x] **Phase 18: App Selector + Theme Picker** - Combobox with inline new-app creation, MiniDashPreview thumbnail grid with "None" option and selection highlight (completed 2026-04-14)
-- [ ] **Phase 19: Review Step + Integration** - Review summary card with edit links, Build CTA that assembles CLI args, end-to-end smoke test
+- [x] **Phase 19: Review Step + Integration** - Review summary card with edit links, Build CTA that assembles CLI args, end-to-end smoke test (completed 2026-04-14)
 
 ## Phase Details
 
@@ -201,8 +201,8 @@ Plans:
   3. Clicking "Build Dashboard" assembles a CLI-compatible arguments string from all wizard state and calls onRun — the workflow pipeline starts and the wizard view transitions to the running state
 **Plans**: 2 plans
 Plans:
-- [ ] 19-01-PLAN.md — Wire App combobox + Theme picker into wizard (Phase 18 completion + React.memo)
-- [ ] 19-02-PLAN.md — Build ReviewStep with summary card, edit links, Build CTA, production build
+- [x] 19-01-PLAN.md — Wire App combobox + Theme picker into wizard (Phase 18 completion + React.memo)
+- [x] 19-02-PLAN.md — Build ReviewStep with summary card, edit links, Build CTA, production build
 **UI hint**: yes
 
 ## Progress
@@ -227,4 +227,4 @@ Plans:
 | 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
 | 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete    | 2026-04-14 |
 | 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete    | 2026-04-14 |
-| 19. Review Step + Integration | v1.4 | 0/2 | Not started | - |
+| 19. Review Step + Integration | v1.4 | 2/2 | Complete    | 2026-04-14 |
