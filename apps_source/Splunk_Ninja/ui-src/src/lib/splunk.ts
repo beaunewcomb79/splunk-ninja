@@ -8,55 +8,75 @@ export interface GatewayConfig {
 }
 
 const KV_BASE = '/en-US/splunkd/__raw/servicesNS/nobody/Splunk_Ninja/storage/collections/data'
+const LS_KEY = 'splunk_ninja_gateway'
+
+// ── localStorage (primary — instant, synchronous, always works) ──
+
+function getLocalConfig(): GatewayConfig | null {
+  try {
+    const raw = localStorage.getItem(LS_KEY)
+    if (!raw) return null
+    return JSON.parse(raw) as GatewayConfig
+  } catch {
+    return null
+  }
+}
+
+function saveLocalConfig(config: GatewayConfig): void {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(config))
+  } catch { /* quota exceeded or private browsing — non-fatal */ }
+}
+
+// ── Public API ──
 
 export async function getGatewayConfig(): Promise<GatewayConfig | null> {
+  // 1. localStorage first — instant, no async, no Splunk dependency
+  const local = getLocalConfig()
+  if (local?.gateway_url) return local
+
+  // 2. KV Store fallback — handles first load on a new browser
   try {
-    // Try per-user query first
-    const user = await getSplunkUser()
-    const query = encodeURIComponent(JSON.stringify({ splunk_user: user }))
     const res = await fetch(
-      `${KV_BASE}/ninja_gateway_connections?output_mode=json&query=${query}`,
-      { credentials: 'include' }
-    )
-    if (res.ok) {
-      const text = await res.text()
-      if (text && text[0] === '[') {
-        const records: GatewayConfig[] = JSON.parse(text)
-        if (records.length > 0) return records[0]
-      }
-    }
-    // Fallback: load any saved config (handles user mismatch or missing splunk_user field)
-    const fallbackRes = await fetch(
       `${KV_BASE}/ninja_gateway_connections?output_mode=json&count=1`,
       { credentials: 'include' }
     )
-    if (!fallbackRes.ok) return null
-    const fallbackText = await fallbackRes.text()
-    if (!fallbackText || fallbackText[0] !== '[') return null
-    const fallbackRecords: GatewayConfig[] = JSON.parse(fallbackText)
-    return fallbackRecords[0] ?? null
+    if (!res.ok) return null
+    const text = await res.text()
+    if (!text || text[0] !== '[') return null
+    const records: GatewayConfig[] = JSON.parse(text)
+    const record = records[0] ?? null
+    // Cache to localStorage for next load
+    if (record?.gateway_url) saveLocalConfig(record)
+    return record
   } catch {
     return null
   }
 }
 
 export async function saveGatewayConfig(config: GatewayConfig): Promise<void> {
-  const user = await getSplunkUser()
-  const existing = await getGatewayConfig()
-  const url = existing?._key
-    ? `${KV_BASE}/ninja_gateway_connections/${existing._key}`
-    : `${KV_BASE}/ninja_gateway_connections`
-  await fetch(url, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ...config,
-      name: config.name || 'default',
-      is_default: true,
-      splunk_user: user,
-    }),
-  })
+  // Always write to localStorage (instant)
+  saveLocalConfig(config)
+
+  // Also write to KV Store (async, best-effort)
+  try {
+    const user = await getSplunkUser()
+    const existing = getLocalConfig()
+    const url = existing?._key
+      ? `${KV_BASE}/ninja_gateway_connections/${existing._key}`
+      : `${KV_BASE}/ninja_gateway_connections`
+    await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...config,
+        name: config.name || 'default',
+        is_default: true,
+        splunk_user: user,
+      }),
+    })
+  } catch { /* KV Store write failed — localStorage already has it */ }
 }
 
 // ── Run History (KV Store: ninja_workflow_runs) ──
