@@ -11,17 +11,30 @@ const KV_BASE = '/en-US/splunkd/__raw/servicesNS/nobody/Splunk_Ninja/storage/col
 
 export async function getGatewayConfig(): Promise<GatewayConfig | null> {
   try {
+    // Try per-user query first
     const user = await getSplunkUser()
     const query = encodeURIComponent(JSON.stringify({ splunk_user: user }))
     const res = await fetch(
       `${KV_BASE}/ninja_gateway_connections?output_mode=json&query=${query}`,
       { credentials: 'include' }
     )
-    if (!res.ok) return null
-    const text = await res.text()
-    if (!text || text[0] !== '[') return null
-    const records: GatewayConfig[] = JSON.parse(text)
-    return records[0] ?? null
+    if (res.ok) {
+      const text = await res.text()
+      if (text && text[0] === '[') {
+        const records: GatewayConfig[] = JSON.parse(text)
+        if (records.length > 0) return records[0]
+      }
+    }
+    // Fallback: load any saved config (handles user mismatch or missing splunk_user field)
+    const fallbackRes = await fetch(
+      `${KV_BASE}/ninja_gateway_connections?output_mode=json&count=1`,
+      { credentials: 'include' }
+    )
+    if (!fallbackRes.ok) return null
+    const fallbackText = await fallbackRes.text()
+    if (!fallbackText || fallbackText[0] !== '[') return null
+    const fallbackRecords: GatewayConfig[] = JSON.parse(fallbackText)
+    return fallbackRecords[0] ?? null
   } catch {
     return null
   }
