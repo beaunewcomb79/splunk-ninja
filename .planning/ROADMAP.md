@@ -36,7 +36,7 @@
 - [x] **Phase 10: SSE Pipeline Fix** - Fix step detection so DAG icons animate correctly, extract shared SSE hook, remove dead code (completed 2026-04-14)
 - [x] **Phase 11: Audit Log** - Add per-agent accordion audit log below the pipeline DAG (completed 2026-04-14)
 - [x] **Phase 12: Smart Command Forms** - Replace generic CommandForm with per-command intelligent form interfaces (completed 2026-04-14)
-- [ ] **Phase 13: Themes Page Restructure** - Move carousel to Browse tab, build prompt-driven Create tab
+- [x] **Phase 13: Themes Page Restructure** - Move carousel to Browse tab, build prompt-driven Create tab (completed 2026-04-14)
 
 ## Phase Details
 
@@ -98,8 +98,8 @@ Plans:
   4. The synthetic THEME_COMMANDS array, CommandGrid usage, and /ui/agents fetch are absent from ThemesView source
 **Plans**: 2 plans
 Plans:
-- [ ] 13-01-PLAN.md — Restructure ThemesView to 2-state machine with browseTab pill toggle
-- [ ] 13-02-PLAN.md — Build ThemeCreateForm with live MiniDashPreview and wire into Create tab
+- [x] 13-01-PLAN.md — Restructure ThemesView to 2-state machine with browseTab pill toggle
+- [x] 13-02-PLAN.md — Build ThemeCreateForm with live MiniDashPreview and wire into Create tab
 **UI hint**: yes
 
 ## Progress
@@ -118,4 +118,4 @@ Plans:
 | 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete    | 2026-04-14 |
 | 11. Audit Log | v1.2 | 2/2 | Complete    | 2026-04-14 |
 | 12. Smart Command Forms | v1.2 | 3/3 | Complete    | 2026-04-14 |
-| 13. Themes Page Restructure | v1.2 | 0/2 | Not started | - |
+| 13. Themes Page Restructure | v1.2 | 2/2 | Complete    | 2026-04-14 |
