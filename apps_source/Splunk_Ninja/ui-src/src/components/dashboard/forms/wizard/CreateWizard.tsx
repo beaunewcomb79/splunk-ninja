@@ -11,6 +11,7 @@ import { AppCombobox } from './AppCombobox'
 import { ThemePicker } from './ThemePicker'
 import { LayoutPicker } from './LayoutPicker'
 import { PromptStep } from './PromptStep'
+import { ReviewStep } from './ReviewStep'
 
 // ── Step machine ─────────────────────────────────────────────────────────────
 
@@ -176,15 +177,14 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
           </StepShell>
         )
       case 'review':
-        // Replaced by ReviewStep in Plan 02
         return (
-          <PlaceholderStep
-            label="Review & Build — loading..."
-            showBack={true}
+          <ReviewStep
+            wizardData={wizardData}
+            themes={themeList}
+            onEdit={(stepId) => stepper.navigation.goTo(stepId)}
+            onBuild={handleNext}
+            buildDisabled={wizardData.prompt.trim().length < 20}
             onBack={() => stepper.navigation.prev()}
-            onNext={handleNext}
-            nextDisabled={wizardData.prompt.trim().length < 20}
-            isReview
           />
         )
       default:
@@ -247,14 +247,13 @@ interface StepShellProps {
   onBack: () => void
   onNext: () => void
   nextDisabled: boolean
-  isReview?: boolean
 }
 
 /**
- * Navigation shell wrapping real step content (Layout, Prompt).
- * Provides Back + Next/Build buttons without a placeholder box.
+ * Navigation shell wrapping real step content (App, Theme, Layout, Prompt).
+ * Provides Back + Next buttons. ReviewStep has its own nav row (Back + Build Dashboard).
  */
-function StepShell({ children, showBack, onBack, onNext, nextDisabled, isReview = false }: StepShellProps) {
+function StepShell({ children, showBack, onBack, onNext, nextDisabled }: StepShellProps) {
   return (
     <div className="flex flex-col gap-[16px]">
       {children}
@@ -285,65 +284,10 @@ function StepShell({ children, showBack, onBack, onNext, nextDisabled, isReview 
             'disabled:opacity-50 disabled:cursor-not-allowed',
           ].join(' ')}
         >
-          {isReview ? 'Build Dashboard' : 'Next'}
+          Next
         </Button>
       </div>
     </div>
   )
 }
 
-// ── PlaceholderStep ──────────────────────────────────────────────────────────
-
-interface PlaceholderStepProps {
-  label: string
-  onNext: () => void
-  showBack: boolean
-  onBack: () => void
-  nextDisabled?: boolean
-  isReview?: boolean
-}
-
-/**
- * Generic placeholder step for App (Phase 18), Theme (Phase 18), and Review (Phase 19).
- * Displays a dashed border box with descriptive label and navigation buttons.
- */
-function PlaceholderStep({ label, onNext, showBack, onBack, nextDisabled = false, isReview = false }: PlaceholderStepProps) {
-  return (
-    <div className="flex flex-col gap-[16px]">
-      {/* Placeholder content area */}
-      <div className="border-dashed border border-border rounded-lg p-[32px] flex items-center justify-center">
-        <p className="text-muted-foreground text-[14px] text-center">{label}</p>
-      </div>
-
-      {/* Navigation buttons */}
-      <div className="flex items-center justify-between gap-[8px]">
-        {showBack ? (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onBack}
-            className="text-[14px] focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            Back
-          </Button>
-        ) : (
-          <div />
-        )}
-
-        <Button
-          type="button"
-          onClick={onNext}
-          disabled={nextDisabled}
-          className={[
-            'bg-primary text-primary-foreground hover:bg-primary/80',
-            'text-[14px] font-semibold',
-            'focus-visible:ring-1 focus-visible:ring-ring',
-            'disabled:opacity-50 disabled:cursor-not-allowed',
-          ].join(' ')}
-        >
-          {isReview ? 'Build Dashboard' : 'Next'}
-        </Button>
-      </div>
-    </div>
-  )
-}

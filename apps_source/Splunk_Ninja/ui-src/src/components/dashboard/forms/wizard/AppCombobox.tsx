@@ -190,7 +190,7 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
                         isCreate && 'text-primary font-medium'
                       )}
                     >
-                      <Combobox.ItemText>{displayLabel}</Combobox.ItemText>
+                      {displayLabel}
                     </Combobox.Item>
                   )
                 })}

@@ -17,7 +17,7 @@ interface ReviewStepProps {
     prompt: string
   }
   themes: ThemeData[]
-  onEdit: (stepId: string) => void
+  onEdit: (stepId: 'app' | 'theme' | 'layout' | 'prompt') => void
   onBuild: () => void
   buildDisabled: boolean
   onBack: () => void
