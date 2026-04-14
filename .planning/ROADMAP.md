@@ -80,7 +80,11 @@ Plans:
   3. The Create form has a prompt textarea, optional app selector, and optional theme selector — running it assembles a valid CLI arguments string and kicks off the workflow
   4. The Deploy form has a file picker, app selector, and dark/light mode toggle — the assembled args match what the deploy command expects
   5. Switching between commands resets the form state cleanly — no stale values from a previously selected command carry over
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 12-01-PLAN.md — Gateway /ui/context dashboards extension + DashboardFilePicker component
+- [ ] 12-02-PLAN.md — Build all 8 per-command smart form components
+- [ ] 12-03-PLAN.md — Dispatch table + wire DashboardsView to use smart forms
 **UI hint**: yes
 
 ### Phase 13: Themes Page Restructure
@@ -110,5 +114,5 @@ Plans:
 | 9. Activity Dashboard Re-theme | v1.1 | 1/1 | Complete | 2026-04-14 |
 | 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete    | 2026-04-14 |
 | 11. Audit Log | v1.2 | 2/2 | Complete    | 2026-04-14 |
-| 12. Smart Command Forms | v1.2 | 0/TBD | Not started | - |
+| 12. Smart Command Forms | v1.2 | 0/3 | Not started | - |
 | 13. Themes Page Restructure | v1.2 | 0/TBD | Not started | - |
