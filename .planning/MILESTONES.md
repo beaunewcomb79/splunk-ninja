@@ -1,5 +1,20 @@
 # Milestones
 
+## v1.2 Smart Forms & Live Pipeline (Shipped: 2026-04-14)
+
+**Phases completed:** 4 phases, 9 plans, 7 tasks
+
+**Key accomplishments:**
+
+- One-liner:
+- workflowStore.ts additions:
+- One-liner:
+- Gateway /ui/context extended with dashboards glob, workflowStore wired end-to-end, and DashboardFilePicker grouped-dropdown component built ready for 6 smart forms
+- All 8 per-command smart form components built with command-specific fields, glass styling, and SmartFormProps contract — ready for dispatch table wiring in Plan 03
+- Static dispatch table in forms/index.ts wires all 8 dash:studio smart forms into DashboardsView, replacing the generic ARGUMENTS textarea with command-specific interfaces.
+
+---
+
 ## v1.1 Polish & Refinement (Shipped: 2026-04-13)
 
 **Phases completed:** 5 phases, 14 plans, 10 tasks
