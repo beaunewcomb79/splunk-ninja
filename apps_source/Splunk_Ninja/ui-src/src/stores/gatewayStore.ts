@@ -24,7 +24,7 @@ export const useGatewayStore = create<GatewayState>((set) => ({
   lastChecked: null,
   errorMessage: null,
   setConfig: (gatewayUrl, authToken) => set({ gatewayUrl, authToken }),
-  hydrateFromKV: (gatewayUrl, authToken) => set({ gatewayUrl, authToken, hydrated: true }),
+  hydrateFromKV: (gatewayUrl, authToken) => set({ gatewayUrl, authToken, hydrated: true, status: gatewayUrl ? 'connecting' : 'error' }),
   setStatus: (status, latencyMs, errorMessage) =>
     set({
       status,
