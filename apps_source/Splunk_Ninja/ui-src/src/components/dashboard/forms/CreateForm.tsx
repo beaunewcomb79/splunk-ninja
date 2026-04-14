@@ -42,7 +42,7 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
   const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
   const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
 
-  function handleAppChange(val: string) {
+  function handleAppChange(val: string | null) {
     setSelectedApp(val || null)
     setStoreApp(val || null)
   }

@@ -47,7 +47,7 @@ export function FixForm({ command, onBack, onRun }: SmartFormProps) {
     setStoreDashboard(path)
   }
 
-  function handleAppChange(val: string) {
+  function handleAppChange(val: string | null) {
     setSelectedApp(val || null)
     setStoreApp(val || null)
   }
