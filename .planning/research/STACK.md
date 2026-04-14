@@ -1,308 +1,243 @@
 # Stack Research
 
-**Domain:** React SPA embedded in Splunk — v1.2 Smart Forms, Live Pipeline Fix, Themes Restructure
+**Domain:** Multi-step wizard UI with AI interview flow — React app embedded in Splunk
 **Researched:** 2026-04-13
-**Confidence:** HIGH (based on direct codebase inspection of all relevant source files)
+**Confidence:** HIGH
 
 ---
 
-## What This Milestone Adds to the Stack
+## Context: Existing Stack (Do Not Change)
 
-**Zero new runtime packages.** Every v1.2 capability is achievable with the installed packages. The additions are:
+This is a subsequent milestone on a working app. The following are already in production and must not be replaced or duplicated:
 
-1. A gateway-side `args_schema` field parsed from command `.md` files (pure Python, no new pip packages)
-2. A `SmartCommandForm` component and `ThemeCreateForm` component built from existing shadcn/ui primitives
-3. Two new SSE event types (`step_start`, `step_complete`) to fix pipeline animation — gateway-only change
-4. An `AuditLog` component built from existing Zustand store data and Badge/Separator components
+| Technology | Version | Status |
+|------------|---------|--------|
+| React | 19.2.5 | Production |
+| Vite | 8.0.8 | Production |
+| TypeScript | 5.9.3 | Production |
+| Tailwind CSS | 4.2.2 | Production |
+| framer-motion | 12.38.0 | Production |
+| Zustand | 5.0.12 | Production |
+| @base-ui/react | 1.3.0 | Production — upgrade to 1.4.0 this milestone |
+| react-router-dom | 6.30.3 | Production |
+| lucide-react | 1.8.0 | Production |
+| clsx / tailwind-merge | in use | Production |
+| shadcn/ui components | copied into src/components/ui/ | Production |
 
----
-
-## Existing Stack (Confirmed Installed)
-
-### Frontend — `apps_source/Splunk_Ninja/ui-src/package.json`
-
-| Package | Installed Version | Role in v1.2 |
-|---------|------------------|--------------|
-| react | ^19.2.5 | UI framework — unchanged |
-| react-dom | ^19.2.5 | DOM rendering — unchanged |
-| react-router-dom | ^6.30.3 | DashboardsView / ThemesView routing — unchanged |
-| framer-motion | ^12.38.0 | Pipeline node enter/exit animations — unchanged; import from `'framer-motion'` not `'/react'` |
-| zustand | ^5.0.12 | workflowStore (steps, logLines, phase) — extend with `auditEvents` slice |
-| shadcn (component source) | ^4.2.0 | Command palette primitives — add `Tabs` if needed |
-| @base-ui/react | ^1.3.0 | Accessible primitives backing shadcn — unchanged |
-| tailwindcss | ^4.2.2 | Utility classes — unchanged; no `tailwind.config.js`, uses `@theme` block |
-| lucide-react | ^1.8.0 | Icons in pipeline nodes and command cards — unchanged |
-| class-variance-authority | ^0.7.1 | Variant composition — unchanged |
-| tw-animate-css | ^1.4.0 | Keyframe animation utilities — unchanged |
-| @fontsource-variable/geist | ^5.2.8 | Typography — unchanged |
-
-### Shadcn/ui Components Already Copied Into `src/components/ui/`
-
-Verified present (no `npx shadcn add` needed for these):
-
-- `input.tsx`, `textarea.tsx`, `select.tsx`, `label.tsx`, `button.tsx`
-- `checkbox.tsx`, `badge.tsx`, `separator.tsx`, `dialog.tsx`
-- `scroll-area.tsx`, `tooltip.tsx`, `progress.tsx`, `card.tsx`, `alert.tsx`
-
-### Gateway — `agent-gateway/`
-
-| Package | Version | Role in v1.2 |
-|---------|---------|--------------|
-| fastapi | 0.100+ | `/ui/` router — extend `introspect.py::load_commands` to parse `args_schema` |
-| pydantic | 2.0+ | Already validates `RunRequest` and gateway models — unchanged |
-| httpx | 0.25+ | Already used for Splunk REST calls — unchanged |
-| uvicorn | 0.23+ | ASGI server — unchanged |
+**The only net-new addition this milestone requires is `@stepperize/react`.** Everything else — combobox with creatable option, theme thumbnail grid, step transition animations, and the agent interview Q&A — is built from primitives already installed.
 
 ---
 
-## Feature 1: SSE-to-Pipeline Step Mapping Fix
+## New Libraries to Add
 
-### Root Cause (confirmed from `session.py`)
+### Required
 
-`_route_stream_json_line` detects the active pipeline step by scanning every assistant text chunk for PIPELINE_STEPS keywords. The `step` field in every `progress` SSE event is set to whatever substring last matched. The frontend's `updateStep(event.step, 'running', ...)` fires on every `progress` event, causing nodes to flicker or never advance because:
+| Library | Version | Purpose | Why |
+|---------|---------|---------|-----|
+| `@stepperize/react` | ^6.1.0 | Wizard step state machine | Headless (<1kB gzipped), type-safe `defineStepper` API. Handles step navigation, back/forward, `onBeforeTransition` validation hooks. UI-agnostic — you supply all rendering. Integrates cleanly with existing Zustand store for cross-step data. Last published 2026-04-07. |
 
-- The text "Builder" appears in many agent messages that are NOT the Builder stage starting
-- `event.step` is `null` for `heartbeat` and `question` events, which the handler silently ignores — nodes stay lit from previous progress events even after the stage completes
-- There is no `complete` signal per step — only a global session `complete` event
+### Optional (Add Only If Per-Step Validation Complexity Grows)
 
-### Stack Changes Required
+| Library | Version | Purpose | When to Add |
+|---------|---------|---------|-------------|
+| `zod` | ^3.x | Schema validation per step | Only if 3+ steps develop repeated validation logic beyond `disabled` button checks |
+| `react-hook-form` | ^7.x | Form field state per step | Pair with zod. Only if steps require complex cross-field validation |
+| `@hookform/resolvers` | ^3.x | Bridge between RHF and zod | Required only if both zod and RHF are added |
 
-**Gateway (no new pip packages):**
-Add `step_start` and `step_complete` SSE event types to `session.py`:
-
-```python
-# Track transition to new step (emit step_start only on change)
-if new_step != session.current_step:
-    if session.current_step:
-        await _enqueue_event(session, "step_complete", {"step": session.current_step})
-    session.current_step = new_step
-    await _enqueue_event(session, "step_start", {"step": new_step})
-```
-
-Add `"step_start"` and `"step_complete"` to the SSE_EVENT_TYPES constant in `session.py` (it is a comment/doc constant, not a runtime list — the frontend list matters more).
-
-**Frontend (no new packages):**
-- Add `'step_start'` and `'step_complete'` to `SSE_EVENT_TYPES` in `useSSEStream.ts`
-- In `DashboardsView.handleSSEEvent` and `ThemesView.handleSSEEvent` (both have identical handlers — extract to a shared hook):
-  - `step_start` → `updateStep(event.step, 'running')`
-  - `step_complete` → `updateStep(event.step, 'complete')`
-- Remove `if (event.step) updateStep(event.step, 'running', ...)` from `progress` handler — nodes should only transition on explicit step events
-
-`PipelineDAG`, `PipelineNode`, `NodeConnector` — no changes needed. They already read from `workflowStore.steps` correctly.
-
-**Shared SSE handler hook (opportunistic refactor):** Both `DashboardsView` and `ThemesView` contain identical 50-line `handleSSEEvent` callbacks. Extract to `useWorkflowSSE(gatewayUrl, sessionId, authToken)` hook. This is a refactor, not a new dependency.
+**Recommendation: skip all three for v1.4.** The wizard has 5 steps, each with 1–2 fields. The existing `disabled` CTA button pattern (used in `QuestionForm` and `CreateForm`) handles validation adequately. Add RHF/zod only if build phase reveals repeated per-step validation boilerplate.
 
 ---
 
-## Feature 2: Command-Specific Smart Forms
+## No New Libraries Needed For These Features
 
-### What Currently Exists (confirmed from `CommandForm.tsx`)
+### Combobox With Inline "Type to Create" App Selector
 
-`CommandForm` renders the same three dropdowns (App, Theme, Index) plus a free-text Arguments input for every command. It builds a CLI flags string via `buildFinalArgs()`. The `args_schema` concept does not exist in the gateway response.
+**Use `@base-ui/react` Combobox (already installed, upgrade to 1.4.0).**
 
-### Stack Changes Required
+`@base-ui/react` shipped 1.4.0 on 2026-04-13. The Combobox component has received heavy investment across recent releases:
+- 1.1.0: `placeholder` prop, loop focus
+- 1.2.0: `useFilteredItems` hook for Combobox and Autocomplete
+- 1.3.0: `Combobox.Label` parts, improved filtering
+- 1.4.0: stability fixes, OTPField preview
 
-**Gateway (no new pip packages):**
-Extend `load_commands()` in `introspect.py` to parse argument schemas from each command `.md` file:
+The creatable pattern is documented and supported: render a `Dialog` (also from `@base-ui/react`) inside `Combobox.Empty`. When the user types a name that matches no existing app, the empty state renders a "Create this app" button that opens a Dialog to confirm creation. On confirm, the new app name is added to the local list and selected.
 
-```python
-_ARG_RE = re.compile(
-    r"--([\w-]+)\s*\((optional|required)\)[:\s]+(.+?)(?=\n|$)",
-    re.IGNORECASE,
-)
-
-def _parse_args_schema(content: str) -> list[dict]:
-    args = []
-    for match in _ARG_RE.finditer(content):
-        flag, required, description = match.groups()
-        args.append({
-            "flag": f"--{flag}",
-            "required": required.lower() == "required",
-            "description": description.strip(),
-            "type": _infer_field_type(flag),
-        })
-    return args
-
-def _infer_field_type(flag: str) -> str:
-    if flag in ("theme",): return "select_theme"
-    if flag in ("layout",): return "select_layout"
-    if flag in ("app",): return "select_app"
-    if flag in ("index",): return "select_index"
-    if flag in ("skip-planning", "live"): return "toggle"
-    return "text"
+```tsx
+<Combobox.Root items={appList} onValueChange={onAppSelect}>
+  <Combobox.Input />
+  <Combobox.Popup>
+    <Combobox.List>
+      {appList.map(app => <Combobox.Item key={app} value={app}>{app}</Combobox.Item>)}
+      <Combobox.Empty>
+        <button onClick={openCreateDialog}>Create "{inputValue}"</button>
+      </Combobox.Empty>
+    </Combobox.List>
+  </Combobox.Popup>
+</Combobox.Root>
 ```
 
-Add `"args_schema": _parse_args_schema(content)` to each command dict returned by `load_commands`. Already served by `/ui/commands` endpoint — no new endpoint needed.
+The project already pins `^1.3.0` — upgrade to `^1.4.0` resolves to the latest stable release.
 
-**Frontend (no new packages):**
-Create `SmartCommandForm.tsx` alongside existing `CommandForm.tsx`. Reads `args_schema` from the command object (extend `CommandMeta` type in `workflowStore.ts` to include `args_schema?: ArgField[]`):
+**Do not add:** `react-select` (60KB+, fights Tailwind v4 CSS variables), `cmdk` direct (already an indirect dep via shadcn Command; cmdk v1.x has known breaking combobox issues per GitHub issue #3605), headless-ui Combobox (another library for something @base-ui already does).
 
-```typescript
-interface ArgField {
-  flag: string           // "--theme"
-  required: boolean
-  description: string
-  type: 'text' | 'textarea' | 'select_theme' | 'select_app' | 'select_index' | 'select_layout' | 'toggle'
-}
+### Theme Thumbnail Grid Picker
+
+**Build with existing `MiniDashPreview` + CSS Grid + framer-motion.**
+
+`MiniDashPreview` already renders an accurate miniature dashboard using actual `ThemeData` colors. A thumbnail grid is a CSS Grid wrapper with `grid-cols-2` or `grid-cols-3` over multiple `MiniDashPreview` instances, plus a selected-ring highlight.
+
+Keyboard accessibility: `role="radiogroup"` on the grid container, `role="radio"` + `aria-checked` on each thumbnail, arrow key navigation via `onKeyDown`. This satisfies WCAG 2.1 AA without a library.
+
+Selected-ring animation: wrap the ring `<span>` in `<motion.span layoutId="theme-selection-ring">` — framer-motion layout animations automatically interpolate position when the selected theme changes.
+
+**No image or gallery library needed.** Library-based thumbnail pickers cannot render theme-specific dashboard previews — they show placeholder images. Custom renders are required here, making a library actively unhelpful.
+
+### Step Transition Animations
+
+**Use existing framer-motion `AnimatePresence` + `motion.div` keyed by step index.**
+
+The canonical wizard step transition pattern:
+
+```tsx
+<AnimatePresence mode="wait">
+  <motion.div
+    key={currentStep}
+    initial={{ opacity: 0, x: 20 }}
+    animate={{ opacity: 1, x: 0 }}
+    exit={{ opacity: 0, x: -20 }}
+    transition={{ duration: 0.18 }}
+  >
+    {renderStepContent(currentStep)}
+  </motion.div>
+</AnimatePresence>
 ```
 
-Render field types using only existing shadcn components:
+`mode="wait"` (the updated name for `exitBeforeEnter`) ensures the exiting step completes before the entering step appears. This eliminates flicker and is well-supported in framer-motion 12.
 
-| `type` | Component | Data Source |
-|--------|-----------|-------------|
-| `text` | `<Input className="font-mono">` | User input |
-| `textarea` | `<Textarea>` | User input |
-| `select_theme` | `<Select>` | `workflowStore.themeList` |
-| `select_app` | `<Select>` | `workflowStore.appList` |
-| `select_index` | `<Select>` | `workflowStore.indexList` |
-| `select_layout` | `<Select>` | Hardcoded `["grid", "absolute"]` |
-| `toggle` | `<Checkbox>` | Boolean state |
+The step progress indicator (numbered dots or breadcrumb) uses `layoutId="active-step"` on the active indicator span — framer-motion interpolates its position across steps automatically.
 
-**Fallback:** When `args_schema` is empty or absent, render the existing freetext Arguments input. Backward compatible.
+**framer-motion import note:** Continue importing from `'framer-motion'`, not `'motion/react'`. The package was renamed upstream but `framer-motion` v12 remains maintained and the project-level CLAUDE.md explicitly notes this convention. Migration is not needed this milestone.
 
-**Per-command form shapes (using above field types):**
+### Step Progress Indicator
 
-| Command | Primary field | Supporting fields |
-|---------|--------------|-------------------|
-| `create` | `textarea` ("Describe your dashboard") | `select_app`, `select_theme`, `select_layout`, `text` (--name) |
-| `update` | `textarea` ("What to change") | `text` (file path) |
-| `theme` | Handled by dedicated `ThemeCreateForm` — see Feature 3 | — |
-| `optimize` | `text` (file path) | — |
-| `validate` | `text` (file path) | `toggle` (--live) |
-| `deploy` | `text` (file path) | `select_app` |
-| `pull` | `text` (dashboard name) | `select_app` |
-| `fix` | `textarea` (issue description) | `text` (file path) |
-| `review` | `text` (dashboard name) | `select_app` |
+**Build with Tailwind + framer-motion `layoutId` on the active indicator.**
+
+Five numbered circles (`1–5`) in a flex row. The selected circle gets a `<motion.span layoutId="active-indicator">` overlay that moves across items as the step changes. This is the same pattern used in shadcn's official form-wizard block and requires no additional dependency.
+
+### Agent Interview Q&A Flow
+
+**Use existing `QuestionForm` + `useWorkflowSSE` without modification.**
+
+The agent interview phase is architecturally identical to the existing `paused` workflow phase:
+1. Gateway emits a `question` SSE event with a `QuestionPayload`
+2. `useWorkflowStore.setQuestion()` stores it and transitions `phase` to `'paused'`
+3. The UI renders `QuestionForm` — which already handles button-option cards, multi-select checkboxes, free-text textarea, and the theme carousel picker
+4. User answers; frontend POSTs to `/ui/answer/{session_id}`
+5. Gateway resumes the Claude subprocess
+
+For the wizard, the "Interview" step shows the wizard container but switches its body to render the active `QuestionForm` when `phase === 'paused'`. No new component. No new hook. No new gateway endpoint.
+
+**The key decision:** does the wizard launch a separate "interview" session before the build, or does the existing `dash:studio:create` command handle interview natively via its own `AskUserQuestion` calls?
+
+Both are valid. The simpler path: `dash:studio:create` already pauses to ask clarifying questions before building. The wizard's "Interview" step is the visual framing of the `paused` phase — not a separate session. This requires zero gateway changes.
+
+**Do not add:** `assistant-ui`, `@ai-sdk/react`, or any streaming chat library. These assume token-by-token text streaming (GPT-style). The interview flow uses structured JSON SSE events with typed `QuestionPayload` objects. The data model is incompatible, and `QuestionForm` already handles the exact shape.
 
 ---
 
-## Feature 3: Themes Page Restructure + Prompt-Driven Create Form
+## Recommended Installation
 
-### What Currently Exists (confirmed from `ThemesView.tsx`)
-
-- `THEME_COMMANDS` — two synthetic `CommandMeta` objects (`theme:create`, `theme:browse`) both routing to `dash:studio:theme`
-- `CommandGrid` renders these at the bottom of the Browse page — `theme:browse` is redundant (scroll strip already IS browse)
-- `CommandForm` is shown for both commands — same generic form, no theme-specific UX
-- `agentDescription` from `/ui/agents` is fetched and shown as a paragraph below the form — weak TH-08 implementation
-
-### Stack Changes Required
-
-**Frontend (no new packages):**
-
-Remove `theme:browse` from `THEME_COMMANDS`. Remove `CommandGrid` from the browse state. Replace with a direct "Create Theme" `<Button>` that transitions to the `form` state.
-
-Create `ThemeCreateForm.tsx` (dedicated, replaces `CommandForm` on the Themes page):
-
-```typescript
-// Fields:
-// 1. <Textarea> — "Describe the mood, colors, or inspiration"
-// 2. <Input type="text"> — "Seed colors (hex, comma-separated)" — optional
-// 3. Style toggle — two pill <Button> variants: "Dark" / "Light"
-//    → sets "--style dark" or "--style light" in final args
-// 4. Live <MiniDashPreview> — parses hex inputs, builds temporary ThemeData,
-//    passes to existing MiniDashPreview component for instant visual feedback
-// 5. Run button → handleRun('dash:studio:theme', `create ${builtArgs}`)
-```
-
-**Color preview pattern — zero new libraries.** `MiniDashPreview` already accepts a `ThemeData` object with `seriesColors` and `backgrounds`. Parse the comma-separated hex input client-side with a simple regex split and inject into a temporary `ThemeData`:
-
-```typescript
-const previewTheme: ThemeData = {
-  name: 'preview',
-  seriesColors: hexInputs.length > 0 ? hexInputs : themeList[0]?.seriesColors ?? [],
-  status: { positive: hexInputs[0] ?? '#22c55e', negative: '#ef4444', ... },
-  backgrounds: { primary: styleMode === 'dark' ? '#0a0a0a' : '#ffffff', ... },
-  text: { primary: styleMode === 'dark' ? '#f4f4f5' : '#18181b', ... },
-}
-```
-
-**If a Tabs component is needed** for Browse / Create split (two tabs in ThemesView):
 ```bash
-cd apps_source/Splunk_Ninja/ui-src && npx shadcn@latest add tabs
+# In apps_source/Splunk_Ninja/ui-src/
+
+# New library
+npm install @stepperize/react
+
+# Upgrade existing (^1.3.0 resolves to 1.4.0 automatically — verify after install)
+npm install @base-ui/react@^1.4.0
 ```
-This is the only possibly-missing shadcn component. A simpler alternative: two `<Button variant="ghost">` pills with a local `activeTab` state — no new dependency at all.
+
+No gateway pip changes needed for v1.4.
 
 ---
 
-## Feature 4: Audit Log
+## Alternatives Considered
 
-### What Currently Exists (confirmed from `LogPanel.tsx`, `LogTerminal.tsx`, `workflowStore.ts`)
-
-`logLines: string[]` in workflowStore stores raw `[HH:MM:SS] [AgentName] message text` strings. `LogTerminal` renders them in a scrollable terminal font div. There is no grouping by agent step, no visual distinction between tool calls and text output.
-
-### Stack Changes Required
-
-**Frontend (no new packages):**
-
-Add to `workflowStore.ts`:
-
-```typescript
-export interface AuditEvent {
-  stepName: string
-  eventType: 'start' | 'action' | 'tool' | 'complete' | 'error'
-  message: string
-  ts: number
-}
-
-// In WorkflowState:
-auditEvents: AuditEvent[]
-appendAuditEvent: (e: AuditEvent) => void
-```
-
-Populate from the SSE handler:
-- `step_start` → `appendAuditEvent({ stepName, eventType: 'start', ... })`
-- `tool_use` → `appendAuditEvent({ stepName, eventType: 'tool', message: `${tool}: ${input}` })`
-- `step_complete` → `appendAuditEvent({ stepName, eventType: 'complete', ... })`
-- `error` → `appendAuditEvent({ stepName: 'system', eventType: 'error', ... })`
-
-Create `AuditLog.tsx`:
-- Groups `auditEvents` by `stepName`
-- Renders each group with: `<Badge>` for step name + icon, `<Separator>`, then timestamped rows
-- Uses `text-muted-foreground` for tool events, `text-foreground` for action messages, `text-destructive` for errors
-- No new components — all from existing shadcn installs
-
-`LogPanel` gets a toggle: "Audit" (default, shows `AuditLog`) | "Raw" (shows `LogTerminal`). Two `<Button variant="ghost" size="sm">` pills — no new component.
+| Recommended | Alternative | Why Not |
+|-------------|-------------|---------|
+| `@stepperize/react` for wizard nav | Custom step reducer in Zustand | Stepperize is <1kB, ships typed navigation primitives and `onBeforeTransition` hooks. Writing this manually adds ~120 lines and requires independent testing. No bundle cost tradeoff. |
+| `@stepperize/react` | `react-form-stepper` | Not updated since 2022. Opinionated about MUI-style UI. Cannot work with glass design system. |
+| `@base-ui/react` Combobox for app selector | `react-select` CreatableSelect | react-select is 60KB+ gzipped. Has its own styling system that fights Tailwind v4 CSS variable tokens. Known accessibility regressions in recent versions. |
+| `@base-ui/react` Combobox | shadcn `Command` + `cmdk` | cmdk v1.x broke the shadcn combobox example (GitHub issue #3605). `@base-ui/react` Combobox is actively maintained and already installed. |
+| Custom CSS Grid thumbnail picker | Any image gallery library | Libraries render image files. `MiniDashPreview` renders live theme colors. No library can replicate this. |
+| `AnimatePresence` for step transitions | CSS transitions only | framer-motion is already bundled (no cost). CSS-only cannot animate exit (requires mount/unmount lifecycle control). `AnimatePresence` is purpose-built for this. |
+| Existing `QuestionForm` for interview | `assistant-ui` chat library | Data model mismatch: chat libraries expect streamed text tokens, not structured `QuestionPayload` JSON. `QuestionForm` handles button options, multi-select, and carousel out of the box. |
 
 ---
 
-## What NOT to Use
+## What NOT to Add
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| `react-hook-form` | Overkill for 3–5 field forms; adds ~25KB | `useState` — already the pattern in `CommandForm`, `QuestionForm` |
-| `zod` | Schema validation unneeded; all fields are optional or freetext | Disabled submit button until required fields filled |
-| `@tanstack/react-query` | All REST calls are one-shot at mount, not cache-invalidated polling | `useEffect` + `fetch` — existing pattern in every view |
-| `react-flow` | Pipeline DAG is static 6-node linear layout | Framer Motion on `PipelineNode` — already implemented |
-| Three.js / WebGL | No 3D needed for v1.2 | CSS transforms already in `CarouselInline` |
-| `immer` | Store mutations are simple spreads | Direct spread in zustand `set()` — existing pattern |
-| `python-frontmatter` (pip) | YAML parsing in `introspect.py` already done with regex | Extend existing regex in `introspect.py` |
-| New FastAPI router | args_schema is additive field on existing `/ui/commands` response | Extend `load_commands()` return dict |
+| `react-select` | 60KB gzipped; owns its style layer; `CreatableSelect` TypeScript types are poorly maintained; fights CSS variables | `@base-ui/react` Combobox with custom `Empty` + Dialog |
+| `cmdk` (direct install) | Already indirect dep via shadcn. v1.x has breaking combobox issues. Two combobox primitives in one app creates maintenance confusion. | `@base-ui/react` Combobox |
+| `react-hook-form` + `zod` (upfront) | 5-step wizard with 1–2 fields per step does not need a form library. Adds ~40KB and validation boilerplate where `disabled` buttons suffice. | Add only if repeated per-step validation logic emerges |
+| `assistant-ui` or `@ai-sdk/react` | Assumes GPT-style token streaming. Incompatible with the existing structured SSE + `QuestionPayload` data model. Adds 80KB+ for a use case already handled. | Existing `QuestionForm` + `useWorkflowSSE` |
+| Three.js or WebGL for thumbnails | CSP policy in Splunk Web restricts certain WebGL contexts. `MiniDashPreview` is CSS-only and proven. | CSS Grid + `MiniDashPreview` |
+| A second state management library | Zustand is already in use and adequate for wizard step data. | Add a `wizardData` slice to existing Zustand store |
+| `immer` | Not needed. Existing store mutations use simple object spread. | Direct spread in Zustand `set()` |
+
+---
+
+## Zustand Store Changes (No New Library)
+
+The wizard needs one new slice in `workflowStore.ts` to hold in-progress selections across steps:
+
+```typescript
+// Wizard selections — persist across forward/back navigation
+wizardData: {
+  app: string | null
+  theme: string | null
+  layout: 'grid' | 'absolute' | null
+  prompt: string
+} | null
+setWizardData: (data: Partial<WizardData>) => void
+clearWizardData: () => void
+```
+
+On wizard completion, `buildFinalArgs()` reads `wizardData` and assembles the same CLI args string that `CreateForm.handleRun()` currently produces. All downstream infrastructure — gateway `RunRequest`, SSE stream, `QuestionForm`, `PipelineDAG` — is unchanged.
 
 ---
 
 ## Version Compatibility Notes
 
-| Concern | Detail |
-|---------|--------|
-| `framer-motion` import path | Import from `'framer-motion'`, NOT `'framer-motion/react'` — confirmed pitfall from v1.1 |
-| Tailwind CSS v4 config | Uses `@theme inline { }` block in `index.css`, not `tailwind.config.js` — do not create a config file |
-| shadcn v4 | Component source files are copied into `src/components/ui/` by `npx shadcn add` — they are NOT imported from a package at runtime |
-| React 19 | Concurrent features available; `use()` hook available but not needed here |
-| Zustand v5 | No `produce` from immer needed; all state mutations use object spread |
-| TypeScript 5.9 | Strict mode implied by existing `tsconfig.json`; `args_schema?: ArgField[]` addition to `CommandMeta` must be optional |
+| Package | Compatible With | Notes |
+|---------|-----------------|-------|
+| `@base-ui/react@^1.4.0` | React 19 | Fully compatible. 1.4.0 released 2026-04-13. |
+| `@stepperize/react@^6.1.0` | React 19, TypeScript 5.x | Headless — no peer dep conflicts. Published 2026-04-07. |
+| `framer-motion@^12.38.0` | React 19 concurrent rendering | v12 explicitly supports React 19. Keep importing from `'framer-motion'` not `'motion/react'` — migration not needed. |
+| Tailwind CSS v4 | No config file | Uses `@theme inline { }` block in `index.css`. Do not create `tailwind.config.js`. |
+| shadcn components | Copied source in `src/components/ui/` | Not runtime imports. `npx shadcn add` copies source. Check existing list before running. |
 
 ---
 
 ## Sources
 
-- Direct inspection: `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/package.json` — confirmed all installed versions (HIGH)
-- Direct inspection: `src/components/ui/` directory listing — confirmed which shadcn components are present (HIGH)
-- Direct inspection: `agent-gateway/src/ui/session.py` lines 46–220 — confirmed SSE step detection bug mechanism (HIGH)
-- Direct inspection: `agent-gateway/src/ui/introspect.py` — confirmed `load_commands()` does not parse arg schemas (HIGH)
-- Direct inspection: `src/components/dashboard/CommandForm.tsx` — confirmed generic form pattern (HIGH)
-- Direct inspection: `src/views/ThemesView.tsx` — confirmed synthetic THEME_COMMANDS pattern and TH-08 gap (HIGH)
-- Direct inspection: `.planning/PROJECT.md` — confirmed active milestone requirements (HIGH)
+- Direct inspection: `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/package.json` — all installed versions confirmed (HIGH)
+- Direct inspection: `src/components/ui/` directory — existing shadcn components confirmed (HIGH)
+- Direct inspection: `src/components/dashboard/forms/CreateForm.tsx` — current form pattern confirmed (HIGH)
+- Direct inspection: `src/components/workflow/QuestionForm.tsx` — Q&A architecture confirmed (HIGH)
+- Direct inspection: `src/components/themes/MiniDashPreview.tsx` — ThemeData rendering confirmed (HIGH)
+- Direct inspection: `src/stores/workflowStore.ts` — store shape and phase model confirmed (HIGH)
+- Direct inspection: `agent-gateway/src/ui/router.py` + `session.py` — SSE + answer endpoint architecture confirmed (HIGH)
+- `@base-ui/react` releases page (base-ui.com/react/overview/releases) — v1.4.0 confirmed, Combobox changelog confirmed (HIGH)
+- `@base-ui/react` Combobox docs (base-ui.com/react/components/combobox) — creatable pattern confirmed (HIGH)
+- `@stepperize/react` npm + docs (stepperize.vercel.app/docs/react) — v6.1.0, API confirmed (HIGH)
+- GitHub issue shadcn-ui/ui#3605 — cmdk v1.x combobox breakage confirmed (MEDIUM)
+- motion.dev AnimatePresence docs — `mode="wait"` pattern confirmed (HIGH)
+- `.planning/PROJECT.md` — v1.4 milestone scope confirmed (HIGH)
 
 ---
-*Stack research for: Splunk Ninja UI v1.2 — Smart Forms & Live Pipeline*
+
+*Stack research for: Splunk Ninja UI — v1.4 Dashboard Create Wizard*
 *Researched: 2026-04-13*

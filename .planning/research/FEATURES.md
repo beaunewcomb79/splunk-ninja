@@ -1,260 +1,210 @@
-# Feature Landscape
+# Feature Research
 
-**Domain:** Smart command forms, live pipeline DAG, prompt-driven theme creation — React control plane embedded in Splunk Enterprise 9.4+
+**Domain:** AI-infused guided creation wizard for dashboard generation
 **Researched:** 2026-04-13
-**Milestone:** v1.2 Smart Forms & Live Pipeline (supersedes v1.0 initial research)
+**Confidence:** HIGH
 
 ---
 
-## Context: What Is Already Built
+## Context
 
-The following are in production and must not be re-implemented:
+This research covers the **v1.4 Dashboard Create Wizard** milestone. The goal is to replace
+the basic CreateForm (prompt textarea + two dropdowns) with a step-by-step guided wizard
+that includes an AI interview phase before the build pipeline runs.
 
-| Built Feature | Location |
-|--------------|----------|
-| Generic CommandForm (free-text args + theme/app/index dropdowns) | `CommandForm.tsx` |
-| PipelineDAG with 6 hardcoded nodes (Builder, Optimizer, Viz Tuner, Theme Builder, Validator, Deploy) | `PipelineDAG.tsx`, `INITIAL_STEPS` in `workflowStore.ts` |
-| Step detection from SSE text scan (keyword match in `_route_stream_json_line`) | `session.py:214` |
-| ThemesView `browse / form / running` state machine + ThemeScrollStrip | `ThemesView.tsx` |
-| LogPanel (collapsible wrapper over LogTerminal) with flat timestamped log lines | `LogPanel.tsx`, `LogTerminal.tsx` |
-| SSE stream with `progress`, `tool_use`, `question`, `complete`, `error`, `heartbeat` types | `useSSEStream.ts` |
-| Agent introspection via `/ui/agents` (YAML frontmatter from `.claude/agents/*.md`) | `introspect.py`, used in `ThemesView.tsx` |
-| Context endpoint `/ui/context` returning `{ apps, indexes }` | `router.py:165` |
-| Theme list endpoint `/ui/themes` serving all `themes/*.json` files | `router.py:143` |
-| Human-in-the-loop Q&A via `QuestionForm.tsx` and `/ui/answer/{session_id}` | `QuestionForm.tsx`, `router.py` |
-| Abort workflow via `AbortDialog.tsx` and `/ui/cancel/{session_id}` | `AbortDialog.tsx`, `router.py` |
+**What exists:** CreateForm with prompt textarea, app dropdown, theme dropdown with 3-color
+swatches, and MiniDashPreview on theme selection. QuestionForm with clickable option cards,
+carousel for theme questions, multi-select checkboxes, and textarea fallback. PipelineDAG
+with ChatBubble. SSE streaming and full Q&A loop. Framer Motion in the stack.
+
+**What is missing:** Step structure and indicator, layout selector, inline app creation,
+interview phase that fires before the pipeline, enriched prompt summary before build.
 
 ---
 
-## Table Stakes
+## Feature Landscape
 
-Features the v1.2 milestone must deliver. Missing any of these means the milestone goal is unmet.
+### Table Stakes (Users Expect These)
+
+Features users assume exist in any wizard-style UI. Missing these makes the experience feel
+incomplete or broken.
 
 | Feature | Why Expected | Complexity | Notes |
 |---------|--------------|------------|-------|
-| Pipeline DAG icons light up correctly during real agent execution | Currently broken — `event.step` from SSE is free text from Claude's output that sometimes fails to match the 6 canonical `AGENT_ICONS` keys | Low | Root cause documented in detail below; two viable fix approaches |
-| Command-specific form fields (replace generic textarea) for the 4 most-used commands | The milestone is named "Smart Forms" — the `create`, `deploy`, `validate`, and `fix` forms all have very different primary inputs that a generic textarea obscures | Medium | One static `COMMAND_FORM_SPEC` registry in code, not dynamic markdown parsing |
-| ThemesView restructured: `root → browse OR create`, carousel inside Browse substate | Active requirement from PROJECT.md: "Move carousel into Browse, build prompt-driven Create form" | Low | State machine change from 3 to 4 states; existing ThemeScrollStrip/ThemeMetaPanel move into Browse |
-| Prompt-driven Theme Create form with specific structured fields | The existing generic textarea for theme creation is a poor fit — users need palette URL input, hex seeds, style selector, and a name | Medium | Maps exactly to `theme/create.md` argument structure |
-| Clean per-agent audit log replacing raw LogTerminal | Active requirement from PROJECT.md: "clean, readable audit log showing what each agent did" | Medium | Requires reliable step tagging (depends on DAG fix) |
+| Visible step indicator | Users need to know where they are and how many steps remain. Every wizard from Mailchimp to Stripe uses this. Reduces abandonment by making the process feel finite and manageable. | LOW | Numbered horizontal dots. 5 steps: App / Theme / Layout / Prompt / Interview. shadcn ships a pill-segments stepper and an AI onboarding wizard block in the same stack — use as reference, build custom to match glass-panel aesthetic. |
+| Back navigation that preserves state | Users explore non-linearly. "Back" that resets prior selections is a rage-quit trigger. | LOW | Keep all wizard selections in local component state. Only dispatch to workflowStore and fire the run on final submission. No store writes mid-wizard except for selectedApp (sticky across sessions per existing FRM-22 pattern). |
+| Forward blocked until required field filled | Per-step validation. "Next" or "Build" should be disabled until current step's required fields are valid. Not all-at-once submit-time validation. | LOW | Each step owns its own validation guard. Prompt textarea: non-empty. App: optional (can skip). Theme: optional (can skip). Layout: required (default to Grid). |
+| Layout selector (Grid / Absolute) | Build command and Builder agent support both layouts; users must choose before the agent can scaffold the correct structure. Already listed in milestone requirements. | LOW | Two-option button toggle, not a dropdown. Grid = responsive panels, Absolute = pixel-perfect fixed positions. One-line description per option shown below the toggle. Default to Grid. |
+| App selector with existing apps | Users target a specific Splunk app. Required for the deploy step to know where to write the output. | LOW | `appList` already in workflowStore, populated from `/ui/context`. Dropdown. "No app selected" is allowed but shows a warning that deployment will require an app later. |
+| Theme picker with visual preview | Choosing a theme by name alone is guesswork. Color dots help, but a full MiniDashPreview grid eliminates blind picking. | MEDIUM | MiniDashPreview exists and renders correctly. Compose into a scrollable grid of clickable tiles. Selected tile shows a ring highlight. "None" tile is first in the grid. Reuses themeList from workflowStore (loaded at app startup, no new fetch). |
+| Descriptive placeholder and hints on prompt step | The prompt is the highest-impact input. New users don't know what to write; experts need a fast path. | LOW | Placeholder: "Describe the audience, data source, and key metrics — e.g., 'KPI dashboard for the Security team showing failed logins from wineventlog, hourly trend, last 7 days'". Optional 2-3 example bullets collapsible below the textarea. |
+| Summary visible before build fires | Users should see a final summary of their choices (app, theme, layout, prompt excerpt) before the pipeline runs. Standard wizard review step pattern. | LOW | Not a blocking modal. A visible summary panel at the bottom of the Interview step, or as a distinct final step. Must be text-only, scannable in under 5 seconds. |
 
----
+### Differentiators (Competitive Advantage)
 
-## Differentiators
-
-Features that make v1.2 stand out within its scope — not just "working" but genuinely useful.
+Features that deliver the "AI-infused" promise and distinguish this from a generic multi-step form.
 
 | Feature | Value Proposition | Complexity | Notes |
 |---------|-------------------|------------|-------|
-| Inline theme color swatches next to theme name in command forms | Every form that has a theme dropdown currently shows only a name; 3 dominant hex colors from `themeList.seriesColors[0..2]` eliminates blind picking | Low | `themeList` already loaded in `workflowStore` — no new data fetch |
-| DAG node stays in "running" state until the next agent starts (not just during text emission) | Claude CLI emits text in bursts; a node that flashes on/off during each text block looks broken | Low | Frontend-only change: transition a node from `running` to `complete` only when a different step name arrives in SSE, not on silence |
-| Per-agent sections in audit log (icon, name, elapsed time, collapsible entries) | LangSmith and Dagster both group trace steps by agent — a flat timestamp monolog provides no navigational structure for multi-agent runs | Medium | Requires `workflowStore.agentLogs: Record<string, LogEntry[]>` instead of flat `logLines: string[]` |
-| Command-specific CTA labels ("Build Dashboard" not "Run Workflow") | Generic labels reduce the user's confidence that they selected the right command; contextual labels confirm intent | Low | One label string per command in the form spec registry |
-| Form-level context highlighting: file selector pre-filtered by command type | The `validate`, `deploy`, `optimize`, `update`, and `fix` commands all operate on existing dashboard files — a dropdown pre-filtered to `.json` files in `apps/*/dashboards/` is faster than typing a path | Low | `/ui/context` already returns app list; lazy-load file list per app on selection |
-| Palette preview card in Theme Create flow | The `theme/create.md` pipeline runs `color-engine.py --preview` before building — surfacing those color swatches in the UI before the full pipeline runs reduces abandoned creates | Medium | Requires a new `/ui/preview-palette` endpoint that runs the color-engine preview step |
+| Pre-build interview phase (agent Q&A before pipeline runs) | Lovable's biggest 2025 improvement was adding clarifying questions before generation. Their stated reason: "Most AI mistakes happen because the AI doesn't fully understand what you want to build." A lightweight 3-5 question interview before the 5-agent pipeline runs produces better first-build output and less wasted LLM spend. | HIGH | QuestionForm component already handles agent Q&A with SSE. The interview phase runs a separate lightweight agent session — a special "interview" command recognized by the gateway — before the main pipeline. Agent asks ≤5 targeted questions (data source, audience, key metrics, time range, panel types). Q&A flows through existing POST /run + SSE + QuestionForm — no new UI components required. Interview command must return a structured enriched prompt string as its output. |
+| Enriched prompt summary with user approval | After the interview, the agent synthesizes the conversation into a concrete build spec: "I'll build a KPI dashboard for the Security team showing failed logins and user risk scores using the wineventlog index, ocean-breeze theme, grid layout, last 7 days default." User sees this before the pipeline fires and can approve or go back. | MEDIUM | This is the "prompt rewrite" pattern from Nielsen's prompt augmentation research. It converts vague inputs into concrete specs the Builder acts on, and surfaces the AI's interpretation before committing to the full pipeline. Critical: never silently substitute the AI-enriched version — user must explicitly approve it. Display in a read-only card with subtle fade-in (not streaming animation). |
+| Theme step as MiniDashPreview grid (not dropdown) | Color swatches in a dropdown require mental extrapolation. A grid of actual rendered mini-dashboards makes the choice visual and instant. Figma and v0 both show style galleries for this reason. | MEDIUM | MiniDashPreview exists. ThemeScrollStrip exists. Compose into a 2-column grid of selectable tiles. ThemeData already loaded in workflowStore. No new API call. Tile size ~140px wide. Selected state: ring-2 ring-primary. "None" tile uses neutral grays. Keep grid scrollable, max ~4-5 rows visible before scroll. |
+| Inline new-app creation in app selector | Rather than leaving the wizard mid-flow to create a Splunk app, users type a new app name in the app field and get a "Create '[name]'" affordance. Removes the biggest workflow interruption for first-time users. | MEDIUM | Combobox pattern: existing app names as dropdown options, but typing a non-matching string shows a "Create '[value]'" option at the bottom of the list. Requires a POST `/ui/apps` gateway endpoint (does not exist yet). Block on this endpoint; show "Contact admin to create apps" tooltip if endpoint is absent, detected via health check. |
+| Animated step transitions | Framer Motion is already in the stack (PipelineDAG uses it). Slide-in from right on forward, slide-out to left on back. Makes the wizard feel intentional and spatial rather than a jarring content swap. | LOW | `AnimatePresence` + `motion.div` with `x: [20, 0]` on enter, `x: [0, -20]` on exit. Follow existing PipelineNode animation patterns. 150ms duration, ease-out. |
+| Step-specific contextual hints | One-line tip per step explaining what the choice affects, shown below the input field. Reduces decision paralysis without requiring docs. Examples: "Grid layout auto-arranges panels as counts change. Absolute gives pixel-exact positioning for executive presentations." | LOW | Static string per step. Styled as muted text below the field, 12px, no icon. Not a tooltip — always visible. Short enough to scan in 2 seconds. |
 
----
+### Anti-Features (Commonly Requested, Often Problematic)
 
-## Anti-Features
-
-Do not build these in v1.2. Each would increase scope without proportional user value.
-
-| Anti-Feature | Why Avoid | What to Do Instead |
-|--------------|-----------|-------------------|
-| Dynamic form field generation from agent markdown parsing | Agent `.md` files are unstructured prose — parsing them for form fields is fragile, creates coupling, and has already been ruled out (PROJECT.md decision D-15). Even the "TH-08 interpretation B" mentioned in known tech debt was intentionally not implemented | Define a static `COMMAND_FORM_SPEC` map in TypeScript, keyed by command slug. Maintained like a registry. One spec file. |
-| File system browser or file upload widget | Splunk apps run behind a web proxy; arbitrary filesystem browsing from the browser is infeasible and unnecessary | Populate file path dropdowns from `/ui/context` apps list, then lazy-load dashboard file lists per app |
-| Real-time color preview while typing in Theme Create form | Generating OKLCH palettes requires a Python subprocess via `color-engine.py`; not viable on keypress events | Show preview only after form submission starts the pipeline — output appears in the running state as an early progress event |
-| Free-form hex color parsing (accept any CSS color format) | Input validation complexity, inconsistent results across formats, larger XSS surface area | Accept only 6-char hex codes (#RRGGBB, no alpha, no shorthand), coolors.co / lospec URLs, or style keywords. Three controlled input modes. |
-| Separate navigation item for "Audit Log" | The audit log is contextual — it only exists during or after a run. A top-level nav entry would be empty 95% of the time | Render the audit log below the DAG in the running state, replacing the current LogPanel |
-| Progress percentage on pipeline nodes | Claude CLI does not emit percentage metrics; any percentage would be fabricated from heuristics and create false expectations | Use the four reliable states: `idle → running → complete → error`. Elapsed timer on each node is sufficient for temporal context. |
-| Auto-deploy checkbox on Create/Update forms | One-click deploy after build skips the validation review step that catches structural errors | Keep Deploy as an explicit separate action. The OutputCard after a completed run already surfaces the Deploy button. |
-| Re-implementing LangSmith-style token-level trace inspection | LangSmith and Langfuse handle this deeply; adding it here would take weeks and adds no Splunk-specific value | HEC already captures token usage from `result` events (`session.py:262`). Surface aggregate counts in the activity dashboard. |
-| Drag-and-drop pipeline reordering | The Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy sequence is contractual — out-of-order execution breaks agent assumptions | The DAG is a fixed visualization. Allow skip-step flags in forms (future feature), not reordering. |
-
----
-
-## Per-Command Form Specifications
-
-### dash:studio:create
-
-**Primary input:** Natural language description (multi-line textarea, required)
-**Secondary fields:** App selector (from `/ui/context`), Theme selector (with swatches), Layout toggle (Grid / Absolute, default: Absolute), Dashboard name override (optional text)
-**Run label:** "Build Dashboard"
-**Placeholder:** "A KPI dashboard showing error rates and latency for the web tier..."
-
-### dash:studio:update
-
-**Primary input:** Dashboard file selector (dropdown, required)
-**Secondary fields:** Change description (multi-line textarea), Theme override (optional, with swatches)
-**Run label:** "Apply Updates"
-
-### dash:studio:deploy
-
-**Primary input:** Dashboard file selector (dropdown, required — `.json` files only)
-**No free-text field.** App is inferred from file path.
-**Run label:** "Deploy to Splunk"
-
-### dash:studio:validate
-
-**Primary input:** Dashboard file selector (dropdown, required)
-**Toggle:** Offline only / Also validate against live Splunk (default: offline)
-**Run label:** "Validate"
-
-### dash:studio:optimize
-
-**Primary input:** Dashboard file selector (dropdown, required)
-**Toggle:** Save as new file / In-place overwrite (default: new file)
-**Run label:** "Optimize"
-
-### dash:studio:pull
-
-**Primary fields:** App selector (dropdown), Dashboard name (text input)
-**Run label:** "Pull from Splunk"
-
-### dash:studio:review
-
-**Primary input:** Dashboard file selector (dropdown, required)
-**Secondary:** Depth toggle (Quick / Standard / Deep, default: Standard)
-**Run label:** "Start Review"
-
-### dash:studio:fix
-
-**Primary input:** Problem description (multi-line textarea, required)
-**Secondary:** Dashboard file selector (optional, pre-populated from context if unambiguous)
-**Run label:** "Fix Dashboard"
-
-### theme:create (prompt-driven, new form)
-
-**Primary input:** Natural language prompt (multi-line textarea)
-**Secondary fields:** Palette URL (optional text, labeled "Coolors / Lospec URL"), Hex seeds (optional text, labeled "Hex colors, comma-separated"), Style dropdown (Default / Glassmorphic / Neumorphic / Aurora / Neon / Corporate / Terminal / Organic), Theme name (optional text, auto-derived from prompt)
-**Run label:** "Generate Theme"
-
----
-
-## Pipeline DAG Fix: Root Cause
-
-The core problem is in `session.py:213`:
-
-```python
-for step in PIPELINE_STEPS:
-    if step in text_content:
-        session.current_step = step
-        break
-```
-
-This matches the FIRST PIPELINE_STEPS keyword found anywhere in the text. Claude's output frequently contains phrases like "The Builder agent will now..." or "Passing to the Theme Builder..." which set `current_step` to the wrong step or too early.
-
-The `event.step` field that arrives in SSE is therefore unreliable as a direct key for `AGENT_ICONS`.
-
-**Fix approach A — gateway side (higher confidence):**
-Emit an explicit `step_start` event when a canonical keyword appears at the **start** of a line (regex `r"^(Builder|Optimizer|Viz Tuner|Theme Builder|Validator|Deploy)[\s:—]"`). Frontend transitions node on `step_start`, marks previous node `complete` on the same event. No implicit scanning of narrative text.
-
-**Fix approach B — frontend side (no gateway change):**
-In `DashboardsView.tsx`'s `handleSSEEvent`, when `event.type === 'progress'` and `event.step` is set, normalize `event.step` with a case-insensitive substring match against `PIPELINE_STEPS` before calling `updateStep`. The node stays in `running` state until a *different* normalized step name arrives. Acceptable if gateway changes are higher cost.
-
-**DAG node persistence:** In both approaches, add frontend logic: when a new `step_start` arrives for step N, transition step N-1 to `complete` (if it was `running`). This prevents the flash-on-flash-off behavior during quiet periods.
-
----
-
-## Audit Log: Content and Structure
-
-**Problem with current LogTerminal:** It renders a flat `logLines: string[]` array with lines like `[14:23:01] [Theme Builder] Building color palette...`. There is no grouping, no navigation, and no per-agent timing. For a 5-agent run, the log is a wall of text.
-
-**Target structure:**
-
-| Surface | Content | Format |
-|---------|---------|--------|
-| Chat bubble (below DAG node) | Last `progress` or `tool_use` message for the currently running agent | 1 line, truncated to 60 chars, updates live |
-| Audit log (below DAG, replaces LogPanel) | All agent activity, grouped by agent | One collapsible accordion section per agent, in pipeline order |
-
-**Per-agent section:**
-- Header: `[AgentIcon] Agent Name — elapsed time (e.g., "2.4s")`
-- Body: timestamped entries: progress messages (narrative text) and tool_use calls (tool name + truncated input)
-- Status indicator: spinner while running, checkmark when complete, X on error
-
-**workflowStore change required:**
-Replace `logLines: string[]` with `agentLogs: Record<string, LogEntry[]>` where `LogEntry = { ts: number; type: 'progress' | 'tool_use'; message: string }`. The flat `logLines` array can remain as a backward-compat alias if needed for the existing LogTerminal.
-
-**Dependency:** Reliable `event.step` tagging (from the DAG fix) is required for correct grouping. Without the DAG fix, entries would all fall into `[system]` or the wrong agent section.
-
----
-
-## ThemesView Restructure
-
-**Current state machine:** `browse | form | running`
-- `browse` = ThemeScrollStrip + ThemeMetaPanel + CommandGrid (both Browse and Create visible)
-- `form` = generic CommandForm (same component as DashboardsView)
-- `running` = DAG + LogPanel + Q&A
-
-**Problem:** The carousel is shown immediately on page load with no "entry point" choice. Users who want to Create a theme must scroll past the full carousel to find the Create button. The Create form is indistinguishable from any other command form.
-
-**Target state machine:** `root | browse | create | running`
-- `root` = two large action cards: "Browse Themes" (left) and "Create Theme" (right). Minimal chrome.
-- `browse` = ThemeScrollStrip + ThemeMetaPanel + "Apply to Dashboard" CTA (existing components, no layout change)
-- `create` = the new prompt-driven Theme Create form (specific fields, not generic CommandForm)
-- `running` = DAG + AuditLog + Q&A (shared with DashboardsView pattern)
-
-**Browse card CTA:** "Apply to Dashboard" button opens the existing `dash:studio:theme` form (generic CommandForm is acceptable here since the primary input is a dashboard file path).
-
-**Dependencies:** `themeList` loaded (already in `workflowStore`), apps list from `/ui/context` (already loaded), style options list (static constant in new `ThemeCreateForm.tsx`).
+| Feature | Why Requested | Why Problematic | Alternative |
+|---------|---------------|-----------------|-------------|
+| Long interview (10+ questions) | "More info = better output." Feels thorough. | Users abandon long forms. Research across Lovable, v0, and UX studies shows 3-5 questions is the sweet spot before abandonment spikes. The Builder agent already does deep discovery via MCP — the interview supplements, it does not replace. | Cap the interview at 5 questions maximum. Agent must only ask things a human can answer that the Builder cannot resolve automatically via MCP field discovery. |
+| Real-time prompt preview while typing | Feels responsive and intelligent — "the AI reads my mind." | At Claude API latency, live previewing on keypress would require a new inference call every 500ms (debounced). Creates a laggy "uncanny valley" experience when the preview is wrong. Not feasible without a fast cheap model in the hot path. | Show the enriched prompt summary after the interview phase, not while typing. That is the correct moment — when the agent has enough context to synthesize a meaningful spec. |
+| Drag-to-reorder panels before build | "I want to lay out my dashboard visually before the agent builds it." Feels like Grafana or Metabase. | Pre-arranging panels requires knowing what panels will exist, which is only determined after the Builder agent does SPL discovery. It is premature configuration. Significant implementation complexity for something that precedes the build. | The Builder + Viz Tuner handle layout composition. The wizard captures intent, not visual layout. Post-build editing via `dash:studio:update` is the right surface for layout changes. |
+| Streaming animated text for enriched prompt display | "It feels like the AI is thinking — makes the wait feel alive." | SSE streaming for the pipeline already provides that feeling via PipelineDAG. Streaming character-by-character in the summary card requires useRef animation code and makes users wait to read text they need to act on. | Fade-in the complete enriched prompt summary as a block (200ms opacity animation). Fast, readable, actionable. No streaming needed here. |
+| Inline prompt autocomplete in the textarea | "Help me write a better prompt as I type, like Copilot." | The interview phase is the prompt-help mechanism. Adding autocomplete to the textarea requires a separate inference call on each pause, adds latency, and creates confusion about what is the user's intent vs the AI's suggestion. | The interview elicits structured intent through targeted questions. The enriched summary shows what the AI understood. This achieves better calibration than autocomplete without the complexity. |
+| Mandatory index/data source selector in the wizard | "Force users to pick an index before building." | indexList exists in the store, but SPL data discovery is the Builder agent's core job. Pre-selecting an index means the user must know Splunk index names upfront — exactly the expertise barrier the system removes. Wrong index = failed build. | The interview phase can include an optional "Which Splunk index?" question. Leave it blank to let the Builder auto-discover. Do not make it mandatory in the wizard. |
+| Full-page modal for the wizard | "A modal focuses attention on the task." | The existing DashboardsView uses in-page state transitions (fly-out animations from v1.1). A modal would break that pattern, trap keyboard focus away from the pipeline DAG, and create a stacking context conflict with the existing Framer Motion transitions. | Replace the CreateForm in the existing command-selected state of DashboardsView. The wizard occupies the same panel slot. The DAG area to the right remains visible — this reinforces the pipeline metaphor during the interview phase. |
 
 ---
 
 ## Feature Dependencies
 
 ```
-DAG step fix
-  └── Audit log per-agent sections (reliable event.step required for grouping)
-  └── Chat bubble accuracy (step name must match AGENT_ICONS for icon display)
+Wizard container (new component)
+    └──requires──> WizardStep sub-components: AppStep, ThemeStep, LayoutStep, PromptStep, InterviewStep
+    └──replaces──> CreateForm.tsx
+    └──depends on──> themeList (workflowStore, already loaded)
+    └──depends on──> appList (workflowStore, already loaded)
 
-Command-specific forms
-  └── Theme Create form (same form spec pattern, Theme Create is one command)
-  └── ThemesView restructure (Create state needs the new ThemeCreateForm component)
+Step indicator
+    └──owned by──> Wizard container (manages activeStep index)
+    └──depends on──> Framer Motion (exists)
 
-/ui/context endpoint (existing)
-  └── All file-picker forms (apps + dashboard file lazy-load)
+Theme step (MiniDashPreview grid)
+    └──depends on──> MiniDashPreview component (exists)
+    └──depends on──> themeList in workflowStore (exists, loaded at app startup)
 
-themeList (existing, in workflowStore)
-  └── Theme selector with color swatches (all forms that have a theme field)
-  └── ThemesView Browse state (no change)
+Interview phase
+    └──depends on──> QuestionForm component (exists, handles agent Q&A)
+    └──depends on──> SSE stream + useSSEStream / useWorkflowSSE hooks (exist)
+    └──depends on──> gateway "interview" command (does NOT exist — new gateway work required)
+    └──produces──> enriched prompt string
 
-workflowStore.agentLogs (new)
-  └── Audit log accordion component
-  └── Chat bubble (derives "current agent" message from agentLogs instead of flat logLines)
+Enriched prompt summary
+    └──requires──> Interview phase completion
+    └──feeds──> main pipeline run (replaces or augments raw textarea prompt)
+    └──must be approved by user before pipeline fires
+
+Inline app creation
+    └──requires──> POST /ui/apps gateway endpoint (does NOT exist — new gateway work)
+    └──if absent──> app selector degrades to read-only dropdown (acceptable fallback)
+
+Animated step transitions
+    └──depends on──> Framer Motion AnimatePresence (exists, used in PipelineDAG)
+
+Interview phase (gateway side)
+    └──requires──> a new command recognized by /run endpoint OR a dedicated /ui/interview endpoint
+    └──must return structured output: { enriched_prompt: string }
+    └──must complete before main pipeline fires (sequential, not parallel)
 ```
+
+### Dependency Notes
+
+- **Interview phase is the only new backend surface area required.** All frontend patterns (QuestionForm, SSE, Framer Motion) exist. The gateway needs one new "interview" command or endpoint.
+- **Interview must degrade gracefully.** If the interview agent fails, times out, or the user skips it, the original raw prompt passes through unchanged. Wizard must never block on interview failure.
+- **Enriched prompt requires explicit user approval.** Never silently substitute the AI-generated version. The user sees the enriched summary, confirms or goes back. This is the "show the plan before you act" principle from the Shape of AI stream-of-thought pattern.
+- **Inline app creation is a P2 feature.** It blocks on a new gateway endpoint. If that endpoint is not ready for v1.4, the app selector remains a read-only dropdown with a note. Do not build client-side scaffolding without the backend.
+- **MiniDashPreview grid has no new dependencies.** Entirely frontend composition of existing components. Lowest-risk differentiator.
 
 ---
 
-## MVP for v1.2
+## MVP Definition
 
-**Must have — milestone fails without these:**
-1. Pipeline DAG step mapping fix (approach A or B — either works, A is preferred)
-2. Command-specific forms for `create`, `deploy`, `validate`, `fix` (the 4 highest-frequency commands)
-3. ThemesView restructured to `root / browse / create / running`
-4. Theme Create form with structured fields (prompt, URL, hex, style, name)
+### Launch With (v1.4)
 
-**Should have — high value, realistic within milestone:**
-5. Audit log with per-agent accordion sections (replaces LogTerminal)
-6. Command-specific forms for remaining 6 commands (`update`, `optimize`, `pull`, `review` + both theme commands)
-7. Inline theme color swatches in theme dropdown fields
+Minimum viable wizard that delivers the AI-infused creation experience.
 
-**Defer — diminishing returns for this milestone:**
-8. Palette preview card (requires new gateway endpoint; low user impact vs. effort)
-9. DAG node animation polish beyond status-state transitions
-10. File list lazy-load per app in file selector (apps dropdown alone is sufficient for MVP)
+- [ ] Wizard container component replacing CreateForm, managing 5-step state with Framer Motion transitions
+- [ ] Horizontal step indicator (numbered dots, named steps: App / Theme / Layout / Prompt / Interview)
+- [ ] App step: existing app dropdown, sticky selection, "None / skip" option
+- [ ] Theme step: MiniDashPreview tile grid (replaces dropdown), selectable with ring highlight, "None" tile
+- [ ] Layout step: Grid / Absolute button toggle with one-line description per option, defaults to Grid
+- [ ] Prompt step: prompt textarea with improved placeholder and 2-3 example hints, Next gated on non-empty
+- [ ] Interview phase: fires a gateway "interview" command via existing SSE + QuestionForm, max 5 questions, produces enriched prompt string
+- [ ] Enriched prompt summary displayed to user as a read-only approval card before pipeline fires
+- [ ] Back navigation that preserves all step state without resetting prior selections
+- [ ] Graceful degradation: skip interview if it fails, pass raw prompt to pipeline
+
+### Add After Validation (v1.4.x)
+
+- [ ] Inline app creation combobox ("Create '[name]'"option) — once `/ui/apps POST` gateway endpoint lands
+- [ ] Step-specific contextual hint text per step — add if user feedback shows confusion about Grid vs Absolute or other choices
+- [ ] Distinct review/confirm step before interview fires — add if analytics show premature "Build" clicks
+
+### Future Consideration (v2+)
+
+- [ ] Interview questions driven by live MCP data discovery (agent sees actual indexes/fields before asking) — requires interview agent to have MCP access, adds latency, v2+ complexity
+- [ ] Saved wizard presets ("use last settings") — deferred until run history confirms users return to same config repeatedly
+- [ ] Theme creation inline in wizard — conflates two concerns; keep wizard focused on dashboard creation intent, Themes page for theme management
+
+---
+
+## Feature Prioritization Matrix
+
+| Feature | User Value | Implementation Cost | Priority |
+|---------|------------|---------------------|----------|
+| Wizard container + step indicator | HIGH | LOW | P1 |
+| Theme step with MiniDashPreview grid | HIGH | LOW | P1 |
+| Layout selector (Grid / Absolute) | HIGH | LOW | P1 |
+| Back navigation with state preservation | HIGH | LOW | P1 |
+| Improved prompt textarea with hints | MEDIUM | LOW | P1 |
+| Interview phase (agent Q&A pre-build) | HIGH | HIGH | P1 |
+| Enriched prompt summary + user approval | HIGH | MEDIUM | P1 |
+| Animated step transitions (Framer Motion) | MEDIUM | LOW | P1 |
+| Inline app creation combobox | MEDIUM | MEDIUM | P2 |
+| Step-specific contextual hints | MEDIUM | LOW | P2 |
+| Review/confirm summary step | MEDIUM | LOW | P2 |
+| Interview with live MCP data discovery | HIGH | HIGH | P3 |
+| Saved wizard presets | LOW | MEDIUM | P3 |
+
+**Priority key:**
+- P1: Must have for v1.4 launch
+- P2: Add once core wizard is validated
+- P3: Defer to v2+
+
+---
+
+## Competitor Pattern Analysis
+
+| Pattern | Lovable | Vercel v0 | Splunk Ninja v1.4 Approach |
+|---------|---------|-----------|---------------------------|
+| Pre-generation clarification | Chat Mode + explicit Q&A before build. "From instant generation to collaborative creation." Clarifying questions ask about target audience, features, design preferences. | Iterative chat-based refinement post-generation. No pre-generation interview. | Pre-build interview phase embedded in wizard step 5. Fires before the pipeline using existing Q&A infrastructure. |
+| Prompt guidance | Prompting Bible doc (external). No in-UI structured guidance. | Prompt examples in sidebar. Accepts screenshots/Figma as input. | Step-specific hint text + interview questions are the in-UI guidance mechanism. No docs required. |
+| Style/theme selection | Visual style gallery during generation when style keywords appear. | Accepts image/Figma reference as style input. | MiniDashPreview grid — most concrete option in this domain. Users see exact colors before committing, not mood boards. |
+| Layout type | Responsive-first, no explicit layout type selector. | Component-focused UI, no dashboard layout type. | Grid vs Absolute explicit choice — unique to Splunk Studio, must be surfaced. Dashboard structure changes fundamentally between the two. |
+| Progress visibility | Chat thread as implicit progress log. No named steps. | Single-view chat. No step indicator. | Horizontal stepper with named steps. Matches power-user audience who understand the agent pipeline stages. |
+| App / deployment target | Supabase deeply integrated. Always has a backend target. | No backend targeting (frontend components only). | App selector in step 1. High-stakes choice — wrong app = wrong deployment, hard to fix after. |
+
+**Key insight from Lovable:** Their most impactful 2025 product improvement was adding clarifying questions *before* generation. Stated rationale: "Most AI mistakes happen because the AI doesn't fully understand what you want to build. A vague prompt leads to assumptions, and assumptions lead to apps that miss the mark." This directly validates the interview phase as a P1 feature, not a nice-to-have.
+
+**Key insight from Nielsen's prompt augmentation research:** "It is much easier to edit existing text than to create text from scratch." Displaying the enriched prompt summary for approval leverages this principle — users refine a synthesized spec rather than composing one from zero.
 
 ---
 
 ## Sources
 
-- `/opt/projects/splunk-ninja/.planning/PROJECT.md` — milestone requirements, active features, out-of-scope list
-- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/components/dashboard/CommandForm.tsx` — existing generic form
-- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/components/pipeline/PipelineDAG.tsx` — existing DAG, AGENT_ICONS map
-- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/stores/workflowStore.ts` — step state model, logLines
-- `/opt/projects/splunk-ninja/agent-gateway/src/ui/session.py` — PIPELINE_STEPS constant, step detection logic (line 213)
-- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/views/ThemesView.tsx` — ThemesView state machine
-- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` — SSE event handling pattern
-- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/theme/create.md` — theme create argument spec
-- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/create.md` — dashboard create argument spec
-- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/deploy.md` — deploy argument spec
-- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/fix.md` — fix argument spec
+- [Lovable — Chat Mode and Follow-up Questions](https://lovable.dev/blog/chat-mode-and-questions) — PRIMARY. Validates pre-build interview; confirms 2025 shift toward collaborative pre-generation planning
+- [Jakob Nielsen — Prompt Augmentation UX Patterns](https://jakobnielsenphd.substack.com/p/prompt-augmentation) — Prompt rewrite pattern; enriched summary rationale; anti-pattern of inline autocomplete; "easier to edit than create from scratch"
+- [Shape of AI — Follow-Up Patterns](https://www.shapeof.ai/patterns/follow-up) — Context-anchored follow-ups, "zoom in vs zoom out" balance, scannable option sets
+- [Shape of AI — Stream of Thought](https://www.shapeof.ai/patterns/stream-of-thought) — "Show the plan before you act" principle; step visibility; progressive disclosure
+- [Eleken — Wizard UI Pattern](https://www.eleken.co/blog-posts/wizard-ui-pattern-explained) — Step indicator best practices; progressive disclosure; pitfalls (no progress indicators, forced linear flow, state loss on back)
+- [PatternFly Wizard Design Guidelines](https://www.patternfly.org/components/wizard/design-guidelines/) — Review step pattern; optional steps; skip-to-finish; step state types
+- [shadcn AI Onboarding Wizard Block](https://www.shadcn.io/blocks/ai-onboarding-wizard) — Reference implementation in identical stack (shadcn/ui, motion/react, Tailwind). 5-step structure, persona cards, capability toggles, deployment summary
+- [Vercel — How to Prompt v0](https://vercel.com/blog/how-to-prompt-v0) — Specificity as quality multiplier; iterative refinement; component/feature/data decomposition
+- [Intent by Discovery — UX Tigers](https://www.uxtigers.com/post/intent-ux) — "Best clarifying question is the smallest intervention that prevents the largest mistake." Clarifying questions must be asked upfront; AI should never guess intent.
+- [Breadcrumb Digital — Progress Indicators](https://www.breadcrumbdigital.com.au/multi-step-form-design-part-1-progress-indicators-and-field-labels/) — Progress dots vs bars vs breadcrumbs; numbered step dots win for 5-step flows; breadcrumbs cause cognitive overload when mixed with progress indicators
+
+---
+
+*Feature research for: AI-infused Dashboard Create Wizard (Splunk Ninja v1.4)*
+*Researched: 2026-04-13*
