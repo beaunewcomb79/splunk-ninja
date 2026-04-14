@@ -1,52 +1,37 @@
 # Requirements: Splunk Ninja UI
 
-**Defined:** 2026-04-13
+**Defined:** 2026-04-14
 **Core Value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
 
-## v1.1 Requirements
+## v1.2 Requirements
 
-### Tech Debt
+### Pipeline & SSE
 
-- [ ] **TD-01**: Run history records include accurate `duration_ms` computed from session start/end timestamps
-- [ ] **TD-02**: `/ui/agents` endpoint data is consumed and displayed somewhere in the React UI
-- [ ] **TD-03**: `DeployButton.commandName` dead prop is removed
-- [ ] **TD-04**: CORS configuration is environment-aware — wildcard for dev, specific origins configurable for production via `GATEWAY_CORS_ORIGINS` env var
+- [ ] **PIP-01**: Pipeline DAG icons animate with correct status (idle/running/complete/error) during real agent execution — not just when step text matches keywords
+- [ ] **PIP-02**: Shared SSE event handler extracted from DashboardsView and ThemesView into a reusable hook (useWorkflowSSE) that both views consume
+- [ ] **PIP-03**: Step-transition logic automatically marks the previous step complete when a new step starts
+- [ ] **PIP-04**: Per-agent audit log displayed below the pipeline DAG with accordion sections showing each agent's activity in a clean, readable format
+- [ ] **PIP-05**: Dead code cleanup — remove WorkflowRunner.tsx, InfoBubble.tsx, useElapsedTimer.ts
 
-### Visual Redesign
+### Smart Command Forms
 
-- [ ] **VR-01**: UI uses glass neumorphism style with frosted glass panels, subtle shadows, and translucent surfaces
-- [ ] **VR-02**: Color palette uses gradients of black, gray, ocean blue, and light gray throughout all views
-- [ ] **VR-03**: All existing components (sidebar, health dot, buttons, cards, inputs) updated to match the new glass neumorphism aesthetic
-
-### Dashboards Page
-
-- [ ] **DB-01**: Pipeline page renamed to "Dashboards" in sidebar nav and route
-- [ ] **DB-02**: All dash:studio commands displayed as individual buttons laid out across the page without the `dash:studio:` prefix
-- [ ] **DB-03**: Clicking a command button causes all buttons to fly out (animation) and get replaced with a form specific to that command
-- [ ] **DB-04**: Back button at top-left returns from command form to the command grid
-- [ ] **DB-05**: Command forms have contextual inputs — dropdowns and text fields auto-filled based on available context (e.g., app names, index names, theme names)
-- [ ] **DB-06**: Pipeline DAG icons light up and animate during workflow execution with visible status changes
-- [ ] **DB-07**: Chat bubbles or tooltips pop up over agent icons as new messages arrive from that agent
-- [ ] **DB-08**: UI parses the SSE communication JSON from agents and presents messages in a clean, readable format (not raw JSON)
-- [ ] **DB-09**: Agent icons show important/meaningful chat messages while a detailed formatted log appears at the bottom of the page
-- [ ] **DB-10**: Agent questions presented elegantly with clickable proposed answer buttons
-- [ ] **DB-11**: "Recent Runs" section removed from Dashboards page
+- [ ] **FRM-01**: Dispatch table routes each command slug to a command-specific form component instead of the generic CommandForm
+- [ ] **FRM-02**: DashboardFilePicker shared component provides a dropdown of existing dashboard JSON files from the gateway, used by update/deploy/optimize/validate/fix/review forms
+- [ ] **FRM-03**: Create form — prompt text area + optional app dropdown + optional theme dropdown
+- [ ] **FRM-04**: Update form — dashboard file picker + change description text area
+- [ ] **FRM-05**: Deploy form — dashboard file picker + app dropdown + dark/light toggle
+- [ ] **FRM-06**: Validate form — dashboard file picker + live validation toggle
+- [ ] **FRM-07**: Optimize form — dashboard file picker
+- [ ] **FRM-08**: Theme form — dashboard file picker + theme dropdown or prompt for new theme
+- [ ] **FRM-09**: Pull form — app dropdown + dashboard name from Splunk
+- [ ] **FRM-10**: Review form — dashboard file picker
 
 ### Themes Page
 
-- [ ] **TH-05**: Theme carousel is significantly larger with bigger preview thumbnails showing more dashboard elements
-- [ ] **TH-06**: Theme metadata displayed below the carousel — original prompt (if exists), stats, and metadata about the theme
-- [ ] **TH-07**: Theme commands displayed as buttons (same pattern as Dashboards page) — first buttons are "Create" and "Browse"
-- [ ] **TH-08**: Theme page command forms inspect the create command and theme agent definitions to construct intelligent workflow forms in React
-
-### Settings Page
-
-- [ ] **SET-01**: Settings actually persist across page reloads
-- [ ] **SET-02**: KV Store entries keyed by Splunk username so each user's settings are independent
-
-### Activity Dashboard
-
-- [ ] **ACT-01**: Activity logs Splunk dashboard re-themed with Modern Slate theme and Absolute layout
+- [ ] **THM-01**: Themes page uses browse/create tab structure — carousel lives inside the Browse tab
+- [ ] **THM-02**: Create tab shows an intuitive form based on the theme create command — prompt text area as the primary input, with optional seed color, style preset toggles
+- [ ] **THM-03**: Live MiniDashPreview updates as user modifies theme creation parameters
+- [ ] **THM-04**: Remove synthetic THEME_COMMANDS, CommandGrid, and /ui/agents fetch from ThemesView — replaced by direct tab UI
 
 ## Out of Scope
 
@@ -54,44 +39,38 @@
 |---------|--------|
 | ML suite UI | Deferred to v2 milestone |
 | Mobile-responsive layout | Splunk is a desktop tool |
-| Multi-user collaboration | Single-user control plane |
-| OAuth/SSO for gateway | Token-based auth sufficient |
+| Dynamic form generation from agent markdown parsing | Static form registry is explicit recommendation from research |
+| Form field validation against agent schemas | Commands use natural language; validation is at the agent level |
+| Multi-step wizard forms | Single-page forms are sufficient for dash:studio commands |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| TD-01 | Phase 5 | Pending |
-| TD-02 | Phase 5 | Pending |
-| TD-03 | Phase 5 | Pending |
-| TD-04 | Phase 5 | Pending |
-| SET-01 | Phase 5 | Pending |
-| SET-02 | Phase 5 | Pending |
-| VR-01 | Phase 6 | Pending |
-| VR-02 | Phase 6 | Pending |
-| VR-03 | Phase 6 | Pending |
-| DB-01 | Phase 7 | Pending |
-| DB-02 | Phase 7 | Pending |
-| DB-03 | Phase 7 | Pending |
-| DB-04 | Phase 7 | Pending |
-| DB-05 | Phase 7 | Pending |
-| DB-06 | Phase 7 | Pending |
-| DB-07 | Phase 7 | Pending |
-| DB-08 | Phase 7 | Pending |
-| DB-09 | Phase 7 | Pending |
-| DB-10 | Phase 7 | Pending |
-| DB-11 | Phase 7 | Pending |
-| TH-05 | Phase 8 | Pending |
-| TH-06 | Phase 8 | Pending |
-| TH-07 | Phase 8 | Pending |
-| TH-08 | Phase 8 | Pending |
-| ACT-01 | Phase 9 | Pending |
+| PIP-01 | TBD | Pending |
+| PIP-02 | TBD | Pending |
+| PIP-03 | TBD | Pending |
+| PIP-04 | TBD | Pending |
+| PIP-05 | TBD | Pending |
+| FRM-01 | TBD | Pending |
+| FRM-02 | TBD | Pending |
+| FRM-03 | TBD | Pending |
+| FRM-04 | TBD | Pending |
+| FRM-05 | TBD | Pending |
+| FRM-06 | TBD | Pending |
+| FRM-07 | TBD | Pending |
+| FRM-08 | TBD | Pending |
+| FRM-09 | TBD | Pending |
+| FRM-10 | TBD | Pending |
+| THM-01 | TBD | Pending |
+| THM-02 | TBD | Pending |
+| THM-03 | TBD | Pending |
+| THM-04 | TBD | Pending |
 
 **Coverage:**
-- v1.1 requirements: 25 total
-- Mapped to phases: 25
-- Unmapped: 0
+- v1.2 requirements: 19 total
+- Mapped to phases: 0 (pending roadmap)
+- Unmapped: 19
 
 ---
-*Requirements defined: 2026-04-13*
-*Last updated: 2026-04-13 after roadmap creation*
+*Requirements defined: 2026-04-14*
