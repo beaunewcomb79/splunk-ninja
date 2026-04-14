@@ -33,11 +33,11 @@ export function ChatBubble({ agentName, message }: ChatBubbleProps) {
     <motion.div
       role="status"
       aria-live="polite"
-      className="absolute left-1/2 z-10"
+      className="absolute left-1/2 z-30"
       style={{
         top: 'calc(100% + 8px)',
         transform: 'translateX(-50%)',
-        maxWidth: '240px',
+        maxWidth: '360px',
         width: 'max-content',
       }}
       variants={bubbleVariants}
@@ -73,11 +73,8 @@ export function ChatBubble({ agentName, message }: ChatBubbleProps) {
           {agentName}
         </span>
 
-        {/* Message body — truncated single line */}
-        <span
-          className="text-[14px] text-foreground truncate block"
-          style={{ maxWidth: '180px' }}
-        >
+        {/* Message body */}
+        <span className="text-[14px] text-foreground block whitespace-pre-wrap">
           {message}
         </span>
       </div>

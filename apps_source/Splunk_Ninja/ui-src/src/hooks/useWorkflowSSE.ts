@@ -7,16 +7,28 @@ import type { CommandMeta, AgentLogEntry } from '@/stores/workflowStore'
 // ── SSE message parsers ───────────────────────────────────────────────────────
 
 /**
- * Parse an SSE event into a short chat bubble message string.
- * Returns null for event types that should not appear in bubbles.
+ * Parse an SSE event into a chat bubble message string.
+ * Extracts key milestones (validation results, deploy status, etc.)
+ * and presents them as readable summaries. Returns null for events
+ * that should not appear in bubbles.
  */
 export function parseBubbleMessage(event: SSEEvent): string | null {
   if (event.type === 'progress' && event.message) {
-    return event.message.replace(/^\[tool\]\s*/, '')
+    const msg = event.message
+    // Key milestone detection — show meaningful status in bubbles
+    if (/validat(ion|or)\s+(pass|succeed|complete)/i.test(msg)) return 'Validation Passed'
+    if (/validat(ion|or)\s+(fail|error)/i.test(msg)) return 'Validation Failed'
+    if (/deploy(ed|ing|ment)?\s+(complete|success|done)/i.test(msg)) return 'Deploy Complete'
+    if (/optimiz(ed|ing|ation)?\s+(complete|done)/i.test(msg)) return 'Optimization Complete'
+    if (/theme\s+(applied|complete|done)/i.test(msg)) return 'Theme Applied'
+    if (/build(er|ing)?\s+(complete|done|finished)/i.test(msg)) return 'Build Complete'
+    if (/launching|spawning|starting/i.test(msg)) return msg.replace(/^\[tool\]\s*/, '').slice(0, 120)
+    // Default: strip [tool] prefix, allow longer messages
+    return msg.replace(/^\[tool\]\s*/, '').slice(0, 120)
   }
   if (event.type === 'tool_use' && event.tool) {
     const input = event.input ?? ''
-    return `${event.tool}: ${input}`.slice(0, 60)
+    return `${event.tool}: ${input}`.slice(0, 120)
   }
   return null
 }

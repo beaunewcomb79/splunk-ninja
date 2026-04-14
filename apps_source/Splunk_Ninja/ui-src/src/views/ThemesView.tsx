@@ -75,6 +75,7 @@ export function ThemesView() {
     setQuestion,
     cancelSession,
     setArguments,
+    updateStep,
     reset,
   } = useWorkflowStore()
 
@@ -123,6 +124,8 @@ export function ThemesView() {
       }
       const data = (await res.json()) as { session_id: string }
       startSession(data.session_id)
+      // Immediately light up the first pipeline node for instant feedback
+      updateStep('Theme Builder', 'running', undefined, 'Sending request to agent...')
       setPageState('running')
     } catch (err) {
       failSession(err instanceof Error ? err.message : 'Network error')

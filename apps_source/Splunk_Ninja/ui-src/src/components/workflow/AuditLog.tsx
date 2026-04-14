@@ -107,9 +107,19 @@ function AgentSection({ agentName, entries, status, defaultOpen = false }: Agent
                 </Badge>
               )}
 
-              {/* Message */}
+              {/* Message — formatted (tables get monospace, key results get highlight) */}
               <span className="text-[13px] text-foreground break-words min-w-0">
-                {entry.message}
+                {entry.message.includes('|') && entry.message.includes('---') ? (
+                  <pre className="text-[12px] font-mono bg-secondary/30 rounded px-[8px] py-[4px] mt-[2px] overflow-x-auto whitespace-pre">
+                    {entry.message}
+                  </pre>
+                ) : /(?:pass(?:ed)?|success|complete|done)\b/i.test(entry.message) ? (
+                  <span className="text-[var(--color-step-complete)]">{entry.message}</span>
+                ) : /(?:fail(?:ed)?|error|blocked)\b/i.test(entry.message) ? (
+                  <span className="text-destructive">{entry.message}</span>
+                ) : (
+                  entry.message
+                )}
               </span>
             </div>
           ))}

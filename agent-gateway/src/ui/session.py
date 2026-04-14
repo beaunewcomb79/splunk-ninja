@@ -217,10 +217,16 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
 
             if item_type == "text":
                 text_content = item.get("text", "")
-                # Detect pipeline stage keywords to update current_step
+                # Detect pipeline stage keywords to update current_step (case-insensitive)
+                text_lower = text_content.lower()
                 for step in PIPELINE_STEPS:
-                    if step in text_content:
+                    if step.lower() in text_lower:
                         session.current_step = step
+                        break
+                # Also match common agent references in narrative text
+                for display_name, canonical in SUBAGENT_TO_STEP.items():
+                    if display_name.lower() in text_lower:
+                        session.current_step = canonical
                         break
                 await _enqueue_event(
                     session,
