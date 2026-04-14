@@ -1,9 +1,9 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.1
-milestone_name: Polish & Refinement
-status: executing
-stopped_at: Phase 5 planned — 2 plans, 1 wave, ready for /gsd-execute-phase 05
+milestone: v1.2
+milestone_name: Smart Forms & Live Pipeline
+status: defining-requirements
+stopped_at: Milestone v1.2 started — defining requirements
 last_updated: "2026-04-13T21:38:25.357Z"
 last_activity: 2026-04-13
 progress:
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-13)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** Phase 05 — tech-debt-settings
+**Current focus:** Defining v1.2 requirements
 
 ## Current Position
 
-Phase: 09
-Plan: Not started
-Status: Executing Phase 05
-Last activity: 2026-04-13
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-04-14
 
 Progress: [░░░░░░░░░░] 0%
 

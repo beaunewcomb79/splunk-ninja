@@ -41,28 +41,30 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ HEC logging pipeline — dual-write SSE events to Splunk — v1.0 Phase 4
 - ✓ Activity dashboard (Dashboard Studio) — run counts, error rates, duration, LLM tokens — v1.0 Phase 4
 
+- ✓ Glass neumorphism visual redesign (black/gray/ocean blue/light gray) — v1.1
+- ✓ Dashboards page: command grid with animated fly-out transitions — v1.1
+- ✓ Pipeline DAG: chat bubbles below agent icons, SSE message parsing — v1.1
+- ✓ Themes page: horizontal scroll carousel, metadata display, command buttons — v1.1
+- ✓ Settings persistence: per-user KV Store entries with Splunk username — v1.1
+- ✓ Activity dashboard re-themed with Modern Slate + Absolute layout — v1.1
+- ✓ Tech debt: fix duration_ms, remove dead props, wire /ui/agents, CORS config — v1.1
+
 ### Active
 
-- [ ] Glass neumorphism visual redesign (black/gray/ocean blue/light gray)
-- [ ] Dashboards page: command grid with animated fly-out transitions and contextual forms
-- [ ] Pipeline DAG: chat bubbles over agent icons, elegant message parsing, formatted log
-- [ ] Themes page: larger carousel, metadata display, command buttons (Create/Browse)
-- [ ] Settings persistence: per-user KV Store entries with Splunk username
-- [ ] Activity dashboard re-themed with Modern Slate + Absolute layout
-- [ ] Tech debt: fix duration_ms, remove dead props, wire /ui/agents, CORS config
+- [ ] Fix pipeline DAG icon animation during real agent execution — SSE step names don't match node names
+- [ ] Command-specific intelligent form interfaces per dash:studio command (replace generic ARGUMENTS text box)
+- [ ] Themes page: move carousel into Browse, build prompt-driven Create form from agent introspection
+- [ ] Clean, readable audit log showing what each agent did during workflow execution
 
-## Current Milestone: v1.1 Polish & Refinement
+## Current Milestone: v1.2 Smart Forms & Live Pipeline
 
-**Goal:** Redesign the UI with glass neumorphism aesthetic, restructure Dashboards and Themes pages with command grids and animated transitions, improve agent communication UX with chat bubbles and elegant message parsing, fix settings persistence, and re-theme the activity dashboard.
+**Goal:** Fix pipeline DAG icon animation during agent execution, replace generic command forms with command-specific intelligent interfaces, and restructure the Themes page to move the carousel into Browse and build a prompt-driven Create form.
 
 **Target features:**
-- Glass neumorphism redesign (black, gray, ocean blue, light gray gradients)
-- Dashboards page with command grid, fly-out animation, contextual forms
-- Enhanced pipeline DAG with chat bubbles and formatted agent messages
-- Themes page with larger carousel, metadata, and Create/Browse commands
-- Per-user settings persistence via KV Store
-- Activity dashboard with Modern Slate theme
-- Tech debt cleanup from v1.0 audit
+- Fix SSE-to-step mapping so pipeline DAG icons light up with agent status during real workflow execution
+- Research each dash:studio command/agent and design specific, innovative form interfaces per command
+- Move theme carousel into Browse command; build Create form from theme agent's actual parameters
+- Design what shows in chat bubbles vs the audit log; make the log a clean agent activity audit
 
 ### Out of Scope
 
@@ -73,7 +75,6 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 | Multi-user collaboration (shared sessions) | Single-user control plane for v1 |
 | Custom agent creation from UI | Agents are complex markdown files; UI editor adds risk |
 | OAuth/SSO for gateway | Token-based auth sufficient for v1 |
-| Dynamic parameter forms from command introspection | Free-text argument input per user decision D-15; commands use natural language args |
 | Animated scene illustrations per agent | Lucide icons as visual metaphors; full scene art deferred |
 
 ## Context
@@ -107,14 +108,13 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 | HEC dual-write (not separate logging layer) | Every SSE event simultaneously to browser and Splunk | ✓ Good — minimal code, fire-and-forget |
 | CORS wildcard for dev | Dev environments need flexibility | ⚠️ Revisit — production should use specific origins |
 
-## Known Tech Debt (from v1.0 audit)
+## Known Tech Debt (from v1.1 audit)
 
-- `duration_ms` always null in run history records
-- `/ui/agents` endpoint has no React consumer
-- `DeployButton.commandName` dead prop
-- KV Store settings persistence issue across page reloads
-- CORS set to wildcard — production needs specific origins
-- Phases 3 and 4 lack formal VERIFICATION.md files
+- WorkflowRunner.tsx — dead code, absorbed into DashboardsView
+- InfoBubble.tsx — dead code, replaced by ChatBubble
+- useElapsedTimer.ts — dead code, only used by InfoBubble
+- Stale comments in CarouselInline.tsx and useThemeList.ts referencing deleted PipelineView
+- TH-08 interpretation B (dynamic form field generation from agent schema) not implemented — shows agent description as text
 
 ---
-*Last updated: 2026-04-13 after v1.0 milestone completion*
+*Last updated: 2026-04-14 after v1.1 milestone completion*
