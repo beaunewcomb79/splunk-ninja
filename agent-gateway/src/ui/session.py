@@ -45,6 +45,15 @@ def set_hec_writer(hec: HECWriter) -> None:
 
 PIPELINE_STEPS = ["Builder", "Optimizer", "Viz Tuner", "Theme Builder", "Validator", "Deploy"]
 
+SUBAGENT_TO_STEP: dict[str, str] = {
+    "Dashboard Builder":   "Builder",
+    "Dashboard Optimizer": "Optimizer",
+    "Dashboard Viz Tuner": "Viz Tuner",
+    "Theme Builder":       "Theme Builder",
+    "Dashboard Validator": "Validator",
+    "Dashboard Deploy":    "Deploy",
+}
+
 # Regex to extract dashboard file paths from agent result text
 _FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
 
@@ -224,6 +233,18 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
                 tool_id = item.get("id", "")
                 tool_input = item.get("input", {})
 
+                # Primary step detection: structured sub-agent dispatch
+                # Try multiple field names — exact key depends on Claude CLI version
+                for field_name in ("subagent_type", "agent_type", "command_name", "name"):
+                    candidate = tool_input.get(field_name, "")
+                    if candidate in SUBAGENT_TO_STEP:
+                        session.current_step = SUBAGENT_TO_STEP[candidate]
+                        logger.debug("Step detected via tool_use: %s (field=%s)", session.current_step, field_name)
+                        break
+                # Also check tool_name itself for dispatch tools
+                if tool_name in SUBAGENT_TO_STEP:
+                    session.current_step = SUBAGENT_TO_STEP[tool_name]
+
                 if tool_name == "AskUserQuestion":
                     # Suspend the readline loop and wait for user answer
                     session.status = WorkflowStatus.PAUSED_FOR_QUESTION
@@ -247,6 +268,7 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
                         session,
                         "tool_use",
                         {
+                            "step": session.current_step,
                             "tool": tool_name,
                             "input": str(tool_input)[:200],
                         },
@@ -285,7 +307,7 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
             error_msg = data.get("result", "Unknown error")
             session.status = WorkflowStatus.ERROR
             session.error_message = error_msg
-            await _enqueue_event(session, "error", {"message": error_msg})
+            await _enqueue_event(session, "error", {"message": error_msg, "step": session.current_step})
         else:
             # Scan result text for output file paths
             result_text = data.get("result", "")
@@ -294,7 +316,7 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
             await _enqueue_event(
                 session,
                 "complete",
-                {"output_files": session.output_files, "result": result_text},
+                {"output_files": session.output_files, "result": result_text, "step": session.current_step},
             )
 
 
