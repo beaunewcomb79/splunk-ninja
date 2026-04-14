@@ -119,7 +119,9 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. Scrolling through the carousel on the Themes page — whether by mouse wheel, trackpad, or drag — keeps the page background stationary; no vertical scroll displacement occurs
   2. The carousel interaction feels contained: scroll gestures consumed by the carousel do not propagate to the outer page scroll container
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [x] 14-01-PLAN.md — Contain carousel scroll events within carousel container
 **UI hint**: yes
 
 ### Phase 15: Dashboard Forms Polish
@@ -144,7 +146,9 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. After saving gateway URL and auth token, a full page reload restores both values from KV Store — the user does not need to re-enter settings on every visit
   2. When no gateway URL has been saved, the URL field shows a prefilled value of http://<server-detected-IP>:8443 rather than being blank; once a URL is saved, that saved value is shown instead
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 16-01-PLAN.md — Fix KV Store schema (splunk_user field), add hydration flag, auto-detect gateway URL
 **UI hint**: yes
 
 ## Progress
@@ -166,4 +170,4 @@ Plans:
 | 13. Themes Page Restructure | v1.2 | 2/2 | Complete | 2026-04-14 |
 | 14. Themes Carousel Fix | v1.3 | 0/0 | Complete    | 2026-04-14 |
 | 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete    | 2026-04-14 |
-| 16. Settings Persistence Fix | v1.3 | 0/? | Not started | - |
+| 16. Settings Persistence Fix | v1.3 | 0/1 | In progress | - |
