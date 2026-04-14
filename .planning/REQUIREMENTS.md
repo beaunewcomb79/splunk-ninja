@@ -47,30 +47,31 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PIP-01 | TBD | Pending |
-| PIP-02 | TBD | Pending |
-| PIP-03 | TBD | Pending |
-| PIP-04 | TBD | Pending |
-| PIP-05 | TBD | Pending |
-| FRM-01 | TBD | Pending |
-| FRM-02 | TBD | Pending |
-| FRM-03 | TBD | Pending |
-| FRM-04 | TBD | Pending |
-| FRM-05 | TBD | Pending |
-| FRM-06 | TBD | Pending |
-| FRM-07 | TBD | Pending |
-| FRM-08 | TBD | Pending |
-| FRM-09 | TBD | Pending |
-| FRM-10 | TBD | Pending |
-| THM-01 | TBD | Pending |
-| THM-02 | TBD | Pending |
-| THM-03 | TBD | Pending |
-| THM-04 | TBD | Pending |
+| PIP-01 | Phase 10 | Pending |
+| PIP-02 | Phase 10 | Pending |
+| PIP-03 | Phase 10 | Pending |
+| PIP-05 | Phase 10 | Pending |
+| PIP-04 | Phase 11 | Pending |
+| FRM-01 | Phase 12 | Pending |
+| FRM-02 | Phase 12 | Pending |
+| FRM-03 | Phase 12 | Pending |
+| FRM-04 | Phase 12 | Pending |
+| FRM-05 | Phase 12 | Pending |
+| FRM-06 | Phase 12 | Pending |
+| FRM-07 | Phase 12 | Pending |
+| FRM-08 | Phase 12 | Pending |
+| FRM-09 | Phase 12 | Pending |
+| FRM-10 | Phase 12 | Pending |
+| THM-01 | Phase 13 | Pending |
+| THM-02 | Phase 13 | Pending |
+| THM-03 | Phase 13 | Pending |
+| THM-04 | Phase 13 | Pending |
 
 **Coverage:**
 - v1.2 requirements: 19 total
-- Mapped to phases: 0 (pending roadmap)
-- Unmapped: 19
+- Mapped to phases: 19
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-14*
+*Traceability updated: 2026-04-14*
