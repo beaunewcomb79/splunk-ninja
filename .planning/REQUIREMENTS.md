@@ -3,53 +3,69 @@
 **Defined:** 2026-04-14
 **Core Value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
 
-## v1.3 Requirements
+## v1.4 Requirements
 
-### Themes Page
+### Wizard Scaffold
 
-- [ ] **THM-10**: Scrolling through the theme carousel does not cause the page background to scroll off-screen — background stays fixed or scroll is clamped
+- [ ] **WIZ-01**: Create command opens a multi-step wizard (not the old single-page form) with a visual step indicator and animated step transitions
+- [ ] **WIZ-02**: Wizard state (selections from each step) persists across back/forward navigation — no data loss when going back
+- [ ] **WIZ-03**: Wizard plugs into existing dispatch table — DashboardsView and gateway code unchanged
 
-### Dashboard Forms
+### App Step
 
-- [ ] **FRM-20**: /ui/context dashboards endpoint returns populated dashboard file list and the store loads it on mount — "No Dashboards Found" is resolved
-- [ ] **FRM-21**: Every file-picker command form also shows an app dropdown — whenever a dashboard is specified, the app is also specified
-- [ ] **FRM-22**: Selected app and dashboard persist across command switches within the same session (sticky selections via workflowStore)
-- [ ] **FRM-23**: Create form theme dropdown includes a "None" option and shows a MiniDashPreview of the selected theme
-- [ ] **FRM-24**: Theme form includes a "Layout Style" dropdown with "Absolute" and "Grid" options, defaulting to "Absolute"
-- [ ] **FRM-25**: Fix form shows App + Dashboard pickers (not a theme dropdown)
-- [ ] **FRM-26**: Default layout argument for theme-related commands is "absolute" (not "grid")
+- [ ] **WIZ-04**: App step shows a combobox dropdown of available apps from /ui/context
+- [ ] **WIZ-05**: User can type a new app name inline in the combobox — the new name is used in the build arguments and scaffolded automatically
 
-### Settings
+### Theme Step
 
-- [ ] **SET-10**: Settings persist across page reloads — saved gateway URL and auth token are loaded from KV Store on every page load
-- [ ] **SET-11**: If gateway URL is unset, the URL field is prefilled with the user's IP as seen by the Splunk server (http://<detected-IP>:8443); if already saved, field shows the saved value
+- [ ] **WIZ-06**: Theme step displays a selectable grid of theme thumbnails using MiniDashPreview showing actual theme colors
+- [ ] **WIZ-07**: Theme grid includes a "None" option for no theme
+- [ ] **WIZ-08**: Selected theme is visually highlighted with an accent ring/border
+
+### Layout Step
+
+- [ ] **WIZ-09**: Layout step offers Grid and Absolute options with visual previews, defaulting to Absolute
+
+### Prompt Step
+
+- [ ] **WIZ-10**: Prompt step shows a large textarea with helpful placeholder text and prompt tips
+- [ ] **WIZ-11**: Prompt has a minimum length gate (20 chars) before the user can proceed
+
+### Review & Build
+
+- [ ] **WIZ-12**: Review step shows a summary card of all selections (app, theme, layout, prompt) with edit links back to each step
+- [ ] **WIZ-13**: "Build Dashboard" CTA assembles the CLI arguments string and triggers the workflow via onRun
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| ML suite UI | Deferred to v2 milestone |
-| Mobile-responsive layout | Splunk is a desktop tool |
-| Dynamic form generation from agent markdown | Static form registry — v1.2 decision |
+| Separate AI interview session (Mode B) | Deferred to v1.5 — session management complexity; mid-run Q&A handles refinement |
+| Live prompt preview while typing | Latency + uncanny valley per research |
+| Modal wrapper for wizard | Breaks existing Framer Motion patterns and DAG visibility |
+| Validation library (zod/react-hook-form) | Defer unless per-step validation becomes repetitive |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| THM-10 | Phase 14 | Pending |
-| FRM-20 | Phase 15 | Pending |
-| FRM-21 | Phase 15 | Pending |
-| FRM-22 | Phase 15 | Pending |
-| FRM-23 | Phase 15 | Pending |
-| FRM-24 | Phase 15 | Pending |
-| FRM-25 | Phase 15 | Pending |
-| FRM-26 | Phase 15 | Pending |
-| SET-10 | Phase 16 | Pending |
-| SET-11 | Phase 16 | Pending |
+| WIZ-01 | Phase 17 | Pending |
+| WIZ-02 | Phase 17 | Pending |
+| WIZ-03 | Phase 17 | Pending |
+| WIZ-04 | Phase 18 | Pending |
+| WIZ-05 | Phase 18 | Pending |
+| WIZ-06 | Phase 18 | Pending |
+| WIZ-07 | Phase 18 | Pending |
+| WIZ-08 | Phase 18 | Pending |
+| WIZ-09 | Phase 17 | Pending |
+| WIZ-10 | Phase 17 | Pending |
+| WIZ-11 | Phase 17 | Pending |
+| WIZ-12 | Phase 19 | Pending |
+| WIZ-13 | Phase 19 | Pending |
 
 **Coverage:**
-- v1.3 requirements: 10 total
-- Mapped to phases: 10
+- v1.4 requirements: 13 total
+- Mapped to phases: 13
 - Unmapped: 0
 
 ---
