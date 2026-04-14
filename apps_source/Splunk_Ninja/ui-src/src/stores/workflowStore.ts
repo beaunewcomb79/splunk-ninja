@@ -18,6 +18,12 @@ export interface StepState {
   runningStartedAt?: number    // Date.now() when step entered 'running' (drives elapsed timer)
 }
 
+export interface AgentLogEntry {
+  ts: number        // Date.now() when the entry was created
+  type: 'progress' | 'tool_use'
+  message: string   // Human-readable text (not raw JSON)
+}
+
 export interface ThemeData {
   name: string
   description?: string
@@ -79,6 +85,7 @@ export interface WorkflowState {
   argumentInput: string
   steps: StepState[]
   logLines: string[]
+  agentLogs: Record<string, AgentLogEntry[]>
   currentQuestion: QuestionPayload | null
   outputFiles: string[]
   errorMessage: string | null
@@ -105,6 +112,7 @@ export interface WorkflowState {
   setArguments: (args: string) => void
   startSession: (sessionId: string) => void
   appendLogLine: (line: string) => void
+  appendAgentLog: (stepName: string, entry: AgentLogEntry) => void
   updateStep: (stepName: string, status: StepStatus, error?: string, actionText?: string) => void
   setQuestion: (q: QuestionPayload | null) => void
   completeSession: (files: string[]) => void
@@ -127,6 +135,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   argumentInput: '',
   steps: INITIAL_STEPS,
   logLines: [],
+  agentLogs: {},
   currentQuestion: null,
   outputFiles: [],
   errorMessage: null,
@@ -163,6 +172,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       sessionStartedAt: Date.now(),
       steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, runningStartedAt: undefined })),
       logLines: [],
+      agentLogs: {},
       currentQuestion: null,
       outputFiles: [],
       errorMessage: null,
@@ -174,6 +184,18 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       const updated = [...state.logLines, line]
       // T-02-13: cap at 5000 lines to prevent unbounded memory growth
       return { logLines: updated.length > 5000 ? updated.slice(-5000) : updated }
+    }),
+
+  appendAgentLog: (stepName, entry) =>
+    set((state) => {
+      const existing = state.agentLogs[stepName] ?? []
+      const updated = [...existing, entry]
+      return {
+        agentLogs: {
+          ...state.agentLogs,
+          [stepName]: updated.length > 500 ? updated.slice(-500) : updated,
+        },
+      }
     }),
 
   updateStep: (stepName, status, error, actionText) =>
@@ -217,6 +239,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       argumentInput: '',
       steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, runningStartedAt: undefined })),
       logLines: [],
+      agentLogs: {},
       currentQuestion: null,
       outputFiles: [],
       errorMessage: null,
