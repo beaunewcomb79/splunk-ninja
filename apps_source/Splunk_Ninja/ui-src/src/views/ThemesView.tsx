@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useThemeList } from '@/hooks/useThemeList'
-import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
+import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { ThemeScrollStrip } from '@/components/themes/ThemeScrollStrip'
 import { ThemeMetaPanel } from '@/components/themes/ThemeMetaPanel'
@@ -57,39 +57,6 @@ const THEME_COMMANDS: CommandMeta[] = [
   },
 ]
 
-// ── SSE message parsers ───────────────────────────────────────────────────────
-
-/**
- * Parse an SSE event into a short chat bubble message string.
- * Returns null for event types that should not appear in bubbles.
- */
-function parseBubbleMessage(event: SSEEvent): string | null {
-  if (event.type === 'progress' && event.message) {
-    return event.message.replace(/^\[tool\]\s*/, '')
-  }
-  if (event.type === 'tool_use' && event.tool) {
-    const input = event.input ?? ''
-    return `${event.tool}: ${input}`.slice(0, 60)
-  }
-  return null
-}
-
-/**
- * Format an SSE event as a timestamped log line.
- * Returns null for event types that produce no log output.
- */
-function formatLogLine(event: SSEEvent): string | null {
-  const time = new Date().toLocaleTimeString('en-US', { hour12: false })
-  const agent = event.step ?? 'system'
-  if (event.type === 'progress' && event.message) {
-    return `[${time}] [${agent}] ${event.message}`
-  }
-  if (event.type === 'tool_use' && event.tool) {
-    return `[${time}] [${agent}] [tool] ${event.tool}: ${event.input ?? ''}`
-  }
-  return null
-}
-
 // ── Component ─────────────────────────────────────────────────────────────────
 
 /**
@@ -135,10 +102,7 @@ export function ThemesView() {
     setIndexList,
     startSession,
     failSession,
-    appendLogLine,
-    updateStep,
     setQuestion,
-    completeSession,
     cancelSession,
     setArguments,
     reset,
@@ -186,79 +150,8 @@ export function ThemesView() {
       .catch(() => {})
   }, [gatewayUrl, gwStatus, authToken])
 
-  // ── SSE event handler ─────────────────────────────────────────────────────
-  const handleSSEEvent = useCallback(
-    (event: SSEEvent) => {
-      switch (event.type) {
-        case 'progress': {
-          const logLine = formatLogLine(event)
-          if (logLine) appendLogLine(logLine)
-          if (event.step) updateStep(event.step, 'running', undefined, parseBubbleMessage(event) ?? event.message)
-          break
-        }
-
-        case 'question':
-          if (event.questions && event.tool_use_id) {
-            setQuestion({ tool_use_id: event.tool_use_id, questions: event.questions })
-          }
-          break
-
-        case 'tool_use': {
-          const logLine = formatLogLine(event)
-          if (logLine) appendLogLine(logLine)
-          if (event.step) updateStep(event.step, 'running', undefined, parseBubbleMessage(event) ?? undefined)
-          break
-        }
-
-        case 'heartbeat':
-          // Keeps connection alive — no visible UI change
-          break
-
-        case 'complete':
-          completeSession(event.output_files ?? [])
-          if (event.step) updateStep(event.step, 'complete')
-          saveRunHistory({
-            session_id: sessionId ?? '',
-            command: selectedCommand?.name ?? '',
-            arguments: argumentInput,
-            status: 'complete',
-            started_at: new Date().toISOString(),
-            duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
-            output_files: event.output_files ?? [],
-          }).catch(() => {})
-          break
-
-        case 'error':
-          failSession(event.message ?? 'Unknown error')
-          if (event.step) updateStep(event.step, 'error', event.message)
-          saveRunHistory({
-            session_id: sessionId ?? '',
-            command: selectedCommand?.name ?? '',
-            arguments: argumentInput,
-            status: 'error',
-            started_at: new Date().toISOString(),
-            duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
-            output_files: [],
-            error_message: event.message,
-          }).catch(() => {})
-          break
-      }
-    },
-    [
-      appendLogLine,
-      updateStep,
-      setQuestion,
-      completeSession,
-      failSession,
-      sessionId,
-      selectedCommand,
-      argumentInput,
-      sessionStartedAt,
-    ],
-  )
-
   // ── Connect SSE stream ────────────────────────────────────────────────────
-  useSSEStream(gatewayUrl, sessionId, authToken, handleSSEEvent)
+  useWorkflowSSE(gatewayUrl, sessionId, authToken, selectedCommand)
 
   // ── Run handler — maps theme commands to gateway command, calls /ui/run ───
   // T-08-08: command name mapped to hardcoded allowlist — arbitrary injection impossible.

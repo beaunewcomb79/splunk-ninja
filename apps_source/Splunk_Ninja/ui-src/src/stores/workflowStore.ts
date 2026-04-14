@@ -14,7 +14,7 @@ export interface StepState {
   name: string
   status: StepStatus
   error?: string
-  actionText?: string          // Last progress message for this step (drives InfoBubble)
+  actionText?: string          // Last progress message for this step (drives ChatBubble)
   runningStartedAt?: number    // Date.now() when step entered 'running' (drives elapsed timer)
 }
 

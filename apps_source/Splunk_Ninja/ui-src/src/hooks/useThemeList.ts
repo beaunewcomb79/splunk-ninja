@@ -4,7 +4,7 @@ import { useWorkflowStore } from '@/stores/workflowStore'
 
 /**
  * Fetch theme list from gateway /ui/themes endpoint and cache in workflowStore.
- * Call this hook in both ThemesView AND PipelineView/WorkflowRunner so themes
+ * Call this hook in both ThemesView AND DashboardsView so themes
  * are pre-cached before a workflow runs (Pitfall 5 from RESEARCH.md).
  *
  * Only fetches once — skips if themeList is already populated.
