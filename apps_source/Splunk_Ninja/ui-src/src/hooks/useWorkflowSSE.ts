@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
 import { saveRunHistory } from '@/lib/splunk'
-import type { CommandMeta } from '@/stores/workflowStore'
+import type { CommandMeta, AgentLogEntry } from '@/stores/workflowStore'
 
 // ── SSE message parsers ───────────────────────────────────────────────────────
 
@@ -63,6 +63,7 @@ export function useWorkflowSSE(
     argumentInput,
     sessionStartedAt,
     appendLogLine,
+    appendAgentLog,
     updateStep,
     setQuestion,
     completeSession,
@@ -82,6 +83,12 @@ export function useWorkflowSSE(
               updateStep(currentRunning.name, 'complete')
             }
             updateStep(event.step, 'running', undefined, parseBubbleMessage(event) ?? event.message)
+            // Populate per-agent audit log
+            appendAgentLog(event.step, {
+              ts: Date.now(),
+              type: 'progress',
+              message: event.message ?? '',
+            } satisfies AgentLogEntry)
           }
           break
         }
@@ -102,6 +109,12 @@ export function useWorkflowSSE(
               updateStep(currentRunning.name, 'complete')
             }
             updateStep(event.step, 'running', undefined, parseBubbleMessage(event) ?? undefined)
+            // Populate per-agent audit log
+            appendAgentLog(event.step, {
+              ts: Date.now(),
+              type: 'tool_use',
+              message: `${event.tool ?? 'unknown'}: ${(event.input ?? '').slice(0, 120)}`,
+            } satisfies AgentLogEntry)
           }
           break
         }
@@ -143,6 +156,7 @@ export function useWorkflowSSE(
     [
       steps,
       appendLogLine,
+      appendAgentLog,
       updateStep,
       setQuestion,
       completeSession,
