@@ -7,7 +7,7 @@ import { useThemeList } from '@/hooks/useThemeList'
 import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { CommandGrid } from '@/components/dashboard/CommandGrid'
-import { CommandForm } from '@/components/dashboard/CommandForm'
+import { getCommandForm } from '@/components/dashboard/forms'
 import { LogPanel } from '@/components/dashboard/LogPanel'
 import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
 import { QuestionForm } from '@/components/workflow/QuestionForm'
@@ -207,24 +207,28 @@ export function DashboardsView() {
           </motion.div>
         )}
 
-        {pageState === 'form' && selectedCommand && (
-          <motion.div
-            key="form"
-            variants={formVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-          >
-            <CommandForm
-              command={selectedCommand}
-              onBack={() => {
-                setSelectedCommand(null)
-                setPageState('grid')
-              }}
-              onRun={handleRun}
-            />
-          </motion.div>
-        )}
+        {pageState === 'form' && selectedCommand && (() => {
+          const FormComponent = getCommandForm(selectedCommand.name)
+          return (
+            <motion.div
+              key="form"
+              variants={formVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <FormComponent
+                key={selectedCommand.name}
+                command={selectedCommand}
+                onBack={() => {
+                  setSelectedCommand(null)
+                  setPageState('grid')
+                }}
+                onRun={handleRun}
+              />
+            </motion.div>
+          )
+        })()}
 
         {pageState === 'running' && (
           <motion.div
