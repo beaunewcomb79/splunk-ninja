@@ -96,7 +96,10 @@ Plans:
   2. Switching to the Create tab shows a form with a prompt textarea as the primary input and optional style and color fields — no generic CommandGrid or THEME_COMMANDS are present
   3. Typing in the Create form's fields causes the MiniDashPreview to update in real time, reflecting how the generated theme might look
   4. The synthetic THEME_COMMANDS array, CommandGrid usage, and /ui/agents fetch are absent from ThemesView source
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 13-01-PLAN.md — Restructure ThemesView to 2-state machine with browseTab pill toggle
+- [ ] 13-02-PLAN.md — Build ThemeCreateForm with live MiniDashPreview and wire into Create tab
 **UI hint**: yes
 
 ## Progress
@@ -115,4 +118,4 @@ Plans:
 | 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete    | 2026-04-14 |
 | 11. Audit Log | v1.2 | 2/2 | Complete    | 2026-04-14 |
 | 12. Smart Command Forms | v1.2 | 3/3 | Complete    | 2026-04-14 |
-| 13. Themes Page Restructure | v1.2 | 0/TBD | Not started | - |
+| 13. Themes Page Restructure | v1.2 | 0/2 | Not started | - |
