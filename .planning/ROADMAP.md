@@ -55,7 +55,7 @@
 **Milestone Goal:** Replace the basic Create form with an AI-infused guided wizard — step indicator, animated transitions, app selector with inline create, theme picker with live MiniDashPreview thumbnails, layout and prompt steps, and a review step that assembles the final CLI arguments.
 
 - [x] **Phase 17: Wizard Scaffold + Core Steps** - Install @stepperize/react, build wizard state machine, wire layout/prompt/validation steps, plug into existing dispatch table (completed 2026-04-14)
-- [ ] **Phase 18: App Selector + Theme Picker** - Combobox with inline new-app creation, MiniDashPreview thumbnail grid with "None" option and selection highlight
+- [x] **Phase 18: App Selector + Theme Picker** - Combobox with inline new-app creation, MiniDashPreview thumbnail grid with "None" option and selection highlight (completed 2026-04-14)
 - [ ] **Phase 19: Review Step + Integration** - Review summary card with edit links, Build CTA that assembles CLI args, end-to-end smoke test
 
 ## Phase Details
@@ -187,8 +187,8 @@ Plans:
   4. Clicking a theme card (or None) applies a visible accent ring/border to indicate selection; only one card is selected at a time
 **Plans**: 2 plans
 Plans:
-- [ ] 18-01-PLAN.md — AppCombobox with @base-ui/react Combobox primitive + React.memo on MiniDashPreview
-- [ ] 18-02-PLAN.md — ThemePicker CSS Grid with MiniDashPreview thumbnails, None option, accent ring selection
+- [x] 18-01-PLAN.md — AppCombobox with @base-ui/react Combobox primitive + React.memo on MiniDashPreview
+- [x] 18-02-PLAN.md — ThemePicker CSS Grid with MiniDashPreview thumbnails, None option, accent ring selection
 **UI hint**: yes
 
 ### Phase 19: Review Step + Integration
@@ -223,5 +223,5 @@ Plans:
 | 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete | 2026-04-14 |
 | 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
 | 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete    | 2026-04-14 |
-| 18. App Selector + Theme Picker | v1.4 | 0/2 | Not started | - |
+| 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete    | 2026-04-14 |
 | 19. Review Step + Integration | v1.4 | 0/0 | Not started | - |
