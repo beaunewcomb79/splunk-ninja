@@ -8,15 +8,13 @@ import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { ThemeScrollStrip } from '@/components/themes/ThemeScrollStrip'
 import { ThemeMetaPanel } from '@/components/themes/ThemeMetaPanel'
-import { CommandGrid } from '@/components/dashboard/CommandGrid'
-import { CommandForm } from '@/components/dashboard/CommandForm'
 import { LogPanel } from '@/components/dashboard/LogPanel'
 import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
 import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
 import { OutputCard } from '@/components/workflow/OutputCard'
-import type { CommandMeta } from '@/stores/workflowStore'
+import { Button } from '@/components/ui/button'
 
 // ── Animation variants (per UI-SPEC Fly-Out Animation Contract) ───────────────
 
@@ -38,50 +36,27 @@ const runningVariants = {
   exit: { opacity: 0, y: -8, transition: { duration: 0.15, ease: 'easeIn' as const } },
 }
 
-// ── Synthetic theme commands (TH-07) ──────────────────────────────────────────
-// /ui/commands only serves dash:studio namespace — theme commands are defined
-// here as synthetic CommandMeta objects and mapped to dash:studio:theme in handleRun.
-
-const THEME_COMMANDS: CommandMeta[] = [
-  {
-    name: 'theme:create',
-    namespace: 'theme',
-    slug: 'create',
-    description: 'Create a new dashboard theme from a color palette or description.',
-  },
-  {
-    name: 'theme:browse',
-    namespace: 'theme',
-    slug: 'browse',
-    description: 'Browse and preview available dashboard themes.',
-  },
-]
-
 // ── Component ─────────────────────────────────────────────────────────────────
 
 /**
- * Theme browser view — 3-state machine (browse/form/running).
+ * Theme browser view — 2-state machine (browse/running) with browseTab sub-state.
  *
- * browse: scroll strip carousel (TH-05) + metadata panel (TH-06) + command section (TH-07)
- * form:   CommandForm with agent description helper text (TH-08)
+ * browse: pill toggle between Browse (carousel + metadata) and Create (placeholder for Plan 02)
  * running: full workflow experience (DAG, log, Q&A, abort, output)
  */
 export function ThemesView() {
-  // Page state machine: 'browse' | 'form' | 'running'
-  type ThemePageState = 'browse' | 'form' | 'running'
+  // Page state machine: 'browse' | 'running'
+  type ThemePageState = 'browse' | 'running'
   const [pageState, setPageState] = useState<ThemePageState>('browse')
 
-  // Selected command managed in local state (not workflowStore.selectCommand — Pitfall 3)
-  const [selectedCommand, setSelectedCommand] = useState<CommandMeta | null>(null)
+  // Browse sub-state: which tab is active (THM-01)
+  const [browseTab, setBrowseTab] = useState<'browse' | 'create'>('browse')
 
   // Currently selected theme in the carousel
   const [selectedThemeIndex, setSelectedThemeIndex] = useState(0)
 
   // Abort dialog state
   const [abortDialogOpen, setAbortDialogOpen] = useState(false)
-
-  // Agent description from /ui/agents (TH-08)
-  const [agentDescription, setAgentDescription] = useState<string | null>(null)
 
   // Pre-cache themes so carousel is ready (Pitfall 5)
   useThemeList()
@@ -129,41 +104,12 @@ export function ThemesView() {
       })
   }, [gatewayUrl, gwStatus, authToken, setAppList, setIndexList])
 
-  // ── Agent introspection (TH-08) — fetch /ui/agents on mount ──────────────
-  // Finds the Theme Builder agent and stores its description for the form.
-  // T-08-07: agentDescription rendered as React text node — auto-escaped, no XSS.
-  // T-08-10: AbortSignal.timeout(10000) prevents hanging; graceful fallback.
-  useEffect(() => {
-    if (!gatewayUrl || gwStatus !== 'connected') return
-    fetch(`${gatewayUrl}/ui/agents`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      signal: AbortSignal.timeout(10000),
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: Array<{ name: string; description: string }> | null) => {
-        if (!Array.isArray(data)) return
-        const themeAgent = data.find((a) =>
-          a.name.toLowerCase().includes('theme builder')
-        )
-        if (themeAgent) setAgentDescription(themeAgent.description)
-      })
-      .catch(() => {})
-  }, [gatewayUrl, gwStatus, authToken])
-
   // ── Connect SSE stream ────────────────────────────────────────────────────
-  useWorkflowSSE(gatewayUrl, sessionId, authToken, selectedCommand)
+  // selectedCommand is null — theme runs don't require a CommandMeta reference
+  useWorkflowSSE(gatewayUrl, sessionId, authToken, null)
 
-  // ── Run handler — maps theme commands to gateway command, calls /ui/run ───
-  // T-08-08: command name mapped to hardcoded allowlist — arbitrary injection impossible.
+  // ── Run handler — calls gateway /ui/run and transitions to running state ───
   const handleRun = async (commandName: string, args: string) => {
-    // Map synthetic theme commands to the real gateway command
-    const gatewayCommand =
-      commandName === 'theme:create'
-        ? 'dash:studio:theme'
-        : commandName === 'theme:browse'
-          ? 'dash:studio:theme'
-          : commandName
-
     try {
       setArguments(args)
       const splunkUser = await getSplunkUser()
@@ -173,7 +119,7 @@ export function ThemesView() {
           Authorization: `Bearer ${authToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ command: gatewayCommand, arguments: args, splunk_user: splunkUser }),
+        body: JSON.stringify({ command: commandName, arguments: args, splunk_user: splunkUser }),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: 'Failed to start workflow' }))
@@ -213,7 +159,7 @@ export function ThemesView() {
       cancelSession()
       saveRunHistory({
         session_id: sessionId ?? '',
-        command: selectedCommand?.name ?? '',
+        command: 'dash:studio:theme',
         arguments: argumentInput,
         status: 'cancelled',
         started_at: new Date().toISOString(),
@@ -239,67 +185,83 @@ export function ThemesView() {
           >
             {/* Header */}
             <div>
-              <h1 className="text-[18px] font-semibold text-foreground">Theme Browser</h1>
+              <h1 className="text-[18px] font-semibold text-foreground">Themes</h1>
               <p className="text-[14px] text-muted-foreground mt-[4px]">
-                Browse and preview dashboard themes.
+                Browse existing themes or create a new one.
               </p>
             </div>
 
-            {/* Scroll Strip Carousel (TH-05) */}
-            <div className="mt-[24px]">
-              <ThemeScrollStrip
-                themes={themeList}
-                selectedIndex={selectedThemeIndex}
-                onSelect={setSelectedThemeIndex}
-              />
+            {/* Browse / Create tab pills (per THM-01) */}
+            <div className="flex gap-[4px] mt-[16px]">
+              <button
+                type="button"
+                onClick={() => setBrowseTab('browse')}
+                className={[
+                  'px-[16px] py-[6px] rounded-full text-[13px] font-medium transition-colors duration-150',
+                  browseTab === 'browse'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-transparent text-muted-foreground hover:text-foreground',
+                ].join(' ')}
+              >
+                Browse
+              </button>
+              <button
+                type="button"
+                onClick={() => setBrowseTab('create')}
+                className={[
+                  'px-[16px] py-[6px] rounded-full text-[13px] font-medium transition-colors duration-150',
+                  browseTab === 'create'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-transparent text-muted-foreground hover:text-foreground',
+                ].join(' ')}
+              >
+                Create
+              </button>
             </div>
 
-            {/* Metadata Panel (TH-06) — only when themes exist and one is selected */}
-            {themeList.length > 0 && themeList[selectedThemeIndex] && (
-              <div className="mt-[24px]">
-                <ThemeMetaPanel theme={themeList[selectedThemeIndex]} />
-              </div>
+            {/* Browse tab content */}
+            {browseTab === 'browse' && (
+              <>
+                {/* Scroll Strip Carousel (TH-05) */}
+                <div className="mt-[24px]">
+                  <ThemeScrollStrip
+                    themes={themeList}
+                    selectedIndex={selectedThemeIndex}
+                    onSelect={setSelectedThemeIndex}
+                  />
+                </div>
+
+                {/* Metadata Panel (TH-06) — only when themes exist and one is selected */}
+                {themeList.length > 0 && themeList[selectedThemeIndex] && (
+                  <div className="mt-[24px]">
+                    <ThemeMetaPanel theme={themeList[selectedThemeIndex]} />
+                  </div>
+                )}
+
+                {/* Apply to Dashboard button */}
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (themeList[selectedThemeIndex]) {
+                      void handleRun('dash:studio:theme', themeList[selectedThemeIndex].name)
+                    }
+                  }}
+                  disabled={themeList.length === 0}
+                  className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed mt-[16px]"
+                >
+                  Apply {themeList[selectedThemeIndex]?.name ?? 'Theme'} to a Dashboard
+                </Button>
+              </>
             )}
 
-            {/* Command Section (TH-07) — below metadata, separated by divider */}
-            <div className="mt-[32px] border-t border-border pt-[24px]">
-              <h2 className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-[16px]">
-                Commands
-              </h2>
-              <CommandGrid
-                commands={THEME_COMMANDS}
-                onSelect={(cmd) => {
-                  setSelectedCommand(cmd)
-                  setPageState('form')
-                }}
-                disabled={false}
-              />
-            </div>
-          </motion.div>
-        )}
-
-        {pageState === 'form' && selectedCommand && (
-          <motion.div
-            key="form"
-            variants={formVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-          >
-            <CommandForm
-              command={selectedCommand}
-              onBack={() => {
-                setSelectedCommand(null)
-                setPageState('browse')
-              }}
-              onRun={handleRun}
-            />
-            {/* TH-08: Agent description from /ui/agents as supplementary helper text.
-                T-08-07: Rendered as React text node — auto-escaped, no dangerouslySetInnerHTML. */}
-            {agentDescription && (
-              <p className="text-[12px] text-muted-foreground mt-[8px] px-[4px]">
-                Agent: {agentDescription}
-              </p>
+            {/* Create tab content — ThemeCreateForm wired in Plan 02 */}
+            {browseTab === 'create' && (
+              <div>
+                {/* ThemeCreateForm — wired in Plan 02 */}
+                <p className="text-[14px] text-muted-foreground mt-[24px]">
+                  Theme creation form loading...
+                </p>
+              </div>
             )}
           </motion.div>
         )}
@@ -317,7 +279,7 @@ export function ThemesView() {
               {(phase === 'complete' || phase === 'error' || phase === 'idle') && (
                 <button
                   type="button"
-                  onClick={() => { reset(); setPageState('browse'); setSelectedCommand(null) }}
+                  onClick={() => { reset(); setPageState('browse') }}
                   className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 focus-visible:ring-1 focus-visible:ring-ring w-fit"
                 >
                   <ArrowLeft size={16} />
