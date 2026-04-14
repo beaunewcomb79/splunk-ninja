@@ -54,6 +54,15 @@ SUBAGENT_TO_STEP: dict[str, str] = {
     "Dashboard Deploy":    "Deploy",
 }
 
+# Script patterns in Bash tool calls → pipeline step mapping
+# The Validator and Deploy stages run as scripts, not sub-agents
+SCRIPT_TO_STEP: dict[str, str] = {
+    "validate-dashboard":  "Validator",
+    "validate_dashboard":  "Validator",
+    "deploy-dashboard":    "Deploy",
+    "deploy_dashboard":    "Deploy",
+}
+
 # Regex to extract dashboard file paths from agent result text
 _FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
 
@@ -250,6 +259,16 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
                 # Also check tool_name itself for dispatch tools
                 if tool_name in SUBAGENT_TO_STEP:
                     session.current_step = SUBAGENT_TO_STEP[tool_name]
+
+                # Script-based step detection: Bash tool calls running known scripts
+                # Catches Validator (validate-dashboard.py) and Deploy (deploy-dashboard.sh)
+                if tool_name in ("Bash", "bash", "computer"):
+                    cmd = str(tool_input.get("command", "") or tool_input.get("input", ""))
+                    for script_pattern, step_name in SCRIPT_TO_STEP.items():
+                        if script_pattern in cmd:
+                            session.current_step = step_name
+                            logger.debug("Step detected via script: %s (pattern=%s)", step_name, script_pattern)
+                            break
 
                 if tool_name == "AskUserQuestion":
                     # Suspend the readline loop and wait for user answer
