@@ -131,7 +131,10 @@ Plans:
   2. Every form that includes a dashboard picker also shows an app dropdown; selecting a dashboard without specifying an app is not possible
   3. Switching between commands in the same session preserves the previously selected app and dashboard — the user does not have to re-pick them after switching commands
   4. The Create form includes a "None" option in the theme dropdown and renders a MiniDashPreview of whichever theme is selected; the Theme form shows a Layout Style dropdown defaulting to "Absolute"; the Fix form shows app and dashboard pickers with no theme dropdown
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 15-01-PLAN.md — Sticky store state + resilient context fetch (FRM-20, FRM-22)
+- [ ] 15-02-PLAN.md — FixForm, app dropdowns on all forms, per-form field fixes (FRM-21, FRM-23, FRM-24, FRM-25, FRM-26)
 **UI hint**: yes
 
 ### Phase 16: Settings Persistence Fix
@@ -162,5 +165,5 @@ Plans:
 | 12. Smart Command Forms | v1.2 | 3/3 | Complete | 2026-04-14 |
 | 13. Themes Page Restructure | v1.2 | 2/2 | Complete | 2026-04-14 |
 | 14. Themes Carousel Fix | v1.3 | 0/0 | Complete    | 2026-04-14 |
-| 15. Dashboard Forms Polish | v1.3 | 0/? | Not started | - |
+| 15. Dashboard Forms Polish | v1.3 | 0/2 | Not started | - |
 | 16. Settings Persistence Fix | v1.3 | 0/? | Not started | - |
