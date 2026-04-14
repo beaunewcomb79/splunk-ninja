@@ -33,7 +33,7 @@
 
 **Milestone Goal:** Fix pipeline DAG icon animation so nodes light up correctly during real agent execution, replace the generic command form with per-command smart form interfaces, restructure the Themes page with Browse/Create tabs, and add a clean per-agent audit log.
 
-- [ ] **Phase 10: SSE Pipeline Fix** - Fix step detection so DAG icons animate correctly, extract shared SSE hook, remove dead code
+- [x] **Phase 10: SSE Pipeline Fix** - Fix step detection so DAG icons animate correctly, extract shared SSE hook, remove dead code (completed 2026-04-14)
 - [ ] **Phase 11: Audit Log** - Add per-agent accordion audit log below the pipeline DAG
 - [ ] **Phase 12: Smart Command Forms** - Replace generic CommandForm with per-command intelligent form interfaces
 - [ ] **Phase 13: Themes Page Restructure** - Move carousel to Browse tab, build prompt-driven Create tab
@@ -52,8 +52,8 @@
   5. WorkflowRunner.tsx, InfoBubble.tsx, and useElapsedTimer.ts are absent from the codebase
 **Plans**: 2 plans
 Plans:
-- [ ] 10-01-PLAN.md — Gateway SUBAGENT_TO_STEP detection + step field on all SSE events
-- [ ] 10-02-PLAN.md — Extract useWorkflowSSE hook, wire views, delete dead code
+- [x] 10-01-PLAN.md — Gateway SUBAGENT_TO_STEP detection + step field on all SSE events
+- [x] 10-02-PLAN.md — Extract useWorkflowSSE hook, wire views, delete dead code
 **UI hint**: yes
 
 ### Phase 11: Audit Log
@@ -105,7 +105,7 @@ Plans:
 | 7. Dashboards Page Restructure | v1.1 | 4/4 | Complete | 2026-04-14 |
 | 8. Themes Page Restructure | v1.1 | 3/3 | Complete | 2026-04-14 |
 | 9. Activity Dashboard Re-theme | v1.1 | 1/1 | Complete | 2026-04-14 |
-| 10. SSE Pipeline Fix | v1.2 | 0/2 | Planned | - |
+| 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete    | 2026-04-14 |
 | 11. Audit Log | v1.2 | 0/TBD | Not started | - |
 | 12. Smart Command Forms | v1.2 | 0/TBD | Not started | - |
 | 13. Themes Page Restructure | v1.2 | 0/TBD | Not started | - |
