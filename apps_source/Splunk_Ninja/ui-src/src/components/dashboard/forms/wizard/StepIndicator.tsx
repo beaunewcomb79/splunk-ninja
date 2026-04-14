@@ -1,5 +1,23 @@
 import { motion } from 'framer-motion'
-import { Check } from 'lucide-react'
+import {
+  Check,
+  FolderOpen,
+  Palette,
+  LayoutDashboard,
+  MessageSquareText,
+  ClipboardCheck,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+
+// ── Step icon map ───────────────────────────────────────────────────────────
+
+const STEP_ICONS: Record<string, LucideIcon> = {
+  app:    FolderOpen,
+  theme:  Palette,
+  layout: LayoutDashboard,
+  prompt: MessageSquareText,
+  review: ClipboardCheck,
+}
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -11,15 +29,14 @@ interface StepIndicatorProps {
 // ── Component ────────────────────────────────────────────────────────────────
 
 /**
- * Horizontal numbered step indicator with animated active pill.
- * Uses Framer Motion layoutId to animate the active step highlight sliding
- * between steps as the user navigates forward/back.
+ * Horizontal icon-based step indicator with animated active pill.
+ * Uses Lucide icons per step (matching the pipeline DAG icon style)
+ * and Framer Motion layoutId for the animated active highlight.
  *
- * StepIndicator shows:
- * - Completed steps (index < currentIndex): checkmark icon
- * - Active step: number with layoutId animated pill
- * - Future steps: number, dimmed
- * - Connecting lines colored bg-primary for completed segments
+ * - Completed steps: checkmark icon with primary tint
+ * - Active step: icon with animated pill background
+ * - Future steps: icon, dimmed
+ * - Connecting lines colored for completed segments
  */
 export function StepIndicator({ steps, currentIndex }: StepIndicatorProps) {
   return (
@@ -28,13 +45,14 @@ export function StepIndicator({ steps, currentIndex }: StepIndicatorProps) {
         const isCompleted = index < currentIndex
         const isActive = index === currentIndex
         const isLast = index === steps.length - 1
+        const Icon = STEP_ICONS[step.id] ?? ClipboardCheck
 
         return (
           <div key={step.id} className="flex items-center flex-1 last:flex-none" role="listitem">
             {/* Step circle + label */}
             <div className="flex flex-col items-center gap-[4px]">
-              {/* Circle with optional layoutId pill */}
-              <div className="relative w-[28px] h-[28px] flex items-center justify-center">
+              {/* Circle with icon */}
+              <div className="relative w-[36px] h-[36px] flex items-center justify-center">
                 {isActive && (
                   <motion.span
                     layoutId="wizard-active-step"
@@ -45,7 +63,7 @@ export function StepIndicator({ steps, currentIndex }: StepIndicatorProps) {
                 )}
                 <span
                   className={[
-                    'relative z-10 flex items-center justify-center w-[28px] h-[28px] rounded-full text-[12px] font-semibold transition-colors duration-200',
+                    'relative z-10 flex items-center justify-center w-[36px] h-[36px] rounded-full transition-colors duration-200',
                     isCompleted
                       ? 'bg-primary/20 text-primary'
                       : isActive
@@ -54,9 +72,9 @@ export function StepIndicator({ steps, currentIndex }: StepIndicatorProps) {
                   ].join(' ')}
                 >
                   {isCompleted ? (
-                    <Check size={14} aria-label="Completed" />
+                    <Check size={16} aria-label="Completed" />
                   ) : (
-                    <span>{index + 1}</span>
+                    <Icon size={16} aria-hidden="true" />
                   )}
                 </span>
               </div>
@@ -66,21 +84,19 @@ export function StepIndicator({ steps, currentIndex }: StepIndicatorProps) {
                   'text-[11px] whitespace-nowrap',
                   isActive
                     ? 'text-foreground font-medium'
-                    : isCompleted
-                      ? 'text-muted-foreground'
-                      : 'text-muted-foreground',
+                    : 'text-muted-foreground',
                 ].join(' ')}
               >
                 {step.label}
               </span>
             </div>
 
-            {/* Connecting line — not rendered after last step */}
+            {/* Connecting line */}
             {!isLast && (
-              <div className="flex-1 mx-[6px] mt-[-16px]">
+              <div className="flex-1 mx-[8px] mt-[-16px]">
                 <div
                   className={[
-                    'h-[1px] w-full transition-colors duration-300',
+                    'h-[2px] w-full transition-colors duration-300 rounded-full',
                     index < currentIndex ? 'bg-primary' : 'bg-border',
                   ].join(' ')}
                   aria-hidden="true"
