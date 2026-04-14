@@ -35,7 +35,7 @@
 
 - [x] **Phase 10: SSE Pipeline Fix** - Fix step detection so DAG icons animate correctly, extract shared SSE hook, remove dead code (completed 2026-04-14)
 - [x] **Phase 11: Audit Log** - Add per-agent accordion audit log below the pipeline DAG (completed 2026-04-14)
-- [ ] **Phase 12: Smart Command Forms** - Replace generic CommandForm with per-command intelligent form interfaces
+- [x] **Phase 12: Smart Command Forms** - Replace generic CommandForm with per-command intelligent form interfaces (completed 2026-04-14)
 - [ ] **Phase 13: Themes Page Restructure** - Move carousel to Browse tab, build prompt-driven Create tab
 
 ## Phase Details
@@ -82,9 +82,9 @@ Plans:
   5. Switching between commands resets the form state cleanly — no stale values from a previously selected command carry over
 **Plans**: 3 plans
 Plans:
-- [ ] 12-01-PLAN.md — Gateway /ui/context dashboards extension + DashboardFilePicker component
-- [ ] 12-02-PLAN.md — Build all 8 per-command smart form components
-- [ ] 12-03-PLAN.md — Dispatch table + wire DashboardsView to use smart forms
+- [x] 12-01-PLAN.md — Gateway /ui/context dashboards extension + DashboardFilePicker component
+- [x] 12-02-PLAN.md — Build all 8 per-command smart form components
+- [x] 12-03-PLAN.md — Dispatch table + wire DashboardsView to use smart forms
 **UI hint**: yes
 
 ### Phase 13: Themes Page Restructure
@@ -114,5 +114,5 @@ Plans:
 | 9. Activity Dashboard Re-theme | v1.1 | 1/1 | Complete | 2026-04-14 |
 | 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete    | 2026-04-14 |
 | 11. Audit Log | v1.2 | 2/2 | Complete    | 2026-04-14 |
-| 12. Smart Command Forms | v1.2 | 0/3 | Not started | - |
+| 12. Smart Command Forms | v1.2 | 3/3 | Complete    | 2026-04-14 |
 | 13. Themes Page Restructure | v1.2 | 0/TBD | Not started | - |
