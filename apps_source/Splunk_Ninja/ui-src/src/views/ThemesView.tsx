@@ -15,6 +15,7 @@ import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
 import { OutputCard } from '@/components/workflow/OutputCard'
 import { Button } from '@/components/ui/button'
+import { ThemeCreateForm } from '@/components/themes/ThemeCreateForm'
 
 // ── Animation variants (per UI-SPEC Fly-Out Animation Contract) ───────────────
 
@@ -254,14 +255,9 @@ export function ThemesView() {
               </>
             )}
 
-            {/* Create tab content — ThemeCreateForm wired in Plan 02 */}
+            {/* Create tab content */}
             {browseTab === 'create' && (
-              <div>
-                {/* ThemeCreateForm — wired in Plan 02 */}
-                <p className="text-[14px] text-muted-foreground mt-[24px]">
-                  Theme creation form loading...
-                </p>
-              </div>
+              <ThemeCreateForm onRun={handleRun} />
             )}
           </motion.div>
         )}
