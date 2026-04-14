@@ -10,18 +10,21 @@ import { useGatewayStore } from '@/stores/gatewayStore'
 import { getGatewayConfig } from '@/lib/splunk'
 
 function App() {
-  const setConfig = useGatewayStore((s) => s.setConfig)
+  const hydrateFromKV = useGatewayStore((s) => s.hydrateFromKV)
 
   // Load saved config from KV Store on mount
   useEffect(() => {
     getGatewayConfig().then((config) => {
-      if (config) {
-        setConfig(config.gateway_url || '', config.auth_token || '')
+      if (config?.gateway_url) {
+        hydrateFromKV(config.gateway_url, config.auth_token || '')
+      } else {
+        hydrateFromKV('', '')
       }
     }).catch(() => {
-      // KV Store unavailable (e.g., not in Splunk context) — proceed with empty config
+      // KV Store unavailable (e.g., not in Splunk context) — mark hydration complete with empty config
+      hydrateFromKV('', '')
     })
-  }, [setConfig])
+  }, [hydrateFromKV])
 
   // Start health polling
   useGatewayHealth()
