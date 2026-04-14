@@ -170,7 +170,10 @@ Plans:
   2. Navigating back from any step shows the previously entered values intact — no field resets on back-navigation
   3. The Layout step presents Grid and Absolute options with visual previews; Absolute is selected by default
   4. The Prompt step shows a large textarea; the "Next" button is disabled until the user has entered at least 20 characters
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 17-01-PLAN.md — Install @stepperize/react, build CreateWizard shell + StepIndicator with animated transitions
+- [ ] 17-02-PLAN.md — Build LayoutPicker + PromptStep, wire dispatch table, placeholder steps for Phase 18/19
 **UI hint**: yes
 
 ### Phase 18: App Selector + Theme Picker
@@ -216,6 +219,6 @@ Plans:
 | 14. Themes Carousel Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
 | 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete | 2026-04-14 |
 | 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
-| 17. Wizard Scaffold + Core Steps | v1.4 | 0/0 | Not started | - |
+| 17. Wizard Scaffold + Core Steps | v1.4 | 0/2 | In progress | - |
 | 18. App Selector + Theme Picker | v1.4 | 0/0 | Not started | - |
 | 19. Review Step + Integration | v1.4 | 0/0 | Not started | - |
