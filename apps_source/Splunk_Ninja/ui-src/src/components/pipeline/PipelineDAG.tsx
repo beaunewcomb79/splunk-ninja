@@ -37,11 +37,12 @@ export function PipelineDAG() {
       aria-label="Dashboard build pipeline"
       className="w-full"
     >
-      {/* DAG container */}
+      {/* DAG container — overflow-visible so ChatBubbles render below nodes without clipping */}
       <div
-        className="glass-panel w-full rounded-lg p-[24px]"
+        className="glass-panel w-full rounded-lg p-[24px] overflow-visible"
         style={{
           minHeight: '140px',
+          paddingBottom: '80px',
         }}
       >
         {/* Section heading */}
