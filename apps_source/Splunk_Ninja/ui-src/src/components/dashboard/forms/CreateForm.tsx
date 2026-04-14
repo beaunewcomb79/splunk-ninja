@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
+import { MiniDashPreview } from '@/components/themes/MiniDashPreview'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -32,12 +33,19 @@ interface SmartFormProps {
  * FRM-03: CreateForm — prompt (required), app (optional), theme (optional).
  */
 export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
-  const [prompt, setPrompt] = useState('')
-  const [selectedApp, setSelectedApp] = useState<string | null>(null)
-  const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
-
+  const storeApp = useWorkflowStore((s) => s.selectedApp)
+  const setStoreApp = useWorkflowStore((s) => s.setSelectedApp)
   const appList = useWorkflowStore((s) => s.appList)
   const themeList = useWorkflowStore((s) => s.themeList)
+
+  const [prompt, setPrompt] = useState('')
+  const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
+  const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
+
+  function handleAppChange(val: string) {
+    setSelectedApp(val || null)
+    setStoreApp(val || null)
+  }
 
   function buildFinalArgs(): string {
     let result = prompt.trim()
@@ -98,7 +106,7 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
             </Label>
             <Select
               value={selectedApp ?? ''}
-              onValueChange={(val) => setSelectedApp(val || null)}
+              onValueChange={handleAppChange}
             >
               <SelectTrigger
                 id="create-app"
@@ -117,15 +125,15 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
           </div>
         )}
 
-        {/* Theme dropdown — only when themes are available, with color swatches */}
+        {/* Theme dropdown — only when themes are available, with color swatches + None option */}
         {themeList.length > 0 && (
           <div className="flex flex-col gap-[4px]">
             <Label htmlFor="create-theme" className="text-[12px] text-muted-foreground">
               Theme
             </Label>
             <Select
-              value={selectedTheme ?? ''}
-              onValueChange={(val) => setSelectedTheme(val || null)}
+              value={selectedTheme ?? '__none__'}
+              onValueChange={(val) => setSelectedTheme(val === '__none__' ? null : val || null)}
             >
               <SelectTrigger
                 id="create-theme"
@@ -134,6 +142,7 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
                 <SelectValue placeholder="Select theme..." />
               </SelectTrigger>
               <SelectContent className="glass-panel border-border">
+                <SelectItem value="__none__">None (no theme)</SelectItem>
                 {themeList.map((t) => (
                   <SelectItem key={t.name} value={t.name}>
                     <span className="inline-flex items-center gap-[4px]">
@@ -155,6 +164,17 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
             </Select>
           </div>
         )}
+
+        {/* MiniDashPreview — shown when a real theme (not None) is selected */}
+        {selectedTheme && themeList.length > 0 && (() => {
+          const theme = themeList.find((t) => t.name === selectedTheme)
+          return theme ? (
+            <div className="flex flex-col gap-[4px]">
+              <Label className="text-[12px] text-muted-foreground">Preview</Label>
+              <MiniDashPreview theme={theme} />
+            </div>
+          ) : null
+        })()}
       </div>
 
       {/* CTA */}

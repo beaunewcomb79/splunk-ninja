@@ -33,14 +33,33 @@ interface SmartFormProps {
  * FRM-08: ThemeForm — dashboard file (required), theme (optional with color swatches).
  */
 export function ThemeForm({ command, onBack, onRun }: SmartFormProps) {
-  const [selectedFile, setSelectedFile] = useState<string | null>(null)
-  const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
-
+  const storeApp = useWorkflowStore((s) => s.selectedApp)
+  const storeDashboard = useWorkflowStore((s) => s.selectedDashboard)
+  const setStoreApp = useWorkflowStore((s) => s.setSelectedApp)
+  const setStoreDashboard = useWorkflowStore((s) => s.setSelectedDashboard)
+  const appList = useWorkflowStore((s) => s.appList)
   const themeList = useWorkflowStore((s) => s.themeList)
+
+  const [selectedFile, setSelectedFile] = useState<string | null>(storeDashboard)
+  const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
+  const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
+  const [layoutStyle, setLayoutStyle] = useState<'absolute' | 'grid'>('absolute')
+
+  function handleFileChange(path: string | null) {
+    setSelectedFile(path)
+    setStoreDashboard(path)
+  }
+
+  function handleAppChange(val: string) {
+    setSelectedApp(val || null)
+    setStoreApp(val || null)
+  }
 
   function buildFinalArgs(): string {
     let result = selectedFile as string
+    if (selectedApp) result += ` --app ${selectedApp}`
     if (selectedTheme) result += ` --theme ${selectedTheme}`
+    result += ` --layout ${layoutStyle}`
     return result
   }
 
@@ -48,7 +67,7 @@ export function ThemeForm({ command, onBack, onRun }: SmartFormProps) {
     onRun(command.name, buildFinalArgs())
   }
 
-  const isDisabled = !selectedFile
+  const isDisabled = !selectedFile || !selectedApp
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -77,9 +96,34 @@ export function ThemeForm({ command, onBack, onRun }: SmartFormProps) {
         {/* Dashboard file picker — required */}
         <DashboardFilePicker
           value={selectedFile}
-          onChange={setSelectedFile}
+          onChange={handleFileChange}
           required
         />
+
+        {/* Target app dropdown — required */}
+        <div className="flex flex-col gap-[4px]">
+          <Label htmlFor="theme-app" className="text-[12px] text-muted-foreground">
+            Target App
+          </Label>
+          <Select
+            value={selectedApp ?? ''}
+            onValueChange={handleAppChange}
+          >
+            <SelectTrigger
+              id="theme-app"
+              className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <SelectValue placeholder="Select app..." />
+            </SelectTrigger>
+            <SelectContent className="glass-panel border-border">
+              {appList.map((app) => (
+                <SelectItem key={app} value={app}>
+                  {app}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         {/* Theme dropdown — only when themes are available, with color swatches */}
         {themeList.length > 0 && (
@@ -119,6 +163,28 @@ export function ThemeForm({ command, onBack, onRun }: SmartFormProps) {
             </Select>
           </div>
         )}
+
+        {/* Layout Style dropdown — defaults to Absolute (FRM-24 + FRM-26) */}
+        <div className="flex flex-col gap-[4px]">
+          <Label htmlFor="theme-layout" className="text-[12px] text-muted-foreground">
+            Layout Style
+          </Label>
+          <Select
+            value={layoutStyle}
+            onValueChange={(val) => setLayoutStyle(val as 'absolute' | 'grid')}
+          >
+            <SelectTrigger
+              id="theme-layout"
+              className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="glass-panel border-border">
+              <SelectItem value="absolute">Absolute</SelectItem>
+              <SelectItem value="grid">Grid</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {/* CTA */}
