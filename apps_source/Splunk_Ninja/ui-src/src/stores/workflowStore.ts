@@ -105,6 +105,8 @@ export interface WorkflowState {
   setAppList: (apps: string[]) => void
   indexList: string[]
   setIndexList: (indexes: string[]) => void
+  dashboardList: string[]
+  setDashboardList: (list: string[]) => void
 
   // Actions
   selectCommand: (cmd: CommandMeta) => void
@@ -155,6 +157,8 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   setAppList: (apps) => set({ appList: apps }),
   indexList: [],
   setIndexList: (indexes) => set({ indexList: indexes }),
+  dashboardList: [],
+  setDashboardList: (list) => set({ dashboardList: list }),
 
   // Actions
   selectCommand: (cmd) =>

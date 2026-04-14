@@ -201,7 +201,16 @@ async def get_context(request: Request) -> dict:
         except OSError:
             pass
 
-    return {"apps": apps, "indexes": indexes}
+    # Discover dashboard JSON files from apps/*/dashboards/ directories
+    dashboards: list[str] = []
+    if apps_dir.is_dir():
+        for app_child in sorted(apps_dir.iterdir()):
+            dash_dir = app_child / "dashboards"
+            if dash_dir.is_dir():
+                for json_file in sorted(dash_dir.glob("*.json")):
+                    dashboards.append(f"apps/{app_child.name}/dashboards/{json_file.name}")
+
+    return {"apps": apps, "indexes": indexes, "dashboards": dashboards}
 
 
 @ui_router.post("/run", dependencies=[Depends(_verify_ui_token)])

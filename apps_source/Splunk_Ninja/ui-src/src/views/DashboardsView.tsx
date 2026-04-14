@@ -67,6 +67,7 @@ export function DashboardsView() {
     setCommands,
     setAppList,
     setIndexList,
+    setDashboardList,
     startSession,
     failSession,
     setQuestion,
@@ -107,14 +108,15 @@ export function DashboardsView() {
         if (!res.ok) return
         return res.json()
       })
-      .then((data: { apps?: string[]; indexes?: string[] } | undefined) => {
+      .then((data: { apps?: string[]; indexes?: string[]; dashboards?: string[] } | undefined) => {
         if (data?.apps) setAppList(data.apps)
         if (data?.indexes) setIndexList(data.indexes)
+        if (data?.dashboards) setDashboardList(data.dashboards)
       })
       .catch(() => {
         // Gateway unreachable or endpoint missing — dropdowns omitted gracefully
       })
-  }, [gatewayUrl, gwStatus, authToken, setAppList, setIndexList])
+  }, [gatewayUrl, gwStatus, authToken, setAppList, setIndexList, setDashboardList])
 
   // ── Connect SSE stream ────────────────────────────────────────────────────
   useWorkflowSSE(gatewayUrl, sessionId, authToken, selectedCommand)
