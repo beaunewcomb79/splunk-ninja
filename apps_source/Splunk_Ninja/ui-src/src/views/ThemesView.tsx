@@ -42,7 +42,7 @@ const runningVariants = {
 /**
  * Theme browser view — 2-state machine (browse/running) with browseTab sub-state.
  *
- * browse: pill toggle between Browse (carousel + metadata) and Create (placeholder for Plan 02)
+ * browse: pill toggle between Browse (carousel + metadata) and Create (ThemeCreateForm)
  * running: full workflow experience (DAG, log, Q&A, abort, output)
  */
 export function ThemesView() {
