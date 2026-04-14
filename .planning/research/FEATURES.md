@@ -1,140 +1,260 @@
-# Feature Landscape: Splunk Ninja React UI (Agent Orchestration Control Plane)
+# Feature Landscape
 
-**Domain:** Agent workflow orchestration UI embedded in Splunk Enterprise
-**Researched:** 2026-04-12
-**Overall confidence:** HIGH (well-established patterns from LangSmith, Dagster, Prefect, Flowise, LangGraph, AG-UI protocol)
+**Domain:** Smart command forms, live pipeline DAG, prompt-driven theme creation — React control plane embedded in Splunk Enterprise 9.4+
+**Researched:** 2026-04-13
+**Milestone:** v1.2 Smart Forms & Live Pipeline (supersedes v1.0 initial research)
+
+---
+
+## Context: What Is Already Built
+
+The following are in production and must not be re-implemented:
+
+| Built Feature | Location |
+|--------------|----------|
+| Generic CommandForm (free-text args + theme/app/index dropdowns) | `CommandForm.tsx` |
+| PipelineDAG with 6 hardcoded nodes (Builder, Optimizer, Viz Tuner, Theme Builder, Validator, Deploy) | `PipelineDAG.tsx`, `INITIAL_STEPS` in `workflowStore.ts` |
+| Step detection from SSE text scan (keyword match in `_route_stream_json_line`) | `session.py:214` |
+| ThemesView `browse / form / running` state machine + ThemeScrollStrip | `ThemesView.tsx` |
+| LogPanel (collapsible wrapper over LogTerminal) with flat timestamped log lines | `LogPanel.tsx`, `LogTerminal.tsx` |
+| SSE stream with `progress`, `tool_use`, `question`, `complete`, `error`, `heartbeat` types | `useSSEStream.ts` |
+| Agent introspection via `/ui/agents` (YAML frontmatter from `.claude/agents/*.md`) | `introspect.py`, used in `ThemesView.tsx` |
+| Context endpoint `/ui/context` returning `{ apps, indexes }` | `router.py:165` |
+| Theme list endpoint `/ui/themes` serving all `themes/*.json` files | `router.py:143` |
+| Human-in-the-loop Q&A via `QuestionForm.tsx` and `/ui/answer/{session_id}` | `QuestionForm.tsx`, `router.py` |
+| Abort workflow via `AbortDialog.tsx` and `/ui/cancel/{session_id}` | `AbortDialog.tsx`, `router.py` |
 
 ---
 
 ## Table Stakes
 
-Features users expect from any agent workflow UI. Missing these and the UI feels broken or untrustworthy.
+Features the v1.2 milestone must deliver. Missing any of these means the milestone goal is unmet.
 
 | Feature | Why Expected | Complexity | Notes |
 |---------|--------------|------------|-------|
-| **Run trigger with parameter form** | Every pipeline UI (Dagster Launchpad, Prefect, Retool Agents) provides a pre-run config form. Users need to specify target app, dashboard name, theme, etc. before launching. | Low | Form rendered from agent/command introspection; avoid hardcoding fields |
-| **Real-time step-level status** | LangSmith, Dagster, Prefect all stream per-step state (pending → running → done/error). Users abandon UIs that show only a spinner with no indication of progress. | Medium | SSE or WebSocket required; HTTP polling is insufficient for the animated experience |
-| **Streaming log output** | Prefect, Dagster, and all modern pipeline UIs stream logs line-by-line as the run executes. A post-hoc log dump is not acceptable for multi-minute agent runs. | Medium | FastAPI SSE + EventSource on the client; batch at ~100ms to avoid 25-35 token/s jank |
-| **Run history / past runs list** | Dagster run list, Prefect flow runs view, LangSmith trace list. Users need to see what ran, when, and whether it succeeded. | Low–Med | Persist run records in gateway; surface in UI table with status badge, timestamp, duration |
-| **Abort / cancel a running workflow** | All mature pipeline UIs (Dagster, Prefect, Restate) support cancellation. Without it, users cannot recover from stuck or misbehaving agents. | Medium | Gateway must expose a cancel endpoint; agent process must be kill-signalable |
-| **Error surfacing with context** | LangSmith traces, Dagster run logs — errors shown inline with the step that failed, not buried in a full-text log dump. | Medium | Parse structured error events from SSE stream; render at the node level, not just in a log panel |
-| **Agent/command discovery** | Users need to know what commands are available before running them. Flowise, Retool Agents, and OpenAI Agent Builder all present available capabilities from metadata. | Low | Read `.claude/agents/` and `.claude/commands/` dynamically; no hardcoding |
-| **Gateway health / liveness indicator** | Users need to know if the gateway is reachable before attempting a run. A "disconnected" state banner is standard. | Low | Heartbeat ping + visible status indicator (green/amber/red); not just error-on-attempt |
-| **Output artifact display** | Dagster materializations, Prefect task outputs. The file path of the produced dashboard (JSON/XML) must be surfaced, copyable, and ideally linkable. | Low | Emit artifact events from agent; render as a card with file path + deploy button |
+| Pipeline DAG icons light up correctly during real agent execution | Currently broken — `event.step` from SSE is free text from Claude's output that sometimes fails to match the 6 canonical `AGENT_ICONS` keys | Low | Root cause documented in detail below; two viable fix approaches |
+| Command-specific form fields (replace generic textarea) for the 4 most-used commands | The milestone is named "Smart Forms" — the `create`, `deploy`, `validate`, and `fix` forms all have very different primary inputs that a generic textarea obscures | Medium | One static `COMMAND_FORM_SPEC` registry in code, not dynamic markdown parsing |
+| ThemesView restructured: `root → browse OR create`, carousel inside Browse substate | Active requirement from PROJECT.md: "Move carousel into Browse, build prompt-driven Create form" | Low | State machine change from 3 to 4 states; existing ThemeScrollStrip/ThemeMetaPanel move into Browse |
+| Prompt-driven Theme Create form with specific structured fields | The existing generic textarea for theme creation is a poor fit — users need palette URL input, hex seeds, style selector, and a name | Medium | Maps exactly to `theme/create.md` argument structure |
+| Clean per-agent audit log replacing raw LogTerminal | Active requirement from PROJECT.md: "clean, readable audit log showing what each agent did" | Medium | Requires reliable step tagging (depends on DAG fix) |
 
 ---
 
 ## Differentiators
 
-Features that separate this UI from generic pipeline tools and align with the unique Splunk Ninja domain.
+Features that make v1.2 stand out within its scope — not just "working" but genuinely useful.
 
 | Feature | Value Proposition | Complexity | Notes |
 |---------|-------------------|------------|-------|
-| **Animated pipeline visualization (construction-site metaphor)** | pixel-agents (VS Code) proves that activity-based character animation creates genuine engagement — agents "typing" or "reading" as they run. Dagster/Prefect show status nodes but no narrative. The construction-site theme (Builder = scaffolding, Optimizer = blueprint review, Theme Builder = painting, Validator = inspection) is memorable and contextual. | High | Use React Flow or CSS/SVG for node graph; animate node state changes; icon/scene per agent rather than generic circle nodes |
-| **Info bubbles on active pipeline nodes** | LangSmith shows current trace step; Dagster shows running asset. Going further: show the agent's current action ("Running SPL query…", "Testing base search…") inside the node tooltip or sidebar. This reduces anxiety about "is it doing anything?" | Medium | SSE events carry step-level status messages; map to active node in the graph; auto-scroll |
-| **Interactive Q&A during workflow (human-in-the-loop)** | LangGraph interrupt(), Microsoft Agent Framework HITL, Mastra workflows all pause for human input. For Splunk Ninja this means: agent asks "Which index should I use?" and the UI presents a form/dropdown mid-run for the user to answer before the workflow continues. This is the core differentiator from pure CLI usage. | High | Gateway must hold workflow state and expose a resume endpoint; UI listens for `question` SSE events and renders an inline answer form; submit resumes the workflow |
-| **3D theme carousel with live panel preview** | Theme tools (Storybook, MUI Theme Creator) show static color swatches. A carousel showing actual sample dashboard panels rendered with each theme's colors — sparklines in theme series colors, KPI backgrounds, table headers — is far beyond what any comparator offers. | High | Use CSS 3D transform for carousel (react-responsive-3d-carousel or custom); render mini-panels using theme JSON tokens; no Splunk REST required for preview |
-| **One-click deploy from UI** | Prefect and Dagster stop at "job succeeded." Splunk Ninja can go to "deploy to app X" in the same UI: run the deploy script, reload the view endpoint, and surface a direct link to the live dashboard. | Medium | Wire gateway deploy action; call Splunk REST reload; surface `http://splunk:8000/app/<app>/<name>` as a clickable link |
-| **Agent introspection panel** | Flowise exposes node properties visually. Splunk Ninja can surface the actual agent markdown definition (purpose, anti-patterns, conventions) inline — useful for understanding what the Builder or Optimizer will/won't do before launching. | Low | Read `.claude/agents/<name>.md` via gateway; render as collapsible markdown panel |
-| **System activity dashboard (Splunk-native)** | Because all agent activity is written to HEC, a Splunk Dashboard Studio panel can visualize LLM call rates, error rates, token usage, and agent durations natively. No external observability tool needed. | Medium | Gateway emits structured HEC events; provide a pre-built dashboard JSON for the activity view; embed in the React page via iframe or UDF |
-| **Diff view for optimizer/validator output** | LangSmith shows input/output pairs. For the Optimizer and Validator specifically, showing a before/after diff of the dashboard JSON (or a list of what changed/failed) is more actionable than raw logs. | Medium | Emit diff events from agent; render with a lightweight diff library (react-diff-viewer) |
-| **Command parameter schema surfacing** | OpenAI Agent Builder lets you observe the typed edges between nodes. For Splunk Ninja: parse the command markdown for its parameter list and render a typed form (text, dropdown, toggle) with descriptions and defaults. | Medium | Parse structured YAML/frontmatter from command files; generate form dynamically; validate before submit |
+| Inline theme color swatches next to theme name in command forms | Every form that has a theme dropdown currently shows only a name; 3 dominant hex colors from `themeList.seriesColors[0..2]` eliminates blind picking | Low | `themeList` already loaded in `workflowStore` — no new data fetch |
+| DAG node stays in "running" state until the next agent starts (not just during text emission) | Claude CLI emits text in bursts; a node that flashes on/off during each text block looks broken | Low | Frontend-only change: transition a node from `running` to `complete` only when a different step name arrives in SSE, not on silence |
+| Per-agent sections in audit log (icon, name, elapsed time, collapsible entries) | LangSmith and Dagster both group trace steps by agent — a flat timestamp monolog provides no navigational structure for multi-agent runs | Medium | Requires `workflowStore.agentLogs: Record<string, LogEntry[]>` instead of flat `logLines: string[]` |
+| Command-specific CTA labels ("Build Dashboard" not "Run Workflow") | Generic labels reduce the user's confidence that they selected the right command; contextual labels confirm intent | Low | One label string per command in the form spec registry |
+| Form-level context highlighting: file selector pre-filtered by command type | The `validate`, `deploy`, `optimize`, `update`, and `fix` commands all operate on existing dashboard files — a dropdown pre-filtered to `.json` files in `apps/*/dashboards/` is faster than typing a path | Low | `/ui/context` already returns app list; lazy-load file list per app on selection |
+| Palette preview card in Theme Create flow | The `theme/create.md` pipeline runs `color-engine.py --preview` before building — surfacing those color swatches in the UI before the full pipeline runs reduces abandoned creates | Medium | Requires a new `/ui/preview-palette` endpoint that runs the color-engine preview step |
 
 ---
 
 ## Anti-Features
 
-Things to explicitly NOT build in v1. Each has a clear reason and a better alternative.
+Do not build these in v1.2. Each would increase scope without proportional user value.
 
 | Anti-Feature | Why Avoid | What to Do Instead |
 |--------------|-----------|-------------------|
-| **Full LLM observability (token costs, model latency, eval scores)** | LangSmith and Langfuse do this well and deeply. Replicating token-level traces, prompt diffs, and eval datasets is months of work that adds no Splunk-specific value. | Log agent events to HEC; surface aggregate counts (runs, errors, durations) in the activity dashboard. Leave token-level debugging to dev tooling. |
-| **Drag-and-drop pipeline builder (changing agent order)** | Flowise, Dagster, and Prefect support DAG authoring. The Splunk Ninja pipeline is a fixed linear sequence (Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy) defined in CLAUDE.md — user-reordering breaks the contract. | Visualize the fixed pipeline; allow skip/include per stage (checkbox to skip Optimizer on a re-run), not reorder. |
-| **Custom agent creation from UI** | Retool Agents supports custom tool definition from the UI. Agents here are markdown files with complex prompt engineering. A UI editor for agent definitions adds surface area without reliability. | Surface existing agent definitions read-only. Agent creation stays in `.claude/agents/` files. |
-| **Multi-user collaboration / shared sessions** | Google Docs-style presence, session sharing, conflict resolution. Claude Code is a single-process agent — concurrent runs from multiple users would race on filesystem state. | Single-user control plane. Gateway should enforce one active workflow at a time (return 409 if busy). |
-| **Mobile-responsive layout** | Splunk Enterprise is a desktop-only product. Responsive breakpoints for small screens add complexity with zero user benefit. | Design for 1280px+ desktop only. |
-| **OAuth / SSO for gateway auth** | Out of scope per PROJECT.md. Token rotation and expiry add complexity that can wait for v2. | Static bearer token in the Setup page, stored in browser localStorage or Splunk app config. |
-| **HTTP polling for real-time status** | Causes thundering herd at scale; creates visible update lag (500ms+) that breaks the animated pipeline illusion; wastes gateway resources. Explicitly called out as unacceptable in PROJECT.md. | SSE via EventSource (one persistent connection per run); WebSocket as fallback if SSE proves insufficient for bidirectional Q&A. |
-| **Full Splunk Dashboard Studio editor embedded** | UDF/Dashboard Framework docs confirm that the source editor and PDF/PNG export are only available inside Dashboard Studio — not in custom React apps. Embedding these would require iframing Dashboard Studio, creating double-Splunk overhead. | Show the produced JSON in a read-only code block with a "copy" button. For editing, link to the dashboard file path and instruct users to use the Studio editor directly. |
-| **Per-run cost/token accounting** | Requires instrumenting the Claude API calls at the agent level — non-trivial without SDK changes, and misleading (agents call tools, not just LLM). | Emit event counts and durations to HEC. Token accounting deferred to a future LLM gateway integration. |
-| **Inline SPL query editor** | Building a usable SPL editor (autocomplete, syntax highlighting, field awareness) is a separate product. Splunk's own Search & Reporting app does this. | Surface the SPL from the data sources in the produced dashboard JSON as read-only. Link to Search & Reporting for testing. |
+| Dynamic form field generation from agent markdown parsing | Agent `.md` files are unstructured prose — parsing them for form fields is fragile, creates coupling, and has already been ruled out (PROJECT.md decision D-15). Even the "TH-08 interpretation B" mentioned in known tech debt was intentionally not implemented | Define a static `COMMAND_FORM_SPEC` map in TypeScript, keyed by command slug. Maintained like a registry. One spec file. |
+| File system browser or file upload widget | Splunk apps run behind a web proxy; arbitrary filesystem browsing from the browser is infeasible and unnecessary | Populate file path dropdowns from `/ui/context` apps list, then lazy-load dashboard file lists per app |
+| Real-time color preview while typing in Theme Create form | Generating OKLCH palettes requires a Python subprocess via `color-engine.py`; not viable on keypress events | Show preview only after form submission starts the pipeline — output appears in the running state as an early progress event |
+| Free-form hex color parsing (accept any CSS color format) | Input validation complexity, inconsistent results across formats, larger XSS surface area | Accept only 6-char hex codes (#RRGGBB, no alpha, no shorthand), coolors.co / lospec URLs, or style keywords. Three controlled input modes. |
+| Separate navigation item for "Audit Log" | The audit log is contextual — it only exists during or after a run. A top-level nav entry would be empty 95% of the time | Render the audit log below the DAG in the running state, replacing the current LogPanel |
+| Progress percentage on pipeline nodes | Claude CLI does not emit percentage metrics; any percentage would be fabricated from heuristics and create false expectations | Use the four reliable states: `idle → running → complete → error`. Elapsed timer on each node is sufficient for temporal context. |
+| Auto-deploy checkbox on Create/Update forms | One-click deploy after build skips the validation review step that catches structural errors | Keep Deploy as an explicit separate action. The OutputCard after a completed run already surfaces the Deploy button. |
+| Re-implementing LangSmith-style token-level trace inspection | LangSmith and Langfuse handle this deeply; adding it here would take weeks and adds no Splunk-specific value | HEC already captures token usage from `result` events (`session.py:262`). Surface aggregate counts in the activity dashboard. |
+| Drag-and-drop pipeline reordering | The Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy sequence is contractual — out-of-order execution breaks agent assumptions | The DAG is a fixed visualization. Allow skip-step flags in forms (future feature), not reordering. |
+
+---
+
+## Per-Command Form Specifications
+
+### dash:studio:create
+
+**Primary input:** Natural language description (multi-line textarea, required)
+**Secondary fields:** App selector (from `/ui/context`), Theme selector (with swatches), Layout toggle (Grid / Absolute, default: Absolute), Dashboard name override (optional text)
+**Run label:** "Build Dashboard"
+**Placeholder:** "A KPI dashboard showing error rates and latency for the web tier..."
+
+### dash:studio:update
+
+**Primary input:** Dashboard file selector (dropdown, required)
+**Secondary fields:** Change description (multi-line textarea), Theme override (optional, with swatches)
+**Run label:** "Apply Updates"
+
+### dash:studio:deploy
+
+**Primary input:** Dashboard file selector (dropdown, required — `.json` files only)
+**No free-text field.** App is inferred from file path.
+**Run label:** "Deploy to Splunk"
+
+### dash:studio:validate
+
+**Primary input:** Dashboard file selector (dropdown, required)
+**Toggle:** Offline only / Also validate against live Splunk (default: offline)
+**Run label:** "Validate"
+
+### dash:studio:optimize
+
+**Primary input:** Dashboard file selector (dropdown, required)
+**Toggle:** Save as new file / In-place overwrite (default: new file)
+**Run label:** "Optimize"
+
+### dash:studio:pull
+
+**Primary fields:** App selector (dropdown), Dashboard name (text input)
+**Run label:** "Pull from Splunk"
+
+### dash:studio:review
+
+**Primary input:** Dashboard file selector (dropdown, required)
+**Secondary:** Depth toggle (Quick / Standard / Deep, default: Standard)
+**Run label:** "Start Review"
+
+### dash:studio:fix
+
+**Primary input:** Problem description (multi-line textarea, required)
+**Secondary:** Dashboard file selector (optional, pre-populated from context if unambiguous)
+**Run label:** "Fix Dashboard"
+
+### theme:create (prompt-driven, new form)
+
+**Primary input:** Natural language prompt (multi-line textarea)
+**Secondary fields:** Palette URL (optional text, labeled "Coolors / Lospec URL"), Hex seeds (optional text, labeled "Hex colors, comma-separated"), Style dropdown (Default / Glassmorphic / Neumorphic / Aurora / Neon / Corporate / Terminal / Organic), Theme name (optional text, auto-derived from prompt)
+**Run label:** "Generate Theme"
+
+---
+
+## Pipeline DAG Fix: Root Cause
+
+The core problem is in `session.py:213`:
+
+```python
+for step in PIPELINE_STEPS:
+    if step in text_content:
+        session.current_step = step
+        break
+```
+
+This matches the FIRST PIPELINE_STEPS keyword found anywhere in the text. Claude's output frequently contains phrases like "The Builder agent will now..." or "Passing to the Theme Builder..." which set `current_step` to the wrong step or too early.
+
+The `event.step` field that arrives in SSE is therefore unreliable as a direct key for `AGENT_ICONS`.
+
+**Fix approach A — gateway side (higher confidence):**
+Emit an explicit `step_start` event when a canonical keyword appears at the **start** of a line (regex `r"^(Builder|Optimizer|Viz Tuner|Theme Builder|Validator|Deploy)[\s:—]"`). Frontend transitions node on `step_start`, marks previous node `complete` on the same event. No implicit scanning of narrative text.
+
+**Fix approach B — frontend side (no gateway change):**
+In `DashboardsView.tsx`'s `handleSSEEvent`, when `event.type === 'progress'` and `event.step` is set, normalize `event.step` with a case-insensitive substring match against `PIPELINE_STEPS` before calling `updateStep`. The node stays in `running` state until a *different* normalized step name arrives. Acceptable if gateway changes are higher cost.
+
+**DAG node persistence:** In both approaches, add frontend logic: when a new `step_start` arrives for step N, transition step N-1 to `complete` (if it was `running`). This prevents the flash-on-flash-off behavior during quiet periods.
+
+---
+
+## Audit Log: Content and Structure
+
+**Problem with current LogTerminal:** It renders a flat `logLines: string[]` array with lines like `[14:23:01] [Theme Builder] Building color palette...`. There is no grouping, no navigation, and no per-agent timing. For a 5-agent run, the log is a wall of text.
+
+**Target structure:**
+
+| Surface | Content | Format |
+|---------|---------|--------|
+| Chat bubble (below DAG node) | Last `progress` or `tool_use` message for the currently running agent | 1 line, truncated to 60 chars, updates live |
+| Audit log (below DAG, replaces LogPanel) | All agent activity, grouped by agent | One collapsible accordion section per agent, in pipeline order |
+
+**Per-agent section:**
+- Header: `[AgentIcon] Agent Name — elapsed time (e.g., "2.4s")`
+- Body: timestamped entries: progress messages (narrative text) and tool_use calls (tool name + truncated input)
+- Status indicator: spinner while running, checkmark when complete, X on error
+
+**workflowStore change required:**
+Replace `logLines: string[]` with `agentLogs: Record<string, LogEntry[]>` where `LogEntry = { ts: number; type: 'progress' | 'tool_use'; message: string }`. The flat `logLines` array can remain as a backward-compat alias if needed for the existing LogTerminal.
+
+**Dependency:** Reliable `event.step` tagging (from the DAG fix) is required for correct grouping. Without the DAG fix, entries would all fall into `[system]` or the wrong agent section.
+
+---
+
+## ThemesView Restructure
+
+**Current state machine:** `browse | form | running`
+- `browse` = ThemeScrollStrip + ThemeMetaPanel + CommandGrid (both Browse and Create visible)
+- `form` = generic CommandForm (same component as DashboardsView)
+- `running` = DAG + LogPanel + Q&A
+
+**Problem:** The carousel is shown immediately on page load with no "entry point" choice. Users who want to Create a theme must scroll past the full carousel to find the Create button. The Create form is indistinguishable from any other command form.
+
+**Target state machine:** `root | browse | create | running`
+- `root` = two large action cards: "Browse Themes" (left) and "Create Theme" (right). Minimal chrome.
+- `browse` = ThemeScrollStrip + ThemeMetaPanel + "Apply to Dashboard" CTA (existing components, no layout change)
+- `create` = the new prompt-driven Theme Create form (specific fields, not generic CommandForm)
+- `running` = DAG + AuditLog + Q&A (shared with DashboardsView pattern)
+
+**Browse card CTA:** "Apply to Dashboard" button opens the existing `dash:studio:theme` form (generic CommandForm is acceptable here since the primary input is a dashboard file path).
+
+**Dependencies:** `themeList` loaded (already in `workflowStore`), apps list from `/ui/context` (already loaded), style options list (static constant in new `ThemeCreateForm.tsx`).
 
 ---
 
 ## Feature Dependencies
 
 ```
-Gateway API (health + run endpoint)
-  └── Run trigger form (needs command schema)
-      └── Real-time status (SSE channel from gateway)
-          └── Animated pipeline visualization (consumes status events)
-              └── Info bubbles on nodes (consumes step-level messages)
-          └── Streaming log panel (consumes log events)
-          └── Human-in-the-loop Q&A (consumes question events → resume endpoint)
-  └── Abort / cancel (needs run ID from gateway)
-  └── Output artifact display (needs artifact events from gateway)
-  └── One-click deploy (needs deploy endpoint on gateway)
+DAG step fix
+  └── Audit log per-agent sections (reliable event.step required for grouping)
+  └── Chat bubble accuracy (step name must match AGENT_ICONS for icon display)
 
-Agent/command discovery
-  └── Run trigger form (parameter schema)
-  └── Agent introspection panel (agent definition markdown)
-  └── Animated pipeline visualization (agent names / ordering)
+Command-specific forms
+  └── Theme Create form (same form spec pattern, Theme Create is one command)
+  └── ThemesView restructure (Create state needs the new ThemeCreateForm component)
 
-Run history
-  └── Past artifact display (link to prior outputs)
-  └── Retry from history (pre-fill form with prior params)
+/ui/context endpoint (existing)
+  └── All file-picker forms (apps + dashboard file lazy-load)
 
-Theme carousel
-  └── Theme preview panels (render with selected theme tokens)
-  └── Run trigger form (theme selection input)
+themeList (existing, in workflowStore)
+  └── Theme selector with color swatches (all forms that have a theme field)
+  └── ThemesView Browse state (no change)
 
-System activity dashboard
-  └── HEC logging pipeline (gateway emits events)
-  └── Splunk Studio dashboard (pre-built JSON deployed to app)
+workflowStore.agentLogs (new)
+  └── Audit log accordion component
+  └── Chat bubble (derives "current agent" message from agentLogs instead of flat logLines)
 ```
 
 ---
 
-## MVP Recommendation
+## MVP for v1.2
 
-Prioritize in this order:
+**Must have — milestone fails without these:**
+1. Pipeline DAG step mapping fix (approach A or B — either works, A is preferred)
+2. Command-specific forms for `create`, `deploy`, `validate`, `fix` (the 4 highest-frequency commands)
+3. ThemesView restructured to `root / browse / create / running`
+4. Theme Create form with structured fields (prompt, URL, hex, style, name)
 
-1. **Gateway API** — nothing else works without it
-2. **Run trigger form** with command/parameter discovery — core value
-3. **Real-time SSE status + streaming logs** — animated pipeline depends on this
-4. **Pipeline visualization** (static nodes, status-driven state changes) — visual identity
-5. **Human-in-the-loop Q&A** — critical differentiator; agents ask questions, users answer in-browser
-6. **Abort/cancel** — safety valve for v1
-7. **Run history** — basic UX hygiene
+**Should have — high value, realistic within milestone:**
+5. Audit log with per-agent accordion sections (replaces LogTerminal)
+6. Command-specific forms for remaining 6 commands (`update`, `optimize`, `pull`, `review` + both theme commands)
+7. Inline theme color swatches in theme dropdown fields
 
-**Defer to later phases:**
-- 3D theme carousel (complex, visual polish; workflows must work first)
-- Animated character scenes (pixel-art metaphor; requires significant CSS/canvas work)
-- Diff view (nice-to-have; plain logs sufficient for MVP)
-- System activity dashboard (requires HEC pipeline + Splunk dashboard authoring; separate from UI milestone)
-- One-click deploy (gateway plumbing; add after basic run loop is stable)
+**Defer — diminishing returns for this milestone:**
+8. Palette preview card (requires new gateway endpoint; low user impact vs. effort)
+9. DAG node animation polish beyond status-state transitions
+10. File list lazy-load per app in file selector (apps dropdown alone is sufficient for MVP)
 
 ---
 
 ## Sources
 
-- LangSmith observability features: https://www.langchain.com/langsmith/observability
-- LangSmith trace concepts: https://docs.langchain.com/langsmith/observability-concepts
-- Dagster UI and webserver: https://dagster.io/ and https://docs.dagster.io/guides/operate/webserver
-- Dagster Launchpad: https://docs.dagster.io/guides/operate/configuration/run-configuration
-- Prefect flow runs: https://docs.prefect.io/2.9.0/ui/flow-runs/
-- Flowise AI agent builder: https://flowiseai.com/
-- pixel-agents (VS Code animated agent visualization): https://github.com/pablodelucca/pixel-agents
-- Human-in-the-loop patterns: https://www.permit.io/blog/human-in-the-loop-for-ai-agents-best-practices-frameworks-use-cases-and-demo
-- LangGraph interrupt HITL: https://useworkflow.dev/docs/ai/human-in-the-loop
-- AG-UI agent-user interaction protocol: https://docs.ag-ui.com/drafts/interrupts
-- Microsoft Agent Framework HITL: https://learn.microsoft.com/en-us/agent-framework/workflows/human-in-the-loop
-- Retool Agents 2025: https://retool.com/blog/how-agents-in-retool-solves-hard-parts-of-agent-development
-- SSE streaming for AI agents: https://akanuragkumar.medium.com/streaming-ai-agents-responses-with-server-sent-events-sse-a-technical-case-study-f3ac855d0755
-- React Flow pipeline visualization: https://reactflow.dev/
-- Jenkins pipeline visualization rebuild (React/Vite): https://www.jenkins.io/blog/2025/05/02/pipeline-graph-view/
-- Langfuse vs LangSmith comparison: https://www.zenml.io/blog/langfuse-vs-langsmith
-- Splunk UI toolkit and UDF: https://dev.splunk.com/enterprise/docs/developapps/createapps/buildapps/
-- Restate agent execution control: https://www.restate.dev/blog/a-remote-control-for-your-agents
-- OpenAI Agent Builder: https://developers.openai.com/api/docs/guides/agent-builder
-- LLM observability anti-patterns: https://medium.com/marvelous-mlops/patterns-and-anti-patterns-for-building-with-llms-42ea9c2ddc90
+- `/opt/projects/splunk-ninja/.planning/PROJECT.md` — milestone requirements, active features, out-of-scope list
+- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/components/dashboard/CommandForm.tsx` — existing generic form
+- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/components/pipeline/PipelineDAG.tsx` — existing DAG, AGENT_ICONS map
+- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/stores/workflowStore.ts` — step state model, logLines
+- `/opt/projects/splunk-ninja/agent-gateway/src/ui/session.py` — PIPELINE_STEPS constant, step detection logic (line 213)
+- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/views/ThemesView.tsx` — ThemesView state machine
+- `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` — SSE event handling pattern
+- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/theme/create.md` — theme create argument spec
+- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/create.md` — dashboard create argument spec
+- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/deploy.md` — deploy argument spec
+- `/opt/projects/splunk-ninja/.claude/commands/dash/studio/fix.md` — fix argument spec
