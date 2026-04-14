@@ -4,7 +4,8 @@
 
 - ✅ **v1.0 Splunk Ninja UI** — Phases 1-4 (shipped 2026-04-13)
 - ✅ **v1.1 Polish & Refinement** — Phases 5-9 (shipped 2026-04-14)
-- 🚧 **v1.2 Smart Forms & Live Pipeline** — Phases 10-13 (in progress)
+- ✅ **v1.2 Smart Forms & Live Pipeline** — Phases 10-13 (shipped 2026-04-14)
+- 🚧 **v1.3 Bug Fixes & UX Polish** — Phases 14-16 (in progress)
 
 ## Phases
 
@@ -29,14 +30,23 @@
 
 </details>
 
-### v1.2 Smart Forms & Live Pipeline (In Progress)
+<details>
+<summary>✅ v1.2 Smart Forms & Live Pipeline (Phases 10-13) — SHIPPED 2026-04-14</summary>
 
-**Milestone Goal:** Fix pipeline DAG icon animation so nodes light up correctly during real agent execution, replace the generic command form with per-command smart form interfaces, restructure the Themes page with Browse/Create tabs, and add a clean per-agent audit log.
+- [x] Phase 10: SSE Pipeline Fix (2/2 plans) — completed 2026-04-14
+- [x] Phase 11: Audit Log (2/2 plans) — completed 2026-04-14
+- [x] Phase 12: Smart Command Forms (3/3 plans) — completed 2026-04-14
+- [x] Phase 13: Themes Page Restructure (2/2 plans) — completed 2026-04-14
 
-- [x] **Phase 10: SSE Pipeline Fix** - Fix step detection so DAG icons animate correctly, extract shared SSE hook, remove dead code (completed 2026-04-14)
-- [x] **Phase 11: Audit Log** - Add per-agent accordion audit log below the pipeline DAG (completed 2026-04-14)
-- [x] **Phase 12: Smart Command Forms** - Replace generic CommandForm with per-command intelligent form interfaces (completed 2026-04-14)
-- [x] **Phase 13: Themes Page Restructure** - Move carousel to Browse tab, build prompt-driven Create tab (completed 2026-04-14)
+</details>
+
+### v1.3 Bug Fixes & UX Polish (In Progress)
+
+**Milestone Goal:** Fix carousel scroll bug, resolve dashboard form issues (no dashboards found, missing app dropdowns, sticky selections, per-form field fixes), and repair settings persistence with auto-detected gateway URL.
+
+- [ ] **Phase 14: Themes Carousel Fix** - Fix background scroll-off bug when scrolling through the theme carousel
+- [ ] **Phase 15: Dashboard Forms Polish** - Fix dashboard loading, add app dropdowns, sticky selections, and per-form field corrections
+- [ ] **Phase 16: Settings Persistence Fix** - Repair KV Store persistence and auto-prefill gateway URL from server IP
 
 ## Phase Details
 
@@ -102,6 +112,38 @@ Plans:
 - [x] 13-02-PLAN.md — Build ThemeCreateForm with live MiniDashPreview and wire into Create tab
 **UI hint**: yes
 
+### Phase 14: Themes Carousel Fix
+**Goal**: Scrolling through the theme carousel does not cause the page background to scroll off-screen
+**Depends on**: Nothing (independent bug fix)
+**Requirements**: THM-10
+**Success Criteria** (what must be TRUE):
+  1. Scrolling through the carousel on the Themes page — whether by mouse wheel, trackpad, or drag — keeps the page background stationary; no vertical scroll displacement occurs
+  2. The carousel interaction feels contained: scroll gestures consumed by the carousel do not propagate to the outer page scroll container
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 15: Dashboard Forms Polish
+**Goal**: Dashboard command forms correctly load available dashboards, expose app selection on every file-picker, remember selections across command switches, and each per-command form shows only its appropriate fields
+**Depends on**: Nothing (independent bug fixes)
+**Requirements**: FRM-20, FRM-21, FRM-22, FRM-23, FRM-24, FRM-25, FRM-26
+**Success Criteria** (what must be TRUE):
+  1. Opening any command form that references dashboard files shows a populated dashboard dropdown — "No Dashboards Found" never appears when dashboard files exist on disk
+  2. Every form that includes a dashboard picker also shows an app dropdown; selecting a dashboard without specifying an app is not possible
+  3. Switching between commands in the same session preserves the previously selected app and dashboard — the user does not have to re-pick them after switching commands
+  4. The Create form includes a "None" option in the theme dropdown and renders a MiniDashPreview of whichever theme is selected; the Theme form shows a Layout Style dropdown defaulting to "Absolute"; the Fix form shows app and dashboard pickers with no theme dropdown
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 16: Settings Persistence Fix
+**Goal**: Gateway settings survive page reloads and the URL field is usefully prefilled when unconfigured
+**Depends on**: Nothing (independent bug fix)
+**Requirements**: SET-10, SET-11
+**Success Criteria** (what must be TRUE):
+  1. After saving gateway URL and auth token, a full page reload restores both values from KV Store — the user does not need to re-enter settings on every visit
+  2. When no gateway URL has been saved, the URL field shows a prefilled value of http://<server-detected-IP>:8443 rather than being blank; once a URL is saved, that saved value is shown instead
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -115,7 +157,10 @@ Plans:
 | 7. Dashboards Page Restructure | v1.1 | 4/4 | Complete | 2026-04-14 |
 | 8. Themes Page Restructure | v1.1 | 3/3 | Complete | 2026-04-14 |
 | 9. Activity Dashboard Re-theme | v1.1 | 1/1 | Complete | 2026-04-14 |
-| 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete    | 2026-04-14 |
-| 11. Audit Log | v1.2 | 2/2 | Complete    | 2026-04-14 |
-| 12. Smart Command Forms | v1.2 | 3/3 | Complete    | 2026-04-14 |
-| 13. Themes Page Restructure | v1.2 | 2/2 | Complete    | 2026-04-14 |
+| 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete | 2026-04-14 |
+| 11. Audit Log | v1.2 | 2/2 | Complete | 2026-04-14 |
+| 12. Smart Command Forms | v1.2 | 3/3 | Complete | 2026-04-14 |
+| 13. Themes Page Restructure | v1.2 | 2/2 | Complete | 2026-04-14 |
+| 14. Themes Carousel Fix | v1.3 | 0/? | Not started | - |
+| 15. Dashboard Forms Polish | v1.3 | 0/? | Not started | - |
+| 16. Settings Persistence Fix | v1.3 | 0/? | Not started | - |
