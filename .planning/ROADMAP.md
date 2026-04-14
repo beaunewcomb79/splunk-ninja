@@ -44,7 +44,7 @@
 
 **Milestone Goal:** Fix carousel scroll bug, resolve dashboard form issues (no dashboards found, missing app dropdowns, sticky selections, per-form field fixes), and repair settings persistence with auto-detected gateway URL.
 
-- [ ] **Phase 14: Themes Carousel Fix** - Fix background scroll-off bug when scrolling through the theme carousel
+- [x] **Phase 14: Themes Carousel Fix** - Fix background scroll-off bug when scrolling through the theme carousel (completed 2026-04-14)
 - [ ] **Phase 15: Dashboard Forms Polish** - Fix dashboard loading, add app dropdowns, sticky selections, and per-form field corrections
 - [ ] **Phase 16: Settings Persistence Fix** - Repair KV Store persistence and auto-prefill gateway URL from server IP
 
@@ -161,6 +161,6 @@ Plans:
 | 11. Audit Log | v1.2 | 2/2 | Complete | 2026-04-14 |
 | 12. Smart Command Forms | v1.2 | 3/3 | Complete | 2026-04-14 |
 | 13. Themes Page Restructure | v1.2 | 2/2 | Complete | 2026-04-14 |
-| 14. Themes Carousel Fix | v1.3 | 0/? | Not started | - |
+| 14. Themes Carousel Fix | v1.3 | 0/0 | Complete    | 2026-04-14 |
 | 15. Dashboard Forms Polish | v1.3 | 0/? | Not started | - |
 | 16. Settings Persistence Fix | v1.3 | 0/? | Not started | - |
