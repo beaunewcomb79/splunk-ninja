@@ -1,27 +1,13 @@
-import { useState, type ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { defineStepper } from '@stepperize/react'
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
+import { ArrowLeft, Lightbulb } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
-import { StepIndicator } from './StepIndicator'
 import { AppCombobox } from './AppCombobox'
 import { ThemePicker } from './ThemePicker'
 import { LayoutPicker } from './LayoutPicker'
-import { PromptStep } from './PromptStep'
-import { ReviewStep } from './ReviewStep'
-
-// ── Step machine ─────────────────────────────────────────────────────────────
-
-const { useStepper, steps: STEPS } = defineStepper(
-  { id: 'app', label: 'App' },
-  { id: 'theme', label: 'Theme' },
-  { id: 'layout', label: 'Layout' },
-  { id: 'prompt', label: 'Prompt' },
-  { id: 'review', label: 'Review' },
-)
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -39,53 +25,41 @@ interface WizardData {
   prompt: string
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// ── Prompt Tips ──────────────────────────────────────────────────────────────
 
-/** Slide animation variants for AnimatePresence step transitions. */
-const slideVariants = {
-  initial: { opacity: 0, x: 20 },
-  animate: { opacity: 1, x: 0 },
-  exit:    { opacity: 0, x: -20 },
-}
-
-const slideTransition = { duration: 0.18 }
+const PROMPT_TIPS = [
+  'Describe the scaffolding: "2 tabs, 1 row of single-value KPIs, then 2 charts side-by-side"',
+  'Mention specific index names and sourcetypes for accurate SPL',
+  'Describe the KPIs or metrics you want to track',
+  'Include filtering requirements (host, environment, sourcetype dropdowns)',
+  'Specify the time range or update frequency',
+]
 
 // ── Component ────────────────────────────────────────────────────────────────
 
 /**
- * Wizard shell for dash:studio:create.
- * Renders a 5-step guided wizard: App → Theme → Layout → Prompt → Review.
- * Step state machine is powered by @stepperize/react (defineStepper).
- * All wizard state is local (not in workflowStore — transient pre-run data).
- * Step transitions animate with Framer Motion AnimatePresence slide.
+ * Single-page create form for dash:studio:create.
+ * All fields visible on one page: App, Theme (carousel), Layout, Prompt.
+ * "Create Dashboard" button triggers the AI-guided workflow as an overlay.
  *
- * WIZ-01: Wizard shell with step machine, local state, AnimatePresence transitions.
- * WIZ-02: StepIndicator with animated active pill via Framer Motion layoutId.
+ * Replaces the multi-step wizard — all context visible at once for faster iteration.
  */
 export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
-  const stepper = useStepper()
   const storeApp = useWorkflowStore((s) => s.selectedApp)
   const appList = useWorkflowStore((s) => s.appList)
   const themeList = useWorkflowStore((s) => s.themeList)
   const setSelectedApp = useWorkflowStore((s) => s.setSelectedApp)
 
-  // WIZ-09: selectedLayout defaults to 'absolute'
   const [wizardData, setWizardData] = useState<WizardData>({
-    selectedApp: storeApp,       // FRM-22: initialize from sticky store selection
+    selectedApp: storeApp,
     isNewApp: false,
     selectedTheme: null,
-    selectedLayout: 'absolute',  // WIZ-09: default to absolute layout
+    selectedLayout: 'absolute',
     prompt: '',
   })
 
-  // ── Derived state ──────────────────────────────────────────────────────────
-
-  const currentIndex = stepper.state.current.index
-  const isFirst = stepper.state.isFirst
-  const isLast = stepper.state.isLast
-  const stepId = stepper.state.current.data.id
-
-  // ── Helpers ────────────────────────────────────────────────────────────────
+  const charCount = wizardData.prompt.length
+  const meetsMinimum = charCount >= 20
 
   function buildFinalArgs(): string {
     let args = wizardData.prompt.trim()
@@ -95,199 +69,114 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
     return args
   }
 
-  function handleBack() {
-    if (isFirst) {
-      onBack()
-    } else {
-      stepper.navigation.prev()
-    }
+  function handleCreate() {
+    onRun(command.name, buildFinalArgs())
   }
-
-  function handleNext() {
-    if (isLast) {
-      onRun(command.name, buildFinalArgs())
-    } else {
-      stepper.navigation.next()
-    }
-  }
-
-  // ── Step content ───────────────────────────────────────────────────────────
-
-  function renderStepContent() {
-    switch (stepId) {
-      case 'app':
-        return (
-          <StepShell
-            showBack={false}
-            onBack={handleBack}
-            onNext={() => stepper.navigation.next()}
-            nextDisabled={false}
-          >
-            <AppCombobox
-              apps={appList}
-              value={wizardData.selectedApp}
-              onChange={(app, isNew) => {
-                setWizardData(prev => ({ ...prev, selectedApp: app, isNewApp: isNew }))
-                setSelectedApp(app)
-              }}
-            />
-          </StepShell>
-        )
-      case 'theme':
-        return (
-          <StepShell
-            showBack={true}
-            onBack={() => stepper.navigation.prev()}
-            onNext={() => stepper.navigation.next()}
-            nextDisabled={false}
-          >
-            <ThemePicker
-              themes={themeList}
-              value={wizardData.selectedTheme}
-              onChange={(themeName) => setWizardData(prev => ({ ...prev, selectedTheme: themeName }))}
-            />
-          </StepShell>
-        )
-      case 'layout':
-        return (
-          <StepShell
-            showBack={true}
-            onBack={() => stepper.navigation.prev()}
-            onNext={() => stepper.navigation.next()}
-            nextDisabled={false}
-          >
-            <LayoutPicker
-              value={wizardData.selectedLayout}
-              onChange={(layout) => setWizardData(prev => ({ ...prev, selectedLayout: layout }))}
-            />
-          </StepShell>
-        )
-      case 'prompt':
-        return (
-          <StepShell
-            showBack={true}
-            onBack={() => stepper.navigation.prev()}
-            onNext={() => stepper.navigation.next()}
-            nextDisabled={wizardData.prompt.trim().length < 20}
-          >
-            <PromptStep
-              value={wizardData.prompt}
-              onChange={(prompt) => setWizardData(prev => ({ ...prev, prompt }))}
-            />
-          </StepShell>
-        )
-      case 'review':
-        return (
-          <ReviewStep
-            wizardData={wizardData}
-            themes={themeList}
-            onEdit={(stepId) => stepper.navigation.goTo(stepId)}
-            onBuild={handleNext}
-            buildDisabled={wizardData.prompt.trim().length < 20}
-            onBack={() => stepper.navigation.prev()}
-          />
-        )
-      default:
-        return null
-    }
-  }
-
-  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-col gap-[16px]">
+    <div className="flex flex-col gap-[24px]">
       {/* Back button */}
       <button
         type="button"
-        onClick={handleBack}
-        className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 focus-visible:ring-1 focus-visible:ring-ring w-fit"
+        onClick={onBack}
+        className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 w-fit"
       >
         <ArrowLeft size={16} aria-hidden="true" />
         Back
       </button>
 
-      {/* Heading + description */}
-      <div className="flex flex-col gap-[4px]">
-        <h2 className="text-[18px] font-semibold text-foreground">
-          {command.slug.charAt(0).toUpperCase() + command.slug.slice(1)}
-        </h2>
-        <p className="text-[14px] text-muted-foreground">{command.description}</p>
+      {/* Heading */}
+      <div>
+        <h2 className="text-[18px] font-semibold text-foreground">Create Dashboard</h2>
+        <p className="text-[14px] text-muted-foreground mt-[4px]">
+          Configure your dashboard and describe what you want. The AI agents will review your prompt and ask clarifying questions before building.
+        </p>
       </div>
 
       <Separator />
 
-      {/* Step indicator */}
-      <StepIndicator
-        steps={STEPS}
-        currentIndex={currentIndex}
+      {/* ── App + Layout row ─────────────────────────────────────────────── */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-[24px]">
+        {/* App selector */}
+        <AppCombobox
+          apps={appList}
+          value={wizardData.selectedApp}
+          onChange={(app, isNew) => {
+            setWizardData(prev => ({ ...prev, selectedApp: app, isNewApp: isNew }))
+            setSelectedApp(app)
+          }}
+        />
+
+        {/* Layout picker */}
+        <LayoutPicker
+          value={wizardData.selectedLayout}
+          onChange={(layout) => setWizardData(prev => ({ ...prev, selectedLayout: layout }))}
+        />
+      </div>
+
+      {/* ── Theme carousel ───────────────────────────────────────────────── */}
+      <ThemePicker
+        themes={themeList}
+        value={wizardData.selectedTheme}
+        onChange={(themeName) => setWizardData(prev => ({ ...prev, selectedTheme: themeName }))}
       />
 
-      {/* Animated step content */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={stepper.state.current.data.id}
-          variants={slideVariants}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          transition={slideTransition}
-        >
-          {renderStepContent()}
-        </motion.div>
-      </AnimatePresence>
-    </div>
-  )
-}
+      <Separator />
 
-// ── StepShell ────────────────────────────────────────────────────────────────
+      {/* ── Prompt ───────────────────────────────────────────────────────── */}
+      <div className="flex flex-col gap-[8px]">
+        <Label htmlFor="wizard-prompt" className="text-[14px] font-semibold text-foreground">
+          Describe Your Dashboard
+        </Label>
+        <Textarea
+          id="wizard-prompt"
+          value={wizardData.prompt}
+          onChange={(e) => setWizardData(prev => ({ ...prev, prompt: e.target.value }))}
+          placeholder={
+            'Example: A KPI dashboard for the web tier showing error rates, average response time, ' +
+            'and request volume. Include a host breakdown table with filters for environment and sourcetype.'
+          }
+          className="glass-input border-border text-foreground text-[13px] placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring min-h-[140px] resize-y"
+        />
+        <p className={[
+          'text-[11px] text-right transition-colors',
+          meetsMinimum ? 'text-primary' : 'text-muted-foreground',
+        ].join(' ')}>
+          {charCount} / 20 min
+        </p>
 
-interface StepShellProps {
-  children: ReactNode
-  showBack: boolean
-  onBack: () => void
-  onNext: () => void
-  nextDisabled: boolean
-}
+        {/* Tips */}
+        <div className="glass-panel rounded-md p-[12px]">
+          <p className="text-[12px] font-medium text-foreground mb-[6px]">Tips for a great prompt</p>
+          <ul className="flex flex-col gap-[4px]">
+            {PROMPT_TIPS.map((tip) => (
+              <li key={tip} className="flex items-start gap-[6px] text-[12px] text-muted-foreground">
+                <Lightbulb size={12} className="shrink-0 mt-[2px] text-muted-foreground" aria-hidden="true" />
+                {tip}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
 
-/**
- * Navigation shell wrapping real step content (App, Theme, Layout, Prompt).
- * Provides Back + Next buttons. ReviewStep has its own nav row (Back + Build Dashboard).
- */
-function StepShell({ children, showBack, onBack, onNext, nextDisabled }: StepShellProps) {
-  return (
-    <div className="flex flex-col gap-[16px]">
-      {children}
+      <Separator />
 
-      {/* Navigation buttons */}
-      <div className="flex items-center justify-between gap-[8px]">
-        {showBack ? (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onBack}
-            className="text-[14px] focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            Back
-          </Button>
-        ) : (
-          <div />
-        )}
-
-        <Button
+      {/* ── Create button ────────────────────────────────────────────────── */}
+      <div className="flex justify-end">
+        <button
           type="button"
-          onClick={onNext}
-          disabled={nextDisabled}
+          onClick={handleCreate}
+          disabled={!meetsMinimum}
           className={[
+            'px-[24px] py-[12px] text-[14px] font-semibold rounded-lg',
             'bg-primary text-primary-foreground hover:bg-primary/80',
-            'text-[14px] font-semibold',
-            'focus-visible:ring-1 focus-visible:ring-ring',
-            'disabled:opacity-50 disabled:cursor-not-allowed',
+            'transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
+            'focus-visible:ring-2 focus-visible:ring-ring',
           ].join(' ')}
         >
-          Next
-        </Button>
+          Create Dashboard
+        </button>
       </div>
     </div>
   )
 }
-

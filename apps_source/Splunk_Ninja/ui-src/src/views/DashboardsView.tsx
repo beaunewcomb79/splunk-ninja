@@ -30,12 +30,6 @@ const formVariants = {
   exit: { opacity: 0, y: 16, transition: { duration: 0.18, ease: 'easeIn' as const } },
 }
 
-const runningVariants = {
-  initial: { opacity: 0, y: 20 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.28, ease: 'easeOut' as const } },
-  exit: { opacity: 0, y: -8, transition: { duration: 0.15, ease: 'easeIn' as const } },
-}
-
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function DashboardsView() {
@@ -205,7 +199,7 @@ export function DashboardsView() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="flex flex-col gap-[24px]">
+    <div className="relative flex flex-col gap-[24px]">
       <AnimatePresence mode="wait">
         {pageState === 'grid' && (
           <motion.div
@@ -226,7 +220,7 @@ export function DashboardsView() {
           </motion.div>
         )}
 
-        {pageState === 'form' && selectedCommand && (() => {
+        {(pageState === 'form' || pageState === 'running') && selectedCommand && (() => {
           const FormComponent = getCommandForm(selectedCommand.name)
           return (
             <motion.div
@@ -236,79 +230,81 @@ export function DashboardsView() {
               animate="animate"
               exit="exit"
             >
-              <FormComponent
-                key={selectedCommand.name}
-                command={selectedCommand}
-                onBack={() => {
-                  setSelectedCommand(null)
-                  setPageState('grid')
-                }}
-                onRun={handleRun}
-              />
+              {/* Form layer — blurred when running */}
+              <div className={pageState === 'running' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
+                <FormComponent
+                  key={selectedCommand.name}
+                  command={selectedCommand}
+                  onBack={() => {
+                    setSelectedCommand(null)
+                    setPageState('grid')
+                  }}
+                  onRun={handleRun}
+                />
+              </div>
+
+              {/* Running overlay — floats on top of the blurred form */}
+              {pageState === 'running' && (
+                <motion.div
+                  key="running-overlay"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.28, ease: 'easeOut' as const }}
+                  className="absolute inset-0 z-20 flex flex-col gap-[24px] pt-[24px] overflow-y-auto"
+                >
+                  {/* Close/Back — only when workflow finished */}
+                  {(phase === 'complete' || phase === 'error' || phase === 'idle') && (
+                    <button
+                      type="button"
+                      onClick={() => { reset(); setPageState('form') }}
+                      className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 w-fit"
+                    >
+                      <ArrowLeft size={16} />
+                      Back to form
+                    </button>
+                  )}
+
+                  {/* Pipeline DAG */}
+                  <PipelineDAG />
+
+                  {/* Q&A overlay */}
+                  {currentQuestion && (
+                    <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
+                  )}
+
+                  {/* Agent Log panel */}
+                  <LogPanel dimmed={phase === 'paused'} />
+
+                  {/* Abort button */}
+                  {(phase === 'running' || phase === 'paused') && (
+                    <div className="flex justify-end">
+                      <AbortButton onClick={() => setAbortDialogOpen(true)} />
+                    </div>
+                  )}
+
+                  {/* Output Card */}
+                  {phase === 'complete' && outputFiles.length > 0 && (
+                    <OutputCard files={outputFiles} />
+                  )}
+
+                  {/* Error display */}
+                  {phase === 'error' && errorMessage && (
+                    <div className="bg-destructive/10 border border-destructive/40 rounded-md p-[16px]">
+                      <p className="text-[14px] text-destructive">{errorMessage}</p>
+                    </div>
+                  )}
+
+                  {/* Abort dialog */}
+                  <AbortDialog
+                    open={abortDialogOpen}
+                    onConfirm={() => { void handleAbort() }}
+                    onCancel={() => setAbortDialogOpen(false)}
+                  />
+                </motion.div>
+              )}
             </motion.div>
           )
         })()}
-
-        {pageState === 'running' && (
-          <motion.div
-            key="running"
-            variants={runningVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-          >
-            <div className="flex flex-col gap-[24px]">
-              {/* Back button — only when workflow is no longer actively running */}
-              {(phase === 'complete' || phase === 'error' || phase === 'idle') && (
-                <button
-                  type="button"
-                  onClick={() => { reset(); setPageState('grid'); setSelectedCommand(null) }}
-                  className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 focus-visible:ring-1 focus-visible:ring-ring w-fit"
-                >
-                  <ArrowLeft size={16} />
-                  Back
-                </button>
-              )}
-
-              {/* Pipeline DAG */}
-              <PipelineDAG />
-
-              {/* Q&A overlay — above log, only when question is pending */}
-              {currentQuestion && (
-                <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
-              )}
-
-              {/* Agent Log panel */}
-              <LogPanel dimmed={phase === 'paused'} />
-
-              {/* Abort button — only during active run */}
-              {(phase === 'running' || phase === 'paused') && (
-                <div className="flex justify-end">
-                  <AbortButton onClick={() => setAbortDialogOpen(true)} />
-                </div>
-              )}
-
-              {/* Output Card — after completion with files */}
-              {phase === 'complete' && outputFiles.length > 0 && (
-                <OutputCard files={outputFiles} />
-              )}
-
-              {/* Error display */}
-              {phase === 'error' && errorMessage && (
-                <div className="bg-destructive/10 border border-destructive/40 rounded-md p-[16px]">
-                  <p className="text-[14px] text-destructive">{errorMessage}</p>
-                </div>
-              )}
-            </div>
-
-            {/* Abort confirmation dialog */}
-            <AbortDialog
-              open={abortDialogOpen}
-              onConfirm={() => { void handleAbort() }}
-              onCancel={() => setAbortDialogOpen(false)}
-            />
-          </motion.div>
-        )}
       </AnimatePresence>
     </div>
   )
