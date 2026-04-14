@@ -7,6 +7,8 @@ import { Separator } from '@/components/ui/separator'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
 import { StepIndicator } from './StepIndicator'
+import { AppCombobox } from './AppCombobox'
+import { ThemePicker } from './ThemePicker'
 import { LayoutPicker } from './LayoutPicker'
 import { PromptStep } from './PromptStep'
 
@@ -62,6 +64,9 @@ const slideTransition = { duration: 0.18 }
 export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
   const stepper = useStepper()
   const storeApp = useWorkflowStore((s) => s.selectedApp)
+  const appList = useWorkflowStore((s) => s.appList)
+  const themeList = useWorkflowStore((s) => s.themeList)
+  const setSelectedApp = useWorkflowStore((s) => s.setSelectedApp)
 
   // WIZ-09: selectedLayout defaults to 'absolute'
   const [wizardData, setWizardData] = useState<WizardData>({
@@ -111,23 +116,36 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
     switch (stepId) {
       case 'app':
         return (
-          <PlaceholderStep
-            label="App selector — Coming in Phase 18"
+          <StepShell
             showBack={false}
             onBack={handleBack}
             onNext={() => stepper.navigation.next()}
             nextDisabled={false}
-          />
+          >
+            <AppCombobox
+              apps={appList}
+              value={wizardData.selectedApp}
+              onChange={(app, isNew) => {
+                setWizardData(prev => ({ ...prev, selectedApp: app, isNewApp: isNew }))
+                setSelectedApp(app)
+              }}
+            />
+          </StepShell>
         )
       case 'theme':
         return (
-          <PlaceholderStep
-            label="Theme picker — Coming in Phase 18"
+          <StepShell
             showBack={true}
             onBack={() => stepper.navigation.prev()}
             onNext={() => stepper.navigation.next()}
             nextDisabled={false}
-          />
+          >
+            <ThemePicker
+              themes={themeList}
+              value={wizardData.selectedTheme}
+              onChange={(themeName) => setWizardData(prev => ({ ...prev, selectedTheme: themeName }))}
+            />
+          </StepShell>
         )
       case 'layout':
         return (
@@ -158,9 +176,10 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
           </StepShell>
         )
       case 'review':
+        // Replaced by ReviewStep in Plan 02
         return (
           <PlaceholderStep
-            label="Review & submit — Coming in Phase 19"
+            label="Review & Build — loading..."
             showBack={true}
             onBack={() => stepper.navigation.prev()}
             onNext={handleNext}
