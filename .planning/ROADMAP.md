@@ -185,7 +185,10 @@ Plans:
   2. The Theme step displays each available theme as a thumbnail card rendered by MiniDashPreview using that theme's actual colors
   3. A "None" thumbnail card is present as the first option and is selectable; selecting it means no theme argument is passed to the build command
   4. Clicking a theme card (or None) applies a visible accent ring/border to indicate selection; only one card is selected at a time
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 18-01-PLAN.md — AppCombobox with @base-ui/react Combobox primitive + React.memo on MiniDashPreview
+- [ ] 18-02-PLAN.md — ThemePicker CSS Grid with MiniDashPreview thumbnails, None option, accent ring selection
 **UI hint**: yes
 
 ### Phase 19: Review Step + Integration
@@ -220,5 +223,5 @@ Plans:
 | 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete | 2026-04-14 |
 | 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
 | 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete    | 2026-04-14 |
-| 18. App Selector + Theme Picker | v1.4 | 0/0 | Not started | - |
+| 18. App Selector + Theme Picker | v1.4 | 0/2 | Not started | - |
 | 19. Review Step + Integration | v1.4 | 0/0 | Not started | - |
