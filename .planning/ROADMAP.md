@@ -46,7 +46,7 @@
 
 - [x] **Phase 14: Themes Carousel Fix** - Fix background scroll-off bug when scrolling through the theme carousel (completed 2026-04-14)
 - [x] **Phase 15: Dashboard Forms Polish** - Fix dashboard loading, add app dropdowns, sticky selections, and per-form field corrections (completed 2026-04-14)
-- [ ] **Phase 16: Settings Persistence Fix** - Repair KV Store persistence and auto-prefill gateway URL from server IP
+- [x] **Phase 16: Settings Persistence Fix** - Repair KV Store persistence and auto-prefill gateway URL from server IP (completed 2026-04-14)
 
 ## Phase Details
 
@@ -148,7 +148,7 @@ Plans:
   2. When no gateway URL has been saved, the URL field shows a prefilled value of http://<server-detected-IP>:8443 rather than being blank; once a URL is saved, that saved value is shown instead
 **Plans**: 1 plan
 Plans:
-- [ ] 16-01-PLAN.md — Fix KV Store schema (splunk_user field), add hydration flag, auto-detect gateway URL
+- [x] 16-01-PLAN.md — Fix KV Store schema (splunk_user field), add hydration flag, auto-detect gateway URL
 **UI hint**: yes
 
 ## Progress
@@ -170,4 +170,4 @@ Plans:
 | 13. Themes Page Restructure | v1.2 | 2/2 | Complete | 2026-04-14 |
 | 14. Themes Carousel Fix | v1.3 | 0/0 | Complete    | 2026-04-14 |
 | 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete    | 2026-04-14 |
-| 16. Settings Persistence Fix | v1.3 | 0/1 | In progress | - |
+| 16. Settings Persistence Fix | v1.3 | 1/1 | Complete    | 2026-04-14 |
