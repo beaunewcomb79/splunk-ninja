@@ -64,7 +64,10 @@ Plans:
   1. After a workflow run completes, an audit log section appears below the pipeline DAG with one accordion entry per agent that executed
   2. Each accordion section is labeled with the agent name and shows timestamped activity entries in chronological order
   3. Expanding an agent's accordion reveals its specific actions, tool calls, and outputs in a readable format — not raw SSE JSON
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 11-01-PLAN.md — Add agentLogs data structure to workflowStore and populate from SSE events
+- [ ] 11-02-PLAN.md — Build AuditLog accordion component and wire into LogPanel
 **UI hint**: yes
 
 ### Phase 12: Smart Command Forms
@@ -106,6 +109,6 @@ Plans:
 | 8. Themes Page Restructure | v1.1 | 3/3 | Complete | 2026-04-14 |
 | 9. Activity Dashboard Re-theme | v1.1 | 1/1 | Complete | 2026-04-14 |
 | 10. SSE Pipeline Fix | v1.2 | 2/2 | Complete    | 2026-04-14 |
-| 11. Audit Log | v1.2 | 0/TBD | Not started | - |
+| 11. Audit Log | v1.2 | 0/2 | Not started | - |
 | 12. Smart Command Forms | v1.2 | 0/TBD | Not started | - |
 | 13. Themes Page Restructure | v1.2 | 0/TBD | Not started | - |
