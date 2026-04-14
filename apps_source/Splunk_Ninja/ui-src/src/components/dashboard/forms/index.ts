@@ -6,6 +6,7 @@ import { ValidateForm } from './ValidateForm'
 import { ThemeForm } from './ThemeForm'
 import { ReviewForm } from './ReviewForm'
 import { PullForm } from './PullForm'
+import { FixForm } from './FixForm'
 import { CommandForm } from '../CommandForm'
 import type { CommandMeta } from '@/stores/workflowStore'
 
@@ -33,6 +34,7 @@ export const COMMAND_FORMS: Record<string, FormComponent> = {
   'dash:studio:theme':    ThemeForm,
   'dash:studio:review':   ReviewForm,
   'dash:studio:pull':     PullForm,
+  'dash:studio:fix':      FixForm,
 }
 
 /**

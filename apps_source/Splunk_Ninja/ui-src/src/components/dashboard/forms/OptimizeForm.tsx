@@ -1,8 +1,17 @@
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { DashboardFilePicker } from './DashboardFilePicker'
+import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -23,13 +32,34 @@ interface SmartFormProps {
  * FRM-07: OptimizeForm — dashboard file (required) only.
  */
 export function OptimizeForm({ command, onBack, onRun }: SmartFormProps) {
-  const [selectedFile, setSelectedFile] = useState<string | null>(null)
+  const storeApp = useWorkflowStore((s) => s.selectedApp)
+  const storeDashboard = useWorkflowStore((s) => s.selectedDashboard)
+  const setStoreApp = useWorkflowStore((s) => s.setSelectedApp)
+  const setStoreDashboard = useWorkflowStore((s) => s.setSelectedDashboard)
+  const appList = useWorkflowStore((s) => s.appList)
 
-  function handleRun() {
-    onRun(command.name, selectedFile as string)
+  const [selectedFile, setSelectedFile] = useState<string | null>(storeDashboard)
+  const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
+
+  function handleFileChange(path: string | null) {
+    setSelectedFile(path)
+    setStoreDashboard(path)
   }
 
-  const isDisabled = !selectedFile
+  function handleAppChange(val: string) {
+    setSelectedApp(val || null)
+    setStoreApp(val || null)
+  }
+
+  function buildFinalArgs(): string {
+    return `${selectedFile} --app ${selectedApp}`
+  }
+
+  function handleRun() {
+    onRun(command.name, buildFinalArgs())
+  }
+
+  const isDisabled = !selectedFile || !selectedApp
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -58,9 +88,34 @@ export function OptimizeForm({ command, onBack, onRun }: SmartFormProps) {
         {/* Dashboard file picker — required */}
         <DashboardFilePicker
           value={selectedFile}
-          onChange={setSelectedFile}
+          onChange={handleFileChange}
           required
         />
+
+        {/* Target app dropdown — required */}
+        <div className="flex flex-col gap-[4px]">
+          <Label htmlFor="optimize-app" className="text-[12px] text-muted-foreground">
+            Target App
+          </Label>
+          <Select
+            value={selectedApp ?? ''}
+            onValueChange={handleAppChange}
+          >
+            <SelectTrigger
+              id="optimize-app"
+              className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <SelectValue placeholder="Select app..." />
+            </SelectTrigger>
+            <SelectContent className="glass-panel border-border">
+              {appList.map((app) => (
+                <SelectItem key={app} value={app}>
+                  {app}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {/* CTA */}

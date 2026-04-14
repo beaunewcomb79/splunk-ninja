@@ -4,7 +4,15 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { DashboardFilePicker } from './DashboardFilePicker'
+import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -25,11 +33,28 @@ interface SmartFormProps {
  * FRM-06: ValidateForm — dashboard file (required), live validation toggle (optional).
  */
 export function ValidateForm({ command, onBack, onRun }: SmartFormProps) {
-  const [selectedFile, setSelectedFile] = useState<string | null>(null)
+  const storeApp = useWorkflowStore((s) => s.selectedApp)
+  const storeDashboard = useWorkflowStore((s) => s.selectedDashboard)
+  const setStoreApp = useWorkflowStore((s) => s.setSelectedApp)
+  const setStoreDashboard = useWorkflowStore((s) => s.setSelectedDashboard)
+  const appList = useWorkflowStore((s) => s.appList)
+
+  const [selectedFile, setSelectedFile] = useState<string | null>(storeDashboard)
+  const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
   const [liveValidation, setLiveValidation] = useState(false)
 
+  function handleFileChange(path: string | null) {
+    setSelectedFile(path)
+    setStoreDashboard(path)
+  }
+
+  function handleAppChange(val: string) {
+    setSelectedApp(val || null)
+    setStoreApp(val || null)
+  }
+
   function buildFinalArgs(): string {
-    let result = selectedFile as string
+    let result = `${selectedFile} --app ${selectedApp}`
     if (liveValidation) result += ' --live'
     return result
   }
@@ -38,7 +63,7 @@ export function ValidateForm({ command, onBack, onRun }: SmartFormProps) {
     onRun(command.name, buildFinalArgs())
   }
 
-  const isDisabled = !selectedFile
+  const isDisabled = !selectedFile || !selectedApp
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -67,9 +92,34 @@ export function ValidateForm({ command, onBack, onRun }: SmartFormProps) {
         {/* Dashboard file picker — required */}
         <DashboardFilePicker
           value={selectedFile}
-          onChange={setSelectedFile}
+          onChange={handleFileChange}
           required
         />
+
+        {/* Target app dropdown — required */}
+        <div className="flex flex-col gap-[4px]">
+          <Label htmlFor="validate-app" className="text-[12px] text-muted-foreground">
+            Target App
+          </Label>
+          <Select
+            value={selectedApp ?? ''}
+            onValueChange={handleAppChange}
+          >
+            <SelectTrigger
+              id="validate-app"
+              className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <SelectValue placeholder="Select app..." />
+            </SelectTrigger>
+            <SelectContent className="glass-panel border-border">
+              {appList.map((app) => (
+                <SelectItem key={app} value={app}>
+                  {app}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
         {/* Live validation checkbox */}
         <div className="flex items-center gap-[8px]">

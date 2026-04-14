@@ -33,11 +33,25 @@ interface SmartFormProps {
  * FRM-05: DeployForm — dashboard file (required), app (required), mode toggle (light/dark).
  */
 export function DeployForm({ command, onBack, onRun }: SmartFormProps) {
-  const [selectedFile, setSelectedFile] = useState<string | null>(null)
-  const [selectedApp, setSelectedApp] = useState<string | null>(null)
+  const storeApp = useWorkflowStore((s) => s.selectedApp)
+  const storeDashboard = useWorkflowStore((s) => s.selectedDashboard)
+  const setStoreApp = useWorkflowStore((s) => s.setSelectedApp)
+  const setStoreDashboard = useWorkflowStore((s) => s.setSelectedDashboard)
+  const appList = useWorkflowStore((s) => s.appList)
+
+  const [selectedFile, setSelectedFile] = useState<string | null>(storeDashboard)
+  const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
   const [darkLight, setDarkLight] = useState<'light' | 'dark'>('light')
 
-  const appList = useWorkflowStore((s) => s.appList)
+  function handleFileChange(path: string | null) {
+    setSelectedFile(path)
+    setStoreDashboard(path)
+  }
+
+  function handleAppChange(val: string) {
+    setSelectedApp(val || null)
+    setStoreApp(val || null)
+  }
 
   function buildFinalArgs(): string {
     return `${selectedFile} --app ${selectedApp} --${darkLight}`
@@ -76,7 +90,7 @@ export function DeployForm({ command, onBack, onRun }: SmartFormProps) {
         {/* Dashboard file picker — required */}
         <DashboardFilePicker
           value={selectedFile}
-          onChange={setSelectedFile}
+          onChange={handleFileChange}
           required
         />
 
@@ -87,7 +101,7 @@ export function DeployForm({ command, onBack, onRun }: SmartFormProps) {
           </Label>
           <Select
             value={selectedApp ?? ''}
-            onValueChange={(val) => setSelectedApp(val || null)}
+            onValueChange={handleAppChange}
           >
             <SelectTrigger
               id="deploy-app"
