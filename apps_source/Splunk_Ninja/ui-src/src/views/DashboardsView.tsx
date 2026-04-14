@@ -96,26 +96,42 @@ export function DashboardsView() {
       })
   }, [gatewayUrl, gwStatus, commandsLoaded, authToken, setCommands])
 
-  // ── Load context (app names, index names) from gateway on mount ─────────
+  // ── Load context (app names, dashboards) from gateway on mount ─────────
   useEffect(() => {
     if (!gatewayUrl || gwStatus !== 'connected') return
 
-    fetch(`${gatewayUrl}/ui/context`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      signal: AbortSignal.timeout(10000),
-    })
-      .then((res) => {
-        if (!res.ok) return
-        return res.json()
+    let cancelled = false
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+
+    const fetchContext = () => {
+      fetch(`${gatewayUrl}/ui/context`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+        signal: AbortSignal.timeout(10000),
       })
-      .then((data: { apps?: string[]; indexes?: string[]; dashboards?: string[] } | undefined) => {
-        if (data?.apps) setAppList(data.apps)
-        if (data?.indexes) setIndexList(data.indexes)
-        if (data?.dashboards) setDashboardList(data.dashboards)
-      })
-      .catch(() => {
-        // Gateway unreachable or endpoint missing — dropdowns omitted gracefully
-      })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          return res.json()
+        })
+        .then((data: { apps?: string[]; indexes?: string[]; dashboards?: string[] } | undefined) => {
+          if (cancelled) return
+          if (data?.apps) setAppList(data.apps)
+          if (data?.indexes) setIndexList(data.indexes)
+          if (data?.dashboards) setDashboardList(data.dashboards)
+        })
+        .catch(() => {
+          // Retry once after 3s on failure (FRM-20)
+          if (!cancelled && !retryTimer) {
+            retryTimer = setTimeout(fetchContext, 3000)
+          }
+        })
+    }
+
+    fetchContext()
+
+    return () => {
+      cancelled = true
+      if (retryTimer) clearTimeout(retryTimer)
+    }
   }, [gatewayUrl, gwStatus, authToken, setAppList, setIndexList, setDashboardList])
 
   // ── Connect SSE stream ────────────────────────────────────────────────────
