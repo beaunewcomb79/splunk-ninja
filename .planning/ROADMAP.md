@@ -54,7 +54,7 @@
 
 **Milestone Goal:** Replace the basic Create form with an AI-infused guided wizard — step indicator, animated transitions, app selector with inline create, theme picker with live MiniDashPreview thumbnails, layout and prompt steps, and a review step that assembles the final CLI arguments.
 
-- [ ] **Phase 17: Wizard Scaffold + Core Steps** - Install @stepperize/react, build wizard state machine, wire layout/prompt/validation steps, plug into existing dispatch table
+- [x] **Phase 17: Wizard Scaffold + Core Steps** - Install @stepperize/react, build wizard state machine, wire layout/prompt/validation steps, plug into existing dispatch table (completed 2026-04-14)
 - [ ] **Phase 18: App Selector + Theme Picker** - Combobox with inline new-app creation, MiniDashPreview thumbnail grid with "None" option and selection highlight
 - [ ] **Phase 19: Review Step + Integration** - Review summary card with edit links, Build CTA that assembles CLI args, end-to-end smoke test
 
@@ -172,8 +172,8 @@ Plans:
   4. The Prompt step shows a large textarea; the "Next" button is disabled until the user has entered at least 20 characters
 **Plans**: 2 plans
 Plans:
-- [ ] 17-01-PLAN.md — Install @stepperize/react, build CreateWizard shell + StepIndicator with animated transitions
-- [ ] 17-02-PLAN.md — Build LayoutPicker + PromptStep, wire dispatch table, placeholder steps for Phase 18/19
+- [x] 17-01-PLAN.md — Install @stepperize/react, build CreateWizard shell + StepIndicator with animated transitions
+- [x] 17-02-PLAN.md — Build LayoutPicker + PromptStep, wire dispatch table, placeholder steps for Phase 18/19
 **UI hint**: yes
 
 ### Phase 18: App Selector + Theme Picker
@@ -219,6 +219,6 @@ Plans:
 | 14. Themes Carousel Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
 | 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete | 2026-04-14 |
 | 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
-| 17. Wizard Scaffold + Core Steps | v1.4 | 0/2 | In progress | - |
+| 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete    | 2026-04-14 |
 | 18. App Selector + Theme Picker | v1.4 | 0/0 | Not started | - |
 | 19. Review Step + Integration | v1.4 | 0/0 | Not started | - |
