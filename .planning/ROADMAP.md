@@ -45,7 +45,7 @@
 **Milestone Goal:** Fix carousel scroll bug, resolve dashboard form issues (no dashboards found, missing app dropdowns, sticky selections, per-form field fixes), and repair settings persistence with auto-detected gateway URL.
 
 - [x] **Phase 14: Themes Carousel Fix** - Fix background scroll-off bug when scrolling through the theme carousel (completed 2026-04-14)
-- [ ] **Phase 15: Dashboard Forms Polish** - Fix dashboard loading, add app dropdowns, sticky selections, and per-form field corrections
+- [x] **Phase 15: Dashboard Forms Polish** - Fix dashboard loading, add app dropdowns, sticky selections, and per-form field corrections (completed 2026-04-14)
 - [ ] **Phase 16: Settings Persistence Fix** - Repair KV Store persistence and auto-prefill gateway URL from server IP
 
 ## Phase Details
@@ -133,8 +133,8 @@ Plans:
   4. The Create form includes a "None" option in the theme dropdown and renders a MiniDashPreview of whichever theme is selected; the Theme form shows a Layout Style dropdown defaulting to "Absolute"; the Fix form shows app and dashboard pickers with no theme dropdown
 **Plans**: 2 plans
 Plans:
-- [ ] 15-01-PLAN.md — Sticky store state + resilient context fetch (FRM-20, FRM-22)
-- [ ] 15-02-PLAN.md — FixForm, app dropdowns on all forms, per-form field fixes (FRM-21, FRM-23, FRM-24, FRM-25, FRM-26)
+- [x] 15-01-PLAN.md — Sticky store state + resilient context fetch (FRM-20, FRM-22)
+- [x] 15-02-PLAN.md — FixForm, app dropdowns on all forms, per-form field fixes (FRM-21, FRM-23, FRM-24, FRM-25, FRM-26)
 **UI hint**: yes
 
 ### Phase 16: Settings Persistence Fix
@@ -165,5 +165,5 @@ Plans:
 | 12. Smart Command Forms | v1.2 | 3/3 | Complete | 2026-04-14 |
 | 13. Themes Page Restructure | v1.2 | 2/2 | Complete | 2026-04-14 |
 | 14. Themes Carousel Fix | v1.3 | 0/0 | Complete    | 2026-04-14 |
-| 15. Dashboard Forms Polish | v1.3 | 0/2 | Not started | - |
+| 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete    | 2026-04-14 |
 | 16. Settings Persistence Fix | v1.3 | 0/? | Not started | - |
