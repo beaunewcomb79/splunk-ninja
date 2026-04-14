@@ -5,7 +5,8 @@
 - ✅ **v1.0 Splunk Ninja UI** — Phases 1-4 (shipped 2026-04-13)
 - ✅ **v1.1 Polish & Refinement** — Phases 5-9 (shipped 2026-04-14)
 - ✅ **v1.2 Smart Forms & Live Pipeline** — Phases 10-13 (shipped 2026-04-14)
-- 🚧 **v1.3 Bug Fixes & UX Polish** — Phases 14-16 (in progress)
+- ✅ **v1.3 Bug Fixes & UX Polish** — Phases 14-16 (shipped 2026-04-14)
+- 🚧 **v1.4 Dashboard Create Wizard** — Phases 17-19 (in progress)
 
 ## Phases
 
@@ -40,13 +41,22 @@
 
 </details>
 
-### v1.3 Bug Fixes & UX Polish (In Progress)
+<details>
+<summary>✅ v1.3 Bug Fixes & UX Polish (Phases 14-16) — SHIPPED 2026-04-14</summary>
 
-**Milestone Goal:** Fix carousel scroll bug, resolve dashboard form issues (no dashboards found, missing app dropdowns, sticky selections, per-form field fixes), and repair settings persistence with auto-detected gateway URL.
+- [x] Phase 14: Themes Carousel Fix (1/1 plans) — completed 2026-04-14
+- [x] Phase 15: Dashboard Forms Polish (2/2 plans) — completed 2026-04-14
+- [x] Phase 16: Settings Persistence Fix (1/1 plans) — completed 2026-04-14
 
-- [x] **Phase 14: Themes Carousel Fix** - Fix background scroll-off bug when scrolling through the theme carousel (completed 2026-04-14)
-- [x] **Phase 15: Dashboard Forms Polish** - Fix dashboard loading, add app dropdowns, sticky selections, and per-form field corrections (completed 2026-04-14)
-- [x] **Phase 16: Settings Persistence Fix** - Repair KV Store persistence and auto-prefill gateway URL from server IP (completed 2026-04-14)
+</details>
+
+### v1.4 Dashboard Create Wizard (In Progress)
+
+**Milestone Goal:** Replace the basic Create form with an AI-infused guided wizard — step indicator, animated transitions, app selector with inline create, theme picker with live MiniDashPreview thumbnails, layout and prompt steps, and a review step that assembles the final CLI arguments.
+
+- [ ] **Phase 17: Wizard Scaffold + Core Steps** - Install @stepperize/react, build wizard state machine, wire layout/prompt/validation steps, plug into existing dispatch table
+- [ ] **Phase 18: App Selector + Theme Picker** - Combobox with inline new-app creation, MiniDashPreview thumbnail grid with "None" option and selection highlight
+- [ ] **Phase 19: Review Step + Integration** - Review summary card with edit links, Build CTA that assembles CLI args, end-to-end smoke test
 
 ## Phase Details
 
@@ -151,6 +161,41 @@ Plans:
 - [x] 16-01-PLAN.md — Fix KV Store schema (splunk_user field), add hydration flag, auto-detect gateway URL
 **UI hint**: yes
 
+### Phase 17: Wizard Scaffold + Core Steps
+**Goal**: The Create command opens a multi-step guided wizard with animated step transitions, persistent state across navigation, a layout picker, a prompt textarea with length gate, and plugs into the existing dispatch table without changing DashboardsView or gateway code
+**Depends on**: Phase 16
+**Requirements**: WIZ-01, WIZ-02, WIZ-03, WIZ-09, WIZ-10, WIZ-11
+**Success Criteria** (what must be TRUE):
+  1. Clicking "Create" from the command grid opens a wizard with a visible step indicator showing the full step sequence — the old single-page form is no longer shown
+  2. Navigating back from any step shows the previously entered values intact — no field resets on back-navigation
+  3. The Layout step presents Grid and Absolute options with visual previews; Absolute is selected by default
+  4. The Prompt step shows a large textarea; the "Next" button is disabled until the user has entered at least 20 characters
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 18: App Selector + Theme Picker
+**Goal**: The App step provides a combobox that lists available apps and lets the user type a new app name inline, and the Theme step shows a selectable thumbnail grid of all themes using MiniDashPreview with a "None" option and visual selection highlight
+**Depends on**: Phase 17
+**Requirements**: WIZ-04, WIZ-05, WIZ-06, WIZ-07, WIZ-08
+**Success Criteria** (what must be TRUE):
+  1. The App step's combobox is pre-populated with apps from /ui/context; typing a name not in the list treats it as a new app to scaffold — the typed name flows into the assembled CLI args
+  2. The Theme step displays each available theme as a thumbnail card rendered by MiniDashPreview using that theme's actual colors
+  3. A "None" thumbnail card is present as the first option and is selectable; selecting it means no theme argument is passed to the build command
+  4. Clicking a theme card (or None) applies a visible accent ring/border to indicate selection; only one card is selected at a time
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 19: Review Step + Integration
+**Goal**: The Review step presents a summary of all wizard selections with edit links back to each step, and the Build CTA assembles a valid CLI arguments string and triggers the workflow via onRun — completing the end-to-end wizard flow
+**Depends on**: Phase 18
+**Requirements**: WIZ-12, WIZ-13
+**Success Criteria** (what must be TRUE):
+  1. The Review step displays app, theme, layout, and prompt as a readable summary card — no field is missing or shown as undefined
+  2. Each selection in the summary card has an edit link that jumps back to the corresponding wizard step without clearing other field values
+  3. Clicking "Build Dashboard" assembles a CLI-compatible arguments string from all wizard state and calls onRun — the workflow pipeline starts and the wizard view transitions to the running state
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -168,6 +213,9 @@ Plans:
 | 11. Audit Log | v1.2 | 2/2 | Complete | 2026-04-14 |
 | 12. Smart Command Forms | v1.2 | 3/3 | Complete | 2026-04-14 |
 | 13. Themes Page Restructure | v1.2 | 2/2 | Complete | 2026-04-14 |
-| 14. Themes Carousel Fix | v1.3 | 0/0 | Complete    | 2026-04-14 |
-| 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete    | 2026-04-14 |
-| 16. Settings Persistence Fix | v1.3 | 1/1 | Complete    | 2026-04-14 |
+| 14. Themes Carousel Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
+| 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete | 2026-04-14 |
+| 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
+| 17. Wizard Scaffold + Core Steps | v1.4 | 0/0 | Not started | - |
+| 18. App Selector + Theme Picker | v1.4 | 0/0 | Not started | - |
+| 19. Review Step + Integration | v1.4 | 0/0 | Not started | - |

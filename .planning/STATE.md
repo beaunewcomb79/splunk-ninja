@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.4
 milestone_name: Dashboard Create Wizard
-status: defining-requirements
-stopped_at: Milestone v1.4 started — defining requirements
-last_updated: "2026-04-14T06:08:18.365Z"
+status: roadmap-ready
+stopped_at: Roadmap written for v1.4 — next action is /gsd-plan-phase 17
+last_updated: "2026-04-14T06:30:00.000Z"
 last_activity: 2026-04-14
 progress:
-  total_phases: 7
-  completed_phases: 6
-  total_plans: 12
-  completed_plans: 12
-  percent: 100
+  total_phases: 3
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -21,11 +21,11 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-14)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** v1.3 — Bug Fixes & UX Polish
+**Current focus:** v1.4 — Dashboard Create Wizard
 
 ## Current Position
 
-Phase: 16
+Phase: 17
 Plan: Not started
 Status: Roadmap ready — awaiting plan phase
 Last activity: 2026-04-14
@@ -36,9 +36,9 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 35 (across v1.0–v1.2)
+- Total plans completed: 35 (across v1.0–v1.3)
 - Average duration: —
-- Total execution time: 0 hours (v1.3)
+- Total execution time: 0 hours (v1.4)
 
 *Updated after each plan completion*
 
@@ -49,21 +49,26 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- v1.2: Static dispatch table for smart forms (not dynamic schema parsing) — D-15 decision preserved
-- v1.2: Two-button pill tabs for ThemesView Browse/Create (avoids Tabs component dependency)
-- v1.3: All three phases are independent — no ordering constraint between Phase 14, 15, and 16
+- v1.3: All v1.3 phases were independent — no ordering constraint between Phase 14, 15, and 16
+- v1.4: Wizard phases are sequential — Phase 17 → 18 → 19; each builds on the previous
+- v1.4: @stepperize/react is the chosen stepper library (install in Phase 17)
+- v1.4: Separate AI interview session (Mode B) deferred to v1.5 — session management complexity
+- v1.4: No modal wrapper for wizard — breaks existing Framer Motion patterns and DAG visibility
+- v1.4: No validation library (zod/react-hook-form) — defer unless per-step validation becomes repetitive
 
 ### Pending Todos
 
-None yet.
+- Phase 17: Install @stepperize/react before building wizard state machine
+- Phase 18: Confirm MiniDashPreview accepts a theme object prop directly (check existing component signature)
+- Phase 18: Verify /ui/context returns app list reliably before building combobox
+- Phase 19: Confirm onRun interface contract for how CLI args string is assembled and passed
 
 ### Blockers/Concerns
 
-- FRM-20: /ui/context dashboards endpoint likely needs a glob fix — check gateway context handler before planning Phase 15
-- SET-10/SET-11: KV Store persistence was partially wired in v1.1 (per-user keying) but page-load hydration may be missing — check settingsStore initialization before planning Phase 16
+None at roadmap creation time.
 
 ## Session Continuity
 
 Last session: 2026-04-14
-Stopped at: Roadmap written for v1.3 — next action is /gsd-plan-phase 14
+Stopped at: Roadmap written for v1.4 — next action is /gsd-plan-phase 17
 Resume file: None
