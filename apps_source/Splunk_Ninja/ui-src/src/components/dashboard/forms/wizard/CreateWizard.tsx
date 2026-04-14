@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { defineStepper } from '@stepperize/react'
@@ -7,6 +7,8 @@ import { Separator } from '@/components/ui/separator'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
 import { StepIndicator } from './StepIndicator'
+import { LayoutPicker } from './LayoutPicker'
+import { PromptStep } from './PromptStep'
 
 // ── Step machine ─────────────────────────────────────────────────────────────
 
@@ -75,6 +77,7 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
   const currentIndex = stepper.state.current.index
   const isFirst = stepper.state.isFirst
   const isLast = stepper.state.isLast
+  const stepId = stepper.state.current.data.id
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -105,52 +108,63 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
   // ── Step content ───────────────────────────────────────────────────────────
 
   function renderStepContent() {
-    const stepId = stepper.state.current.data.id
-
     switch (stepId) {
       case 'app':
         return (
           <PlaceholderStep
-            label="App selector — Phase 18"
-            onNext={() => stepper.navigation.next()}
+            label="App selector — Coming in Phase 18"
             showBack={false}
             onBack={handleBack}
+            onNext={() => stepper.navigation.next()}
+            nextDisabled={false}
           />
         )
       case 'theme':
         return (
           <PlaceholderStep
-            label="Theme picker — Phase 18"
-            onNext={() => stepper.navigation.next()}
+            label="Theme picker — Coming in Phase 18"
             showBack={true}
             onBack={() => stepper.navigation.prev()}
+            onNext={() => stepper.navigation.next()}
+            nextDisabled={false}
           />
         )
       case 'layout':
         return (
-          <PlaceholderStep
-            label="Layout picker — wired in Plan 02"
-            onNext={() => stepper.navigation.next()}
+          <StepShell
             showBack={true}
             onBack={() => stepper.navigation.prev()}
-          />
+            onNext={() => stepper.navigation.next()}
+            nextDisabled={false}
+          >
+            <LayoutPicker
+              value={wizardData.selectedLayout}
+              onChange={(layout) => setWizardData(prev => ({ ...prev, selectedLayout: layout }))}
+            />
+          </StepShell>
         )
       case 'prompt':
         return (
-          <PlaceholderStep
-            label="Prompt step — wired in Plan 02"
-            onNext={() => stepper.navigation.next()}
+          <StepShell
             showBack={true}
             onBack={() => stepper.navigation.prev()}
-          />
+            onNext={() => stepper.navigation.next()}
+            nextDisabled={wizardData.prompt.trim().length < 20}
+          >
+            <PromptStep
+              value={wizardData.prompt}
+              onChange={(prompt) => setWizardData(prev => ({ ...prev, prompt }))}
+            />
+          </StepShell>
         )
       case 'review':
         return (
           <PlaceholderStep
-            label="Review — Phase 19"
-            onNext={handleNext}
+            label="Review & submit — Coming in Phase 19"
             showBack={true}
             onBack={() => stepper.navigation.prev()}
+            onNext={handleNext}
+            nextDisabled={wizardData.prompt.trim().length < 20}
             isReview
           />
         )
@@ -206,6 +220,59 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
   )
 }
 
+// ── StepShell ────────────────────────────────────────────────────────────────
+
+interface StepShellProps {
+  children: ReactNode
+  showBack: boolean
+  onBack: () => void
+  onNext: () => void
+  nextDisabled: boolean
+  isReview?: boolean
+}
+
+/**
+ * Navigation shell wrapping real step content (Layout, Prompt).
+ * Provides Back + Next/Build buttons without a placeholder box.
+ */
+function StepShell({ children, showBack, onBack, onNext, nextDisabled, isReview = false }: StepShellProps) {
+  return (
+    <div className="flex flex-col gap-[16px]">
+      {children}
+
+      {/* Navigation buttons */}
+      <div className="flex items-center justify-between gap-[8px]">
+        {showBack ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onBack}
+            className="text-[14px] focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Back
+          </Button>
+        ) : (
+          <div />
+        )}
+
+        <Button
+          type="button"
+          onClick={onNext}
+          disabled={nextDisabled}
+          className={[
+            'bg-primary text-primary-foreground hover:bg-primary/80',
+            'text-[14px] font-semibold',
+            'focus-visible:ring-1 focus-visible:ring-ring',
+            'disabled:opacity-50 disabled:cursor-not-allowed',
+          ].join(' ')}
+        >
+          {isReview ? 'Build Dashboard' : 'Next'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 // ── PlaceholderStep ──────────────────────────────────────────────────────────
 
 interface PlaceholderStepProps {
@@ -213,15 +280,15 @@ interface PlaceholderStepProps {
   onNext: () => void
   showBack: boolean
   onBack: () => void
+  nextDisabled?: boolean
   isReview?: boolean
 }
 
 /**
- * Generic placeholder step rendered for all 5 steps in Plan 01.
+ * Generic placeholder step for App (Phase 18), Theme (Phase 18), and Review (Phase 19).
  * Displays a dashed border box with descriptive label and navigation buttons.
- * Plan 02 replaces layout and prompt steps with real content.
  */
-function PlaceholderStep({ label, onNext, showBack, onBack, isReview = false }: PlaceholderStepProps) {
+function PlaceholderStep({ label, onNext, showBack, onBack, nextDisabled = false, isReview = false }: PlaceholderStepProps) {
   return (
     <div className="flex flex-col gap-[16px]">
       {/* Placeholder content area */}
@@ -247,7 +314,7 @@ function PlaceholderStep({ label, onNext, showBack, onBack, isReview = false }: 
         <Button
           type="button"
           onClick={onNext}
-          disabled={isReview}
+          disabled={nextDisabled}
           className={[
             'bg-primary text-primary-foreground hover:bg-primary/80',
             'text-[14px] font-semibold',

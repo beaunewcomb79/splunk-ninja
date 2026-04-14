@@ -1,4 +1,4 @@
-import { CreateForm } from './CreateForm'
+import { CreateWizard } from './wizard/CreateWizard'
 import { UpdateForm } from './UpdateForm'
 import { DeployForm } from './DeployForm'
 import { OptimizeForm } from './OptimizeForm'
@@ -26,7 +26,7 @@ type FormComponent = React.ComponentType<{
  * Unknown commands fall back to the generic CommandForm.
  */
 export const COMMAND_FORMS: Record<string, FormComponent> = {
-  'dash:studio:create':   CreateForm,
+  'dash:studio:create':   CreateWizard,
   'dash:studio:update':   UpdateForm,
   'dash:studio:deploy':   DeployForm,
   'dash:studio:optimize': OptimizeForm,
