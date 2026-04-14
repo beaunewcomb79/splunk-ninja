@@ -88,6 +88,15 @@ export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
 // ── Splunk User Identity (D-36) ──
 
 /**
+ * Derive a sensible default gateway URL from the browser's current hostname.
+ * The gateway typically runs on the same server as Splunk Web, on port 8443.
+ */
+export function getDefaultGatewayUrl(): string {
+  const hostname = window.location.hostname || 'localhost'
+  return `http://${hostname}:8443`
+}
+
+/**
  * Extract the current Splunk username from the browser session.
  * Uses the Splunk REST API authentication/current-context endpoint.
  * Returns "unknown" if extraction fails (e.g., not running inside Splunk Web).

@@ -4,7 +4,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useGatewayStore } from '@/stores/gatewayStore'
-import { saveGatewayConfig } from '@/lib/splunk'
+import { saveGatewayConfig, getDefaultGatewayUrl } from '@/lib/splunk'
 
 interface Toast {
   id: number
@@ -15,7 +15,8 @@ interface Toast {
 let toastIdCounter = 0
 
 export function SettingsForm() {
-  const { gatewayUrl, authToken, setConfig } = useGatewayStore()
+  const { gatewayUrl, authToken, hydrated, setConfig } = useGatewayStore()
+  const defaultUrl = getDefaultGatewayUrl()
 
   const [urlValue, setUrlValue] = useState(gatewayUrl)
   const [tokenValue, setTokenValue] = useState(authToken)
@@ -26,9 +27,10 @@ export function SettingsForm() {
 
   // Sync form with store values when they change (e.g., on mount after KV load)
   useEffect(() => {
-    setUrlValue(gatewayUrl)
+    if (!hydrated) return  // Wait for KV Store load to finish
+    setUrlValue(gatewayUrl || defaultUrl)
     setTokenValue(authToken)
-  }, [gatewayUrl, authToken])
+  }, [gatewayUrl, authToken, hydrated, defaultUrl])
 
   function addToast(type: 'success' | 'error', message: string) {
     const id = ++toastIdCounter
@@ -95,7 +97,7 @@ export function SettingsForm() {
                 type="url"
                 value={urlValue}
                 onChange={(e) => setUrlValue(e.target.value)}
-                placeholder="https://gateway-host:8443"
+                placeholder="http://hostname:8443"
                 className="font-mono glass-input border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
               />
             </div>
