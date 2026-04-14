@@ -199,7 +199,10 @@ Plans:
   1. The Review step displays app, theme, layout, and prompt as a readable summary card — no field is missing or shown as undefined
   2. Each selection in the summary card has an edit link that jumps back to the corresponding wizard step without clearing other field values
   3. Clicking "Build Dashboard" assembles a CLI-compatible arguments string from all wizard state and calls onRun — the workflow pipeline starts and the wizard view transitions to the running state
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 19-01-PLAN.md — Wire App combobox + Theme picker into wizard (Phase 18 completion + React.memo)
+- [ ] 19-02-PLAN.md — Build ReviewStep with summary card, edit links, Build CTA, production build
 **UI hint**: yes
 
 ## Progress
@@ -224,4 +227,4 @@ Plans:
 | 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
 | 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete    | 2026-04-14 |
 | 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete    | 2026-04-14 |
-| 19. Review Step + Integration | v1.4 | 0/0 | Not started | - |
+| 19. Review Step + Integration | v1.4 | 0/2 | Not started | - |
