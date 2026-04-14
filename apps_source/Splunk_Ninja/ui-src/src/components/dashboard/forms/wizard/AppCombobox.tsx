@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
-import { X, ChevronDown } from 'lucide-react'
+import { X, ChevronDown, FolderPlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // ── Validation ────────────────────────────────────────────────────────────────
 
-/** T-19-01: Validate app name — prevents shell injection via --app CLI arg */
-const APP_NAME_REGEX = /^[a-z0-9_-]+$/
+/**
+ * Friendly app name validation — allows spaces, caps, numbers, hyphens, underscores.
+ * Guards against shell injection and overly long names, but not restrictive.
+ */
+const APP_NAME_REGEX = /^[A-Za-z0-9 _-]{1,64}$/
 
 function validateAppName(name: string): string | null {
-  if (!name) return null
-  if (!APP_NAME_REGEX.test(name)) {
-    return 'App names: lowercase a-z, 0-9, underscore, or hyphen only'
-  }
+  if (!name.trim()) return 'App name cannot be empty'
+  if (name.length > 64) return 'App name must be 64 characters or less'
+  if (!APP_NAME_REGEX.test(name)) return 'App names can contain letters, numbers, spaces, hyphens, and underscores'
   return null
 }
 
@@ -24,63 +26,131 @@ interface AppComboboxProps {
   onChange: (app: string | null, isNew: boolean) => void
 }
 
-// ── Constants ─────────────────────────────────────────────────────────────────
+// ── New App Dialog ────────────────────────────────────────────────────────────
 
-/** Sentinel value that represents the "Create new app" option in the list */
-const CREATE_OPTION_PREFIX = '__create__:'
+interface NewAppDialogProps {
+  open: boolean
+  onClose: () => void
+  onCreate: (name: string) => void
+}
+
+function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
+  const [name, setName] = useState('')
+  const error = name.trim() ? validateAppName(name.trim()) : null
+
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+
+      {/* Dialog */}
+      <div className="glass-modal relative rounded-xl p-[24px] w-[480px] max-w-[90vw] flex flex-col gap-[16px]">
+        <div className="flex items-center gap-[8px]">
+          <FolderPlus size={20} className="text-primary shrink-0" />
+          <h3 className="text-[18px] font-semibold text-foreground">Create New App</h3>
+        </div>
+
+        <p className="text-[14px] text-muted-foreground leading-[1.5]">
+          Ninja apps are different than Splunk Apps. They contain:
+        </p>
+
+        <ul className="text-[14px] text-foreground leading-[1.6] list-disc pl-[20px] space-y-[4px]">
+          <li><strong>Dashboards</strong> — Dashboard Studio JSON files built by agents</li>
+          <li><strong>Themes</strong> — Color theme configurations applied to dashboards</li>
+          <li><strong>Plans</strong> — Build plans and specifications for each dashboard</li>
+          <li><strong>Lookups</strong> — CSV lookup files for dropdown population</li>
+          <li><strong>Test artifacts</strong> — Design reviews and validation outputs</li>
+        </ul>
+
+        <div className="flex flex-col gap-[8px] mt-[8px]">
+          <label className="text-[14px] font-semibold text-foreground">App Name</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="My Dashboard App"
+            autoFocus
+            className={cn(
+              'w-full rounded-lg border px-[12px] py-[8px] text-[14px] text-foreground',
+              'glass-input border-border placeholder:text-muted-foreground',
+              'outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50',
+              error && 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/30'
+            )}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && name.trim() && !error) {
+                onCreate(name.trim())
+              }
+            }}
+          />
+          {error && (
+            <p className="text-[12px] text-destructive" role="alert">{error}</p>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-[8px] mt-[8px]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-[16px] py-[8px] text-[14px] rounded-lg text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => { if (name.trim() && !error) onCreate(name.trim()) }}
+            disabled={!name.trim() || !!error}
+            className="px-[16px] py-[8px] text-[14px] rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Create App
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
 /**
- * Controlled combobox for Splunk app selection with inline new-app creation.
+ * Controlled combobox for Splunk app selection with "New App..." dialog.
  * Uses @base-ui/react Combobox primitives for accessible keyboard navigation.
  *
- * - Filters existing apps by typed input (case-insensitive includes)
- * - Shows "+ Create: {name}" option when typed value is valid and not in list
- * - Shows validation error when typed value contains invalid characters
- * - Clear (X) button resets selection
- *
- * T-19-01 mitigated: app name regex enforced before enabling Create option.
- *
- * WIZ-03: Combobox for app selection with inline create capability.
+ * - Filters existing apps by typed input (case-insensitive)
+ * - "New App..." option at the bottom opens a creation dialog
+ * - Dialog explains what Ninja apps contain and accepts a friendly name
+ * - App names allow spaces, caps, numbers, hyphens, underscores (max 64 chars)
  */
 export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
   const [inputValue, setInputValue] = useState(value ?? '')
+  const [dialogOpen, setDialogOpen] = useState(false)
 
   const trimmed = inputValue.trim()
-  const validationError = trimmed.length > 0 ? validateAppName(trimmed) : null
 
   // Filter existing apps by typed input
   const filteredApps = apps.filter((app) =>
     app.toLowerCase().includes(trimmed.toLowerCase())
   )
 
-  // Show Create option only when trimmed value is non-empty, valid, and not already in apps list
-  const showCreateOption =
-    trimmed.length >= 1 &&
-    validationError === null &&
-    !apps.some((app) => app.toLowerCase() === trimmed.toLowerCase())
-
-  // Derived list of selectable items (strings)
-  const items: string[] = [
-    ...filteredApps,
-    ...(showCreateOption ? [`${CREATE_OPTION_PREFIX}${trimmed}`] : []),
-  ]
-
   function handleValueChange(newValue: string | null) {
+    if (newValue === '__new_app__') {
+      setDialogOpen(true)
+      return
+    }
     if (!newValue) {
       onChange(null, false)
       setInputValue('')
       return
     }
-    if (newValue.startsWith(CREATE_OPTION_PREFIX)) {
-      const appName = newValue.slice(CREATE_OPTION_PREFIX.length)
-      onChange(appName, true)
-      setInputValue(appName)
-    } else {
-      onChange(newValue, false)
-      setInputValue(newValue)
-    }
+    onChange(newValue, false)
+    setInputValue(newValue)
+  }
+
+  function handleCreateApp(name: string) {
+    setDialogOpen(false)
+    onChange(name, true)
+    setInputValue(name)
   }
 
   function handleClear() {
@@ -96,7 +166,7 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
           Target App
         </label>
         <p className="text-[12px] text-muted-foreground">
-          Select an existing Splunk app or type a new name to create one.
+          Select an existing app or create a new one.
         </p>
       </div>
 
@@ -107,26 +177,22 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
         onInputValueChange={(val) => setInputValue(val)}
         inputValue={inputValue}
       >
-        {/* Input + clear button wrapper */}
         <div className="relative flex items-center">
           <Combobox.Input
-            placeholder="Search or type an app name..."
+            placeholder="Search apps..."
             className={cn(
               'w-full rounded-lg border border-input bg-transparent px-[12px] py-[8px] pr-[64px]',
               'text-[14px] text-foreground placeholder:text-muted-foreground',
               'outline-none transition-colors',
               'focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50',
-              validationError && 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/30'
             )}
           />
 
-          {/* Trigger (chevron) */}
           <Combobox.Trigger
             className="absolute right-[8px] flex items-center justify-center rounded p-[4px] text-muted-foreground hover:text-foreground transition-colors focus-visible:ring-1 focus-visible:ring-ring outline-none"
             aria-label="Open app list"
           >
             {value ? (
-              /* Clear button */
               <button
                 type="button"
                 onPointerDown={(e) => { e.stopPropagation(); handleClear() }}
@@ -141,14 +207,6 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
           </Combobox.Trigger>
         </div>
 
-        {/* Validation error */}
-        {validationError && (
-          <p className="text-[12px] text-destructive mt-[-4px]" role="alert">
-            {validationError}
-          </p>
-        )}
-
-        {/* Dropdown popup */}
         <Combobox.Portal>
           <Combobox.Positioner sideOffset={4} className="isolate z-50">
             <Combobox.Popup
@@ -165,40 +223,53 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
               )}
             >
               <Combobox.List className="p-[4px]">
-                {items.length === 0 && !showCreateOption && (
-                  <Combobox.Empty className="px-[12px] py-[8px] text-[13px] text-muted-foreground text-center">
+                {filteredApps.length === 0 && (
+                  <div className="px-[12px] py-[8px] text-[13px] text-muted-foreground text-center">
                     No apps found
-                  </Combobox.Empty>
+                  </div>
                 )}
 
-                {items.map((item) => {
-                  const isCreate = item.startsWith(CREATE_OPTION_PREFIX)
-                  const displayLabel = isCreate
-                    ? `+ Create: ${item.slice(CREATE_OPTION_PREFIX.length)}`
-                    : item
+                {filteredApps.map((item) => (
+                  <Combobox.Item
+                    key={item}
+                    value={item}
+                    className={cn(
+                      'relative flex w-full cursor-default items-center rounded-md px-[12px] py-[8px]',
+                      'text-[13px] outline-none select-none',
+                      'focus:bg-accent focus:text-accent-foreground',
+                      'data-highlighted:bg-accent data-highlighted:text-accent-foreground',
+                    )}
+                  >
+                    {item}
+                  </Combobox.Item>
+                ))}
 
-                  return (
-                    <Combobox.Item
-                      key={item}
-                      value={item}
-                      className={cn(
-                        'relative flex w-full cursor-default items-center rounded-md px-[12px] py-[8px]',
-                        'text-[13px] outline-none select-none',
-                        'focus:bg-accent focus:text-accent-foreground',
-                        'data-highlighted:bg-accent data-highlighted:text-accent-foreground',
-                        'data-disabled:pointer-events-none data-disabled:opacity-50',
-                        isCreate && 'text-primary font-medium'
-                      )}
-                    >
-                      {displayLabel}
-                    </Combobox.Item>
-                  )
-                })}
+                {/* New App option — always shown at the bottom */}
+                <Combobox.Item
+                  value="__new_app__"
+                  className={cn(
+                    'relative flex w-full cursor-default items-center gap-[8px] rounded-md px-[12px] py-[8px]',
+                    'text-[13px] outline-none select-none text-primary font-medium',
+                    'focus:bg-accent focus:text-accent-foreground',
+                    'data-highlighted:bg-accent data-highlighted:text-accent-foreground',
+                    'border-t border-border mt-[4px] pt-[8px]',
+                  )}
+                >
+                  <FolderPlus size={14} />
+                  New App...
+                </Combobox.Item>
               </Combobox.List>
             </Combobox.Popup>
           </Combobox.Positioner>
         </Combobox.Portal>
       </Combobox.Root>
+
+      {/* New App creation dialog */}
+      <NewAppDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        onCreate={handleCreateApp}
+      />
     </div>
   )
 }
