@@ -54,27 +54,29 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Themes page: Browse/Create tabs with prompt-driven Create form — v1.2
 - ✓ Per-agent audit log with accordion sections — v1.2
 
+- ✓ Fix Themes carousel background scroll-off bug — v1.3
+- ✓ Fix dashboard form issues (No Dashboards Found, app dropdowns, sticky selections) — v1.3
+- ✓ Fix settings KV Store persistence + auto-populate gateway URL — v1.3
+
 ### Active
 
-- [ ] Fix Themes carousel background scroll-off bug
-- [ ] Fix "No Dashboards Found" on all commands — /ui/context dashboards not loading
-- [ ] Add app dropdown to all file-picker commands; session-sticky app/dashboard selections
-- [ ] Per-form fixes: Create (None theme + preview), Theme (grid style), Fix (app+dashboard not theme)
-- [ ] Default layout to absolute for theme commands
-- [ ] Fix settings KV Store persistence + auto-populate gateway URL from server IP
+- [ ] AI-infused Dashboard Create wizard with guided steps and agent interview
+- [ ] Theme picker with live MiniDashPreview thumbnails in Create wizard
+- [ ] Layout dropdown (Grid/Absolute) in Create wizard
+- [ ] App selector with inline new-app creation in Create wizard
+- [ ] Interactive agent interview phase to refine prompts before building
 
-## Current Milestone: v1.3 Bug Fixes & UX Polish
+## Current Milestone: v1.4 Dashboard Create Wizard
 
-**Goal:** Fix carousel scroll bug, dashboard form issues (no dashboards found, missing app dropdowns, sticky selections, per-form fixes), and settings persistence with auto-populated gateway URL.
+**Goal:** Replace the basic Create form with an AI-infused guided wizard — app selector, theme picker with live previews, layout dropdown, prompt textarea, and an interactive agent interview phase that refines the user's prompt before the build pipeline runs.
 
 **Target features:**
-- Fix Themes carousel background scroll-off
-- Fix /ui/context dashboards endpoint + populate store correctly
-- App dropdown on every file-picker form; session-sticky selections
-- Create form: "None" theme option + selected theme preview
-- Theme form: grid style dropdown (grid/absolute), default absolute
-- Fix form: app + dashboard pickers (no theme dropdown)
-- Settings KV Store persistence fix + server-detected IP prefill
+- Step-by-step wizard: App → Theme → Layout → Prompt → Interview → Build
+- App selector with inline "type to create new" capability
+- Theme picker with MiniDashPreview thumbnails
+- Layout dropdown (Grid / Absolute)
+- Agent interview phase: agents ask clarifying questions to flesh out the prompt
+- Full interactive Q&A in the UI during interview
 
 ### Out of Scope
 

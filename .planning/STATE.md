@@ -1,9 +1,9 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.3
-milestone_name: Bug Fixes & UX Polish
-status: Roadmap ready — awaiting plan phase
-stopped_at: Roadmap written for v1.3 — next action is /gsd-plan-phase 14
+milestone: v1.4
+milestone_name: Dashboard Create Wizard
+status: defining-requirements
+stopped_at: Milestone v1.4 started — defining requirements
 last_updated: "2026-04-14T06:08:18.365Z"
 last_activity: 2026-04-14
 progress:
