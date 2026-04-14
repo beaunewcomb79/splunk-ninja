@@ -108,6 +108,12 @@ export interface WorkflowState {
   dashboardList: string[]
   setDashboardList: (list: string[]) => void
 
+  // Sticky form selections — persist across command switches (FRM-22)
+  selectedApp: string | null
+  setSelectedApp: (app: string | null) => void
+  selectedDashboard: string | null
+  setSelectedDashboard: (dashboard: string | null) => void
+
   // Actions
   selectCommand: (cmd: CommandMeta) => void
   clearCommand: () => void
@@ -159,6 +165,12 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   setIndexList: (indexes) => set({ indexList: indexes }),
   dashboardList: [],
   setDashboardList: (list) => set({ dashboardList: list }),
+
+  // Sticky form selections — persist across command switches (FRM-22)
+  selectedApp: null,
+  setSelectedApp: (app) => set({ selectedApp: app }),
+  selectedDashboard: null,
+  setSelectedDashboard: (dashboard) => set({ selectedDashboard: dashboard }),
 
   // Actions
   selectCommand: (cmd) =>
@@ -248,5 +260,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       outputFiles: [],
       errorMessage: null,
       deployUrl: null,
+      selectedApp: null,
+      selectedDashboard: null,
     }),
 }))
