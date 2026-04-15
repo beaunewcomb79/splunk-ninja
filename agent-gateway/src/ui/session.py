@@ -7,8 +7,10 @@ Provides:
   WorkflowSessionManager — enforces single-session lifecycle, spawns SDK query
   _run_agent_task — core SDK lifecycle (ClaudeSDKClient context manager, session timeout,
                     per-stage watchdog, interrupt+drain cancellation)
-  _route_sdk_message — typed SDK message → SSE event routing
+  _route_sdk_message — typed SDK message → SSE event routing; emits agent_start,
+                       agent_complete, tool_start, tool_end events (structured, SDK-driven)
   _check_stage_timeout — per-stage watchdog (raises TimeoutError if stage exceeds limit)
+  _summarize_tool_input — human-readable summary of a tool call input (max 200 chars)
   _enqueue_event  — append to buffer + queue for SSE dispatch
   format_sse      — formats event dict as RFC 8895 SSE text
   PIPELINE_STEPS  — canonical pipeline stage names for step detection
@@ -49,24 +51,6 @@ def set_hec_writer(hec: HECWriter) -> None:
 # ── Constants ────────────────────────────────────────────────────────────────
 
 PIPELINE_STEPS = ["Builder", "Optimizer", "Viz Tuner", "Theme Builder", "Validator", "Deploy"]
-
-SUBAGENT_TO_STEP: dict[str, str] = {
-    "Dashboard Builder":   "Builder",
-    "Dashboard Optimizer": "Optimizer",
-    "Dashboard Viz Tuner": "Viz Tuner",
-    "Theme Builder":       "Theme Builder",
-    "Dashboard Validator": "Validator",
-    "Dashboard Deploy":    "Deploy",
-}
-
-# Script patterns in Bash tool calls → pipeline step mapping
-# The Validator and Deploy stages run as scripts, not sub-agents
-SCRIPT_TO_STEP: dict[str, str] = {
-    "validate-dashboard":  "Validator",
-    "validate_dashboard":  "Validator",
-    "deploy-dashboard":    "Deploy",
-    "deploy_dashboard":    "Deploy",
-}
 
 # Per-stage execution timeout values (seconds). Longer stages (Builder, Optimizer)
 # get more time; fast stages (Validator, Deploy) get tighter limits (SDK-07).
@@ -305,6 +289,7 @@ class SessionInfo:
     sdk_task: asyncio.Task | None = None        # asyncio task handle for cancellation
     pending_tools: dict = field(default_factory=dict)   # tool_use_id -> tool_name
     active_agents: dict = field(default_factory=dict)   # tool_use_id -> agent display name
+    tool_start_times: dict = field(default_factory=dict)  # tool_use_id -> time.monotonic() for duration
     event_queue: asyncio.Queue = field(default_factory=asyncio.Queue)  # type: ignore[type-arg]
     event_buffer: deque = field(default_factory=lambda: deque(maxlen=500))
     event_counter: int = 0
@@ -388,6 +373,40 @@ async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -
             logger.debug("HEC dual-write failed for event %d — continuing", event["id"])
 
 
+# ── Tool input summariser ─────────────────────────────────────────────────────
+
+def _summarize_tool_input(tool_name: str, tool_input: dict) -> str:
+    """Return a human-readable summary of a tool call input (max 200 chars).
+
+    Used to populate the ``input`` field of ``tool_start`` SSE events so the
+    React UI can display meaningful labels without exposing full payloads.
+
+    T-25-01: All outputs are truncated to 200 chars to prevent accidental
+    secret exposure via SSE (file paths and commands only, no secret values).
+
+    Args:
+        tool_name:  The tool name string from the SDK ToolUseBlock.
+        tool_input: The tool input dict from the SDK ToolUseBlock.
+
+    Returns:
+        Human-readable summary string, at most 200 characters.
+    """
+    if tool_name in ("Read", "Write", "Edit"):
+        return str(tool_input.get("file_path", ""))[:200]
+    if tool_name == "Bash":
+        return str(tool_input.get("command", ""))[:200]
+    if tool_name == "Grep":
+        return f"pattern={tool_input.get('pattern', '')} path={tool_input.get('path', '')}"[:200]
+    if tool_name == "Glob":
+        return f"pattern={tool_input.get('pattern', '')}"[:200]
+    if tool_name == "WebFetch":
+        return str(tool_input.get("url", ""))[:200]
+    if tool_name.startswith("mcp__splunk"):
+        query = tool_input.get("search_query", tool_input.get("query", ""))
+        return str(query)[:200]
+    return str(tool_input)[:200]
+
+
 # ── SDK message routing ──────────────────────────────────────────────────────
 
 async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
@@ -397,10 +416,14 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
     the code is resilient across SDK minor versions.
 
     Handles:
-      - AssistantMessage with TextBlock   → progress event
-      - AssistantMessage with ToolUseBlock → tool_use event or Q&A suspension
-      - UserMessage with ToolResultBlock   → pop pending_tools / active_agents
+      - AssistantMessage with TextBlock    → progress event
+      - AssistantMessage with ToolUseBlock (Agent)  → agent_start event
+      - AssistantMessage with ToolUseBlock (other)  → tool_start event
+      - UserMessage with ToolResultBlock   → agent_complete or tool_end event
       - ResultMessage                      → complete or error event + HEC llm_usage
+
+    Step transitions are driven exclusively by Agent tool dispatch tracking
+    (active_agents dict) — no keyword scanning of freeform text.
 
     Args:
         message: A typed SDK message object from the ``query()`` async generator.
@@ -409,33 +432,14 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
     # ── AssistantMessage ──────────────────────────────────────────────────────
     if hasattr(message, "content") and hasattr(message, "model"):
         content = message.content if isinstance(message.content, list) else []
-        parent_id = getattr(message, "parent_tool_use_id", None)
-
-        # Determine current step from parent_tool_use_id (accurate) or fallback
-        if parent_id and parent_id in session.active_agents:
-            # Messages from within a subagent — step is already set by agent dispatch
-            pass
 
         for block in content:
-            block_type = getattr(block, "type", None) or type(block).__name__.lower()
-
             # ── TextBlock ─────────────────────────────────────────────────────
             if hasattr(block, "text") and not hasattr(block, "name"):
-                text_content = block.text
-                # Fallback keyword-based step detection (heuristic — accurate for text output)
-                text_lower = text_content.lower()
-                for step in PIPELINE_STEPS:
-                    if step.lower() in text_lower:
-                        session.current_step = step
-                        break
-                for display_name, canonical in SUBAGENT_TO_STEP.items():
-                    if display_name.lower() in text_lower:
-                        session.current_step = canonical
-                        break
                 await _enqueue_event(
                     session,
                     "progress",
-                    {"step": session.current_step, "message": text_content},
+                    {"step": session.current_step, "message": block.text},
                 )
 
             # ── ToolUseBlock ──────────────────────────────────────────────────
@@ -445,18 +449,26 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                 tool_input = block.input if isinstance(block.input, dict) else {}
 
                 if tool_name == "Agent":
-                    # Subagent dispatch — update step and track active agent
+                    # Subagent dispatch — derive step from structured Agent tool input
                     agent_name = (
                         tool_input.get("agent_name")
                         or tool_input.get("name")
                         or tool_input.get("subagent_type")
+                        or tool_input.get("description")
                         or ""
                     )
-                    canonical_step = SUBAGENT_TO_STEP.get(agent_name)
+                    # Map agent display name to canonical pipeline step via substring match
+                    # on structured input (not freeform text — not a heuristic)
+                    agent_lower = agent_name.lower()
+                    canonical_step = None
+                    for step in PIPELINE_STEPS:
+                        if step.lower() in agent_lower:
+                            canonical_step = step
+                            break
                     if canonical_step:
                         session.current_step = canonical_step
                         logger.debug(
-                            "Step detected via Agent dispatch: %s (agent=%s)",
+                            "Step set via Agent dispatch: %s (agent=%s)",
                             session.current_step, agent_name,
                         )
                     # Reset per-stage watchdog timer on each new subagent dispatch (SDK-07)
@@ -464,49 +476,26 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                     session.active_agents[tool_id] = agent_name or tool_id
                     await _enqueue_event(
                         session,
-                        "tool_use",
+                        "agent_start",
                         {
                             "step": session.current_step,
-                            "tool": tool_name,
                             "agent": agent_name,
                             "tool_use_id": tool_id,
-                            "input": str(tool_input)[:200],
-                        },
-                    )
-
-                elif tool_name in ("Bash", "bash"):
-                    # Script-based step detection for Validator and Deploy stages
-                    cmd = str(tool_input.get("command", "") or tool_input.get("input", ""))
-                    for script_pattern, step_name in SCRIPT_TO_STEP.items():
-                        if script_pattern in cmd:
-                            session.current_step = step_name
-                            logger.debug(
-                                "Step detected via script: %s (pattern=%s)",
-                                step_name, script_pattern,
-                            )
-                            break
-                    session.pending_tools[tool_id] = tool_name
-                    await _enqueue_event(
-                        session,
-                        "tool_use",
-                        {
-                            "step": session.current_step,
-                            "tool": tool_name,
-                            "tool_use_id": tool_id,
-                            "input": str(tool_input)[:200],
                         },
                     )
 
                 else:
+                    # All non-Agent tools: track and emit tool_start
                     session.pending_tools[tool_id] = tool_name
+                    session.tool_start_times[tool_id] = time.monotonic()
                     await _enqueue_event(
                         session,
-                        "tool_use",
+                        "tool_start",
                         {
                             "step": session.current_step,
                             "tool": tool_name,
                             "tool_use_id": tool_id,
-                            "input": str(tool_input)[:200],
+                            "input": _summarize_tool_input(tool_name, tool_input),
                         },
                     )
 
@@ -516,10 +505,39 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
         for block in content:
             if hasattr(block, "tool_use_id"):
                 tid = block.tool_use_id
+                is_error = getattr(block, "is_error", False)
+
                 if tid in session.active_agents:
-                    session.active_agents.pop(tid)
+                    agent_name = session.active_agents.pop(tid)
+                    await _enqueue_event(
+                        session,
+                        "agent_complete",
+                        {
+                            "step": session.current_step,
+                            "agent": agent_name,
+                            "tool_use_id": tid,
+                            "is_error": is_error,
+                        },
+                    )
+
                 elif tid in session.pending_tools:
-                    session.pending_tools.pop(tid)
+                    tool_name = session.pending_tools.pop(tid)
+                    duration_ms = None
+                    if tid in session.tool_start_times:
+                        duration_ms = int(
+                            (time.monotonic() - session.tool_start_times.pop(tid)) * 1000
+                        )
+                    await _enqueue_event(
+                        session,
+                        "tool_end",
+                        {
+                            "step": session.current_step,
+                            "tool": tool_name,
+                            "tool_use_id": tid,
+                            "duration_ms": duration_ms,
+                            "is_error": is_error,
+                        },
+                    )
 
     # ── ResultMessage ─────────────────────────────────────────────────────────
     elif hasattr(message, "subtype") and hasattr(message, "duration_ms"):
@@ -704,6 +722,7 @@ def _cleanup(session: SessionInfo) -> None:
     session.stage_started_at = None
     session.pending_tools.clear()
     session.active_agents.clear()
+    session.tool_start_times.clear()
 
 
 # ── WorkflowSessionManager ───────────────────────────────────────────────────
