@@ -41,24 +41,6 @@
             "title": "Criticality",
             "type": "input.multiselect"
         },
-        "input_bqJlEorJ": {
-            "options": {
-                "items": [
-                    {
-                        "label": "Percentages",
-                        "value": "percentages"
-                    },
-                    {
-                        "label": "Counts",
-                        "value": "counts"
-                    }
-                ],
-                "selectFirstSearchResult": true,
-                "token": "view_mode"
-            },
-            "title": "Show Stats As",
-            "type": "input.dropdown"
-        },
         "input_d27rKuLN": {
             "options": {
                 "items": [
@@ -83,24 +65,6 @@
                 "token": "domain"
             },
             "title": "Domain",
-            "type": "input.dropdown"
-        },
-        "input_qAy9wWfg": {
-            "options": {
-                "items": [
-                    {
-                        "label": "Percentages",
-                        "value": "percentages"
-                    },
-                    {
-                        "label": "Counts",
-                        "value": "counts"
-                    }
-                ],
-                "selectFirstSearchResult": true,
-                "token": "view_mode"
-            },
-            "title": "Display Stats As",
             "type": "input.dropdown"
         },
         "input_uI8Vr6MB": {
@@ -1799,32 +1763,6 @@
                 "markdown": "## Last Logon \u2014 30 Days \nValidates whether each account **logged in within the last 30 days**, with exception override and explicit source-gap handling.\n\n### Pipeline\n- Start from **`user_accounts_inventory`**\n- Normalize: **ldap_userPrincipalName/accountType/domain/isCritical** -> lowercase; rename **ldap_userPrincipalName -> name**\n- Join (AD, last 365 days):\n  - Use **lastLogon** unless empty/0; else fallback **lastLogonTimestamp** -> **Last_Logon_Date**\n  - Parse to **logon_last_epoch**\n  - **logon_status** -> \u201c1\u201d if **logon_last_epoch >= now()-30d**, \u201c0\u201d if older, \u201cLogon in 30 days - Data Not Found\u201d if parse failed\n  - Keep **logon_found** = 1 if AD data exists\n- Join exceptions (**kri_user_exceptions.csv**):\n  - **exception_active = 1** if **exception_until >= today** AND **logon_30d_exception_status == \"1\"**\n- Compliance:\n  - **2 (Exempt)** -> if **exception_active == 1**\n  - **Data source does not exist on this domain** -> if **logon_found** is null\n  - Else -> **logon_status** (\u201c1\u201d / \u201c0\u201d / \u201cData Not Found\u201d text)\n- Output: **ldap_userPrincipalName**, **accountType**, **domain**, **isCritical**, **Last_Logon_Date**, **logon_30d_compliance_status**, **exception_reason**, **exception_until**\n"
             },
             "type": "splunk.markdown"
-        },
-        "viz_LdxhXVX2": {
-            "dataSources": {
-                "primary": "ds_BsdGhVvb"
-            },
-            "options": {
-                "gaugeRanges": [
-                    {
-                        "from": 95,
-                        "to": 100,
-                        "value": "#53a051"
-                    },
-                    {
-                        "from": 90,
-                        "to": 95,
-                        "value": "#f8be34"
-                    },
-                    {
-                        "from": 85,
-                        "to": 90,
-                        "value": "#dc4e41"
-                    }
-                ],
-                "value": "> primary | seriesByName('compliance_percentage') | lastPoint()"
-            },
-            "type": "splunk.markergauge"
         },
         "viz_M8Q6L6mf": {
             "context": {
@@ -7405,7 +7343,7 @@
                         "type": "block"
                     },
                     {
-                        "item": "input_qAy9wWfg",
+                        "item": "input_8GmfE3sA",
                         "position": {
                             "h": 92,
                             "w": 146,
@@ -7515,7 +7453,7 @@
                         "type": "block"
                     },
                     {
-                        "item": "input_bqJlEorJ",
+                        "item": "input_8GmfE3sA",
                         "position": {
                             "h": 94,
                             "w": 223,
