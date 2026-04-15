@@ -237,7 +237,10 @@ Plans:
   2. Clarifying questions render as clickable option buttons and a free-text fallback; submitting answers triggers the refined prompt to appear in an editable textarea
   3. Clicking "Build Dashboard" on the approval card sends the refined prompt into the existing build pipeline — the workflow runner starts as if the user had submitted from the wizard
   4. "Skip Interview" is always visible and immediately bypasses the overlay, sending the original prompt to the pipeline without modification
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 21-01-PLAN.md — interviewStore Zustand store + DashboardsView 'interviewing' pageState + CreateWizard onInterview prop
+- [ ] 21-02-PLAN.md — NinjaInterviewOverlay container, UnderstandingCard, ClarifyingQuestionPanel, RefinedPromptCard, full wiring
 **UI hint**: yes
 
 ### Phase 22: Ninja Hero Illustration
@@ -274,5 +277,5 @@ Plans:
 | 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 19. Review Step + Integration | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 20. Gateway Interview Endpoint | v1.5 | 1/1 | Complete    | 2026-04-15 |
-| 21. Interview Overlay UI | v1.5 | 0/? | Not started | - |
+| 21. Interview Overlay UI | v1.5 | 0/2 | Not started | - |
 | 22. Ninja Hero Illustration | v1.5 | 0/? | Not started | - |
