@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { FileText, Terminal, Search, Globe } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -7,6 +8,7 @@ import type { LucideIcon } from 'lucide-react'
 interface ChatBubbleProps {
   agentName: string
   message: string
+  ttl?: number  // auto-dismiss after N ms (default 30000)
 }
 
 // ── Tool icon picker ─────────────────────────────────────────────────────────
@@ -40,7 +42,17 @@ const bubbleVariants = {
  * - Agent name header in var(--color-link-blue)
  * - Message body: single line, truncated
  */
-export function ChatBubble({ agentName, message }: ChatBubbleProps) {
+export function ChatBubble({ agentName, message, ttl = 30000 }: ChatBubbleProps) {
+  const [visible, setVisible] = useState(true)
+
+  useEffect(() => {
+    setVisible(true)
+    const timer = setTimeout(() => setVisible(false), ttl)
+    return () => clearTimeout(timer)
+  }, [message, ttl])
+
+  if (!visible) return null
+
   return (
     <motion.div
       role="status"

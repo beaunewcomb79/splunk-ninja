@@ -135,10 +135,11 @@ export function ThemesView() {
   // ── Q&A answer handler ────────────────────────────────────────────────────
   const handleAnswer = async (toolUseId: string, answers: Record<string, string>) => {
     try {
+      const answer = Object.values(answers).join('; ')
       await fetch(`${gatewayUrl}/ui/answer/${sessionId}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool_use_id: toolUseId, answers }),
+        body: JSON.stringify({ tool_use_id: toolUseId, answer }),
       })
       setQuestion(null)
     } catch {

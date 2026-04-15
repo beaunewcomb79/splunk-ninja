@@ -169,10 +169,12 @@ export function DashboardsView() {
   // ── Q&A answer handler ────────────────────────────────────────────────────
   const handleAnswer = async (toolUseId: string, answers: Record<string, string>) => {
     try {
+      // Gateway expects { answer: string } — join dict values into single answer string
+      const answer = Object.values(answers).join('; ')
       await fetch(`${gatewayUrl}/ui/answer/${sessionId}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool_use_id: toolUseId, answers }),
+        body: JSON.stringify({ tool_use_id: toolUseId, answer }),
       })
       setQuestion(null)
     } catch {
@@ -207,6 +209,7 @@ export function DashboardsView() {
   const handleInterviewStart = async (prompt: string, args: string) => {
     interviewStore.startInterview(prompt, args)
     setPageState('interviewing')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
 
     const controller = new AbortController()
     abortControllerRef.current = controller
@@ -342,7 +345,7 @@ export function DashboardsView() {
                     initial={{ opacity: 0, y: 30, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.3, ease: 'easeOut' as const }}
-                    className="relative z-10 w-full max-w-[640px] mx-[24px] mb-[48px] glass-modal rounded-xl p-[24px]"
+                    className="relative z-10 w-full max-w-[520px] mx-[24px] my-[24px] glass-modal rounded-xl p-[24px]"
                   >
                     <NinjaInterviewOverlay
                       onBuild={handleBuildFromInterview}

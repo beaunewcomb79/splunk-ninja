@@ -56,7 +56,6 @@ export function PipelineDAG() {
         <div className="flex flex-row justify-center items-center">
           {steps.map((step, index) => {
             const Icon = AGENT_ICONS[step.name] ?? Hammer
-            const isRunning = step.status === 'running'
             const prevStep = index > 0 ? steps[index - 1] : null
             const connectorActive = prevStep !== null && prevStep.status === 'complete'
 
@@ -65,14 +64,14 @@ export function PipelineDAG() {
                 {/* Connector between previous and current node */}
                 {index > 0 && <NodeConnector active={connectorActive} />}
 
-                {/* Node with optional ChatBubble for running state */}
+                {/* Node with ChatBubble — shows for any step with actionText (persists until replaced or 30s) */}
                 <PipelineNode step={step} icon={Icon}>
                   <AnimatePresence>
-                    {isRunning && step.actionText && (
+                    {step.actionText && step.status !== 'idle' && (
                       <ChatBubble
-                        key={`chatbubble-${step.name}`}
+                        key={`chatbubble-${step.name}-${step.actionText}`}
                         agentName={step.name}
-                        message={step.actionText ?? ''}
+                        message={step.actionText}
                       />
                     )}
                   </AnimatePresence>
