@@ -1,5 +1,35 @@
 # Milestones
 
+## v2.0 Agent SDK Migration (Shipped: 2026-04-15)
+
+**Phases completed:** 16 phases, 26 plans, 25 tasks
+
+**Key accomplishments:**
+
+- One-liner:
+- workflowStore.ts additions:
+- One-liner:
+- Gateway /ui/context extended with dashboards glob, workflowStore wired end-to-end, and DashboardFilePicker grouped-dropdown component built ready for 6 smart forms
+- All 8 per-command smart form components built with command-specific fields, glass styling, and SmartFormProps contract — ready for dispatch table wiring in Plan 03
+- Static dispatch table in forms/index.ts wires all 8 dash:studio smart forms into DashboardsView, replacing the generic ARGUMENTS textarea with command-specific interfaces.
+- One-liner:
+- One-liner:
+- KV Store schema fixed (splunk_user added to fields_list) and gateway URL auto-detected from window.location.hostname, so settings survive page reloads and the URL field is never blank
+- One-liner:
+- One-liner:
+- AppCombobox
+- One-liner:
+- One-liner:
+- One-liner:
+- One-liner:
+- One-liner:
+- `agent-gateway/pyproject.toml`
+- `agent-gateway/src/ui/session.py`
+- ClaudeSDKClient lifecycle (SDK-06):
+- React frontend wired to four new gateway SSE event types — agent_start/agent_complete drive PipelineDAG transitions, tool_start populates ChatBubble with file/command detail, tool_end shows duration badges in AuditLog, and QuestionForm sends answers as a typed dict
+
+---
+
 ## v1.5 Ninja AI Interview (Shipped: 2026-04-15)
 
 **Phases completed:** 13 phases, 21 plans, 18 tasks

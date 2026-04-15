@@ -4,7 +4,7 @@ milestone: v2.0
 milestone_name: Agent SDK Migration
 status: Roadmap ready — awaiting plan phase
 stopped_at: Roadmap written for v2.0 — next action is /gsd-plan-phase 23
-last_updated: "2026-04-15T08:26:28.490Z"
+last_updated: "2026-04-15T08:26:29.208Z"
 last_activity: 2026-04-15
 progress:
   total_phases: 17
