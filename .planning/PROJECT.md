@@ -61,23 +61,32 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Single-page Create form with app selector, theme carousel, layout picker, prompt — v1.4
 - ✓ AI workflow runs as overlay on blurred form — v1.4
 
+- ✓ Ninja AI interview overlay with structured understanding card — v1.5
+- ✓ Ninja hero SVG illustration — v1.5
+- ✓ Gateway interview endpoint with AsyncAnthropic direct call — v1.5
+
 ### Active
 
-- [ ] Ninja AI interview overlay — reviews prompt, asks clarifying questions, refines before building
-- [ ] Ninja hero illustration in the interview overlay
-- [ ] Gateway interview endpoint for lightweight prompt refinement agent
+- [ ] Replace Claude CLI subprocess with Anthropic Agent SDK
+- [ ] Typed Python tool definitions (Read, Write, Bash, Splunk query)
+- [ ] Structured lifecycle events for accurate pipeline DAG
+- [ ] Agent markdown files loaded as system prompts (self-learning preserved)
+- [ ] Real-time tool-level progress in UI
+- [ ] Context caching via persistent Agent instances
 
-## Current Milestone: v1.5 Ninja AI Interview
+## Current Milestone: v2.0 Agent SDK Migration
 
-**Goal:** Before the build pipeline starts, a Ninja AI assistant reviews the user's prompt in a structured overlay, asks targeted clarifying questions, and presents a refined prompt for the user to approve or edit before sending to the Builder.
+**Goal:** Replace the Claude CLI subprocess architecture with the Anthropic Agent SDK. Python execution layer with typed tools, markdown agent files as system prompts (self-learning preserved), structured pipeline events for accurate DAG animation, and eliminated subprocess overhead.
 
 **Target features:**
-- Ninja Review overlay with structured understanding card
-- Ninja hero illustration in the upper left
-- Targeted follow-up questions with buttons + free-text
-- Refined prompt shown as editable approval card
-- Gateway interview endpoint running a lightweight refinement agent
-- "Build Dashboard" on approval card sends refined prompt to pipeline
+- Agent SDK replaces CLI subprocess for all agent execution
+- Markdown agent files loaded as system prompts by Python
+- Typed Python tools (file I/O, Bash, Splunk query, MCP bridge)
+- Structured lifecycle events: tool_start, tool_end, agent_start, agent_complete
+- Pipeline DAG driven by real events, not keyword heuristics
+- Real-time tool-level progress visible to user
+- Interview unified into Agent SDK framework
+- Context caching optimized via persistent Agent instances
 
 ### Out of Scope
 
@@ -94,7 +103,7 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 
 - v1.0 shipped with 4 phases, 15 plans, ~17K lines added across 136 files
 - Tech stack: React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + Framer Motion + Zustand + shadcn/ui
-- Gateway: FastAPI with SSE streaming, Claude CLI subprocess management, HEC dual-write
+- Gateway: FastAPI with SSE streaming, Claude CLI subprocess management (migrating to Agent SDK in v2.0), HEC dual-write
 - 13 themes available in the carousel, 10 dash:studio commands discoverable
 - Splunk 9.4+ target platform, CSP-safe (no inline scripts/styles)
 

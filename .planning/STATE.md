@@ -1,9 +1,9 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.5
-milestone_name: Ninja AI Interview
-status: Roadmap ready — awaiting plan phase
-stopped_at: Roadmap written for v1.5 — next action is /gsd-plan-phase 20
+milestone: v2.0
+milestone_name: Agent SDK Migration
+status: defining-requirements
+stopped_at: Milestone v2.0 started — defining requirements
 last_updated: "2026-04-15T02:38:09.430Z"
 last_activity: 2026-04-15
 progress:
