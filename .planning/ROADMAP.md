@@ -76,7 +76,7 @@
 
 - [x] **Phase 23: SDK Foundation + Q&A Plumbing** - Rewrite `_run_agent_task` using ClaudeSDKClient, wire MCP servers from `.mcp.json`, load agent markdown as system prompts, implement `canUseTool` Q&A gate with `PreToolUse` hook (completed 2026-04-15)
 - [x] **Phase 24: Multi-Stage Pipeline + Cancellation** - Six sequential pipeline stages via `client.query()`, per-stage `asyncio.wait_for` timeouts, interrupt+drain cancellation replacing `process.terminate()` (completed 2026-04-15)
-- [ ] **Phase 25: Structured Events + Frontend** - Emit `agent_start`/`agent_complete`/`tool_start`/`tool_end` SSE events, update React SSE handlers, drive PipelineDAG from real events, show tool detail in ChatBubble, add durations to AuditLog, update QuestionForm answer format
+- [x] **Phase 25: Structured Events + Frontend** - Emit `agent_start`/`agent_complete`/`tool_start`/`tool_end` SSE events, update React SSE handlers, drive PipelineDAG from real events, show tool detail in ChatBubble, add durations to AuditLog, update QuestionForm answer format (completed 2026-04-15)
 - [ ] **Phase 26: Cleanup + Validation** - Update deprecated model IDs, remove dead subprocess code, end-to-end validation
 
 ## Phase Details
@@ -301,8 +301,8 @@ Plans:
   4. The AuditLog for each agent section shows elapsed milliseconds per tool call, derived from `tool_start`/`tool_end` event timestamps
 **Plans**: 2 plans
 Plans:
-- [ ] 25-01-PLAN.md — Emit agent_start/agent_complete/tool_start/tool_end from _route_sdk_message, remove heuristic dicts
-- [ ] 25-02-PLAN.md — Update useWorkflowSSE, ChatBubble, AuditLog, QuestionForm, production build
+- [x] 25-01-PLAN.md — Emit agent_start/agent_complete/tool_start/tool_end from _route_sdk_message, remove heuristic dicts
+- [x] 25-02-PLAN.md — Update useWorkflowSSE, ChatBubble, AuditLog, QuestionForm, production build
 **UI hint**: yes
 
 ### Phase 26: Cleanup + Validation
@@ -343,5 +343,5 @@ Plans:
 | 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete | 2026-04-15 |
 | 23. SDK Foundation + Q&A Plumbing | v2.0 | 2/2 | Complete    | 2026-04-15 |
 | 24. Multi-Stage Pipeline + Cancellation | v2.0 | 1/1 | Complete    | 2026-04-15 |
-| 25. Structured Events + Frontend | v2.0 | 0/2 | In progress | - |
+| 25. Structured Events + Frontend | v2.0 | 2/2 | Complete    | 2026-04-15 |
 | 26. Cleanup + Validation | v2.0 | 0/0 | Not started | - |
