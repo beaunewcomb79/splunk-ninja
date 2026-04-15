@@ -271,8 +271,10 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                             session.current_step = step_name
                             break
 
-                # Note: AskUserQuestion handling via canUseTool is in Plan 02
-                # For now, emit tool_use events for all tools
+                # AskUserQuestion is handled by canUseTool callback — skip tool_use event
+                if tool_name == "AskUserQuestion":
+                    continue
+
                 await _enqueue_event(
                     session,
                     "tool_use",
@@ -328,6 +330,71 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
     # UserMessage and StreamEvent are silently skipped — they are internal SDK traffic
 
 
+# ── canUseTool factory ────────────────────────────────────────────────────────
+
+def _make_can_use_tool(session: SessionInfo):
+    """Create a canUseTool callback bound to a specific session.
+
+    When the SDK calls a tool named 'AskUserQuestion', this callback:
+    1. Emits a 'question' SSE event with the questions payload
+    2. Sets session status to PAUSED_FOR_QUESTION
+    3. Creates an asyncio.Future and awaits it (blocking the SDK)
+    4. Returns PermissionResultAllow when inject_answer resolves the Future
+
+    For all other tools, returns PermissionResultAllow immediately.
+    """
+    async def can_use_tool(
+        tool_name: str,
+        tool_input: dict,
+        context: ToolPermissionContext,
+    ) -> PermissionResultAllow | PermissionResultDeny:
+        if tool_name != "AskUserQuestion":
+            return PermissionResultAllow()
+
+        # Extract question data from tool input
+        tool_use_id = context.tool_use_id or ""
+        questions = tool_input.get("questions", [])
+
+        # Suspend: set session to paused and create a Future for the answer
+        session.status = WorkflowStatus.PAUSED_FOR_QUESTION
+        session.pending_question = {
+            "tool_use_id": tool_use_id,
+            "questions": questions,
+        }
+
+        # Create a new Future for this Q&A exchange
+        loop = asyncio.get_running_loop()
+        session.qa_future = loop.create_future()
+
+        # Emit question event to SSE stream
+        await _enqueue_event(
+            session,
+            "question",
+            {
+                "tool_use_id": tool_use_id,
+                "questions": questions,
+            },
+        )
+
+        logger.info(
+            "Session %s: AskUserQuestion — waiting for answer (tool_use_id=%s)",
+            session.session_id, tool_use_id,
+        )
+
+        # Block until inject_answer resolves the Future
+        answer = await session.qa_future
+
+        logger.info(
+            "Session %s: answer received, resuming SDK (tool_use_id=%s)",
+            session.session_id, tool_use_id,
+        )
+
+        # Resume: allow the tool to proceed (SDK will use the answer)
+        return PermissionResultAllow()
+
+    return can_use_tool
+
+
 # ── Agent task ────────────────────────────────────────────────────────────────
 
 async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
@@ -344,11 +411,15 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
     prompt = f"/{session.command} {session.arguments}"
     system_prompt = _resolve_system_prompt(session.command, project_root)
 
+    can_use_tool_cb = _make_can_use_tool(session)
+
     options = ClaudeAgentOptions(
         system_prompt=system_prompt if system_prompt else None,
         setting_sources=["project"],
         permission_mode="bypassPermissions",
         cwd=project_root,
+        can_use_tool=can_use_tool_cb,
+        hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[])]},
     )
 
     try:
@@ -528,11 +599,11 @@ class WorkflowSessionManager:
     async def inject_answer(
         self, session_id: str, tool_use_id: str, answer: str
     ) -> None:
-        """Resume a paused workflow session with a tool_use answer.
+        """Resolve the Q&A Future to resume the canUseTool callback.
 
-        Validates that the session is in PAUSED_FOR_QUESTION state (T-02-01).
-        Plan 02 wires this to resolve qa_future with the answer for the
-        canUseTool-based Q&A gate. For now, resumes session status via qa_event.
+        The canUseTool callback is awaiting session.qa_future. Resolving it
+        with the answer string unblocks the callback, which returns
+        PermissionResultAllow to the SDK, resuming agent execution.
 
         Args:
             session_id:  Must match the active paused session.
@@ -541,7 +612,7 @@ class WorkflowSessionManager:
 
         Raises:
             HTTPException(404): If session not found.
-            HTTPException(409): If session is not paused (already answered or not waiting).
+            HTTPException(409): If session is not paused.
         """
         from fastapi import HTTPException
 
@@ -557,11 +628,12 @@ class WorkflowSessionManager:
                        f"(current status: {session.status.value})",
             )
 
-        # Plan 02 wires this to resolve qa_future with the answer
-        # For now, just resume the session status
+        # Resolve the Future — this unblocks canUseTool which is awaiting it
+        if session.qa_future and not session.qa_future.done():
+            session.qa_future.set_result(answer)
+
         session.pending_question = None
         session.status = WorkflowStatus.RUNNING
-        session.qa_event.set()
 
         logger.info(
             "Session %s: answer injected for tool_use_id=%s", session_id, tool_use_id
