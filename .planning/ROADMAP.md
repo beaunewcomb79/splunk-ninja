@@ -66,7 +66,7 @@
 
 - [x] **Phase 20: Gateway Interview Endpoint** - POST /ui/interview route with AsyncAnthropic direct call, structured JSON output (understanding + questions), and hard 4-question cap (completed 2026-04-15)
 - [x] **Phase 21: Interview Overlay UI** - Ninja interview overlay with understanding card, Q&A panel with option buttons and free-text, refined prompt approval card, Skip Interview escape hatch, and session cleanup (completed 2026-04-15)
-- [ ] **Phase 22: Ninja Hero Illustration** - Inline SVG ninja hero displayed in the upper-left of the overlay, bundled via Vite ?react transform for CSP safety
+- [x] **Phase 22: Ninja Hero Illustration** - Inline SVG ninja hero displayed in the upper-left of the overlay, bundled via Vite ?react transform for CSP safety (completed 2026-04-15)
 
 ## Phase Details
 
@@ -278,4 +278,4 @@ Plans:
 | 19. Review Step + Integration | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 20. Gateway Interview Endpoint | v1.5 | 1/1 | Complete    | 2026-04-15 |
 | 21. Interview Overlay UI | v1.5 | 2/2 | Complete    | 2026-04-15 |
-| 22. Ninja Hero Illustration | v1.5 | 0/? | Not started | - |
+| 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete    | 2026-04-15 |
