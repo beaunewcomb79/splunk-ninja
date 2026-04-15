@@ -125,17 +125,20 @@ def _build_sdk_options(project_root: str, command: str, session: "SessionInfo") 
     """Construct keyword arguments for ``claude_agent_sdk.query()``.
 
     Loads the orchestrator system prompt from the command markdown file, wires
-    MCP servers from ``.mcp.json``, and sets the permission mode and tool list.
+    MCP servers from ``.mcp.json``, and sets the permission mode, tool list,
+    Q&A callback (``can_use_tool``), and the required ``PreToolUse`` dummy hook.
 
     Args:
         project_root: Absolute path to the project root.
         command:      Slash-command name, e.g. ``"dash:studio:create"``.
-        session:      The active SessionInfo (reserved for future use by
-                      ``can_use_tool`` callback wiring in Plan 02).
+        session:      The active SessionInfo — captured by the ``can_use_tool``
+                      closure for asyncio.Future-based Q&A suspension (SDK-04).
 
     Returns:
         Dict suitable for unpacking as ``ClaudeAgentOptions(**options)``.
     """
+    from claude_agent_sdk import HookMatcher
+
     try:
         system_prompt = _load_agent_system_prompt(project_root, command)
     except FileNotFoundError:
@@ -163,7 +166,98 @@ def _build_sdk_options(project_root: str, command: str, session: "SessionInfo") 
             "mcp__splunk-remote__*",
         ],
         "mcp_servers": mcp_servers,
+        "can_use_tool": _make_qa_handler(session),
+        "hooks": {
+            "PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])],
+        },
     }
+
+
+async def _dummy_hook(input_data: Any, tool_use_id: str | None, context: Any) -> dict:
+    """Required SDK workaround — keeps stream open for canUseTool to fire (SDK-05).
+
+    The Agent SDK closes the stream before canUseTool fires unless a PreToolUse
+    hook returning ``{"continue_": True}`` is registered.  This is documented SDK
+    behaviour, not optional.  See Pitfall 1 in research/PITFALLS.md.
+
+    Signature matches HookMatcher hook contract:
+    ``(input_data, tool_use_id_or_None, HookContext) -> Awaitable[dict]``
+    """
+    return {"continue_": True}
+
+
+def _make_qa_handler(session: "SessionInfo"):
+    """Factory returning the ``can_use_tool`` callback that gates on asyncio.Future.
+
+    The returned callback:
+    1. Passes all non-AskUserQuestion tools through immediately (allow).
+    2. For AskUserQuestion: stores questions, creates a Future, emits a
+       ``question`` SSE event, awaits the Future (blocking SDK execution), then
+       returns ``PermissionResultAllow(updated_input={questions, answers})``.
+
+    The Future is resolved by ``WorkflowSessionManager.inject_answer`` when the
+    user posts answers to ``POST /ui/answer/{session_id}`` (SDK-04).
+
+    SDK callback signature:
+    ``can_use_tool(tool_name: str, tool_input: dict, context: ToolPermissionContext)``
+
+    Args:
+        session: The active SessionInfo — captured by closure.
+
+    Returns:
+        Async callable matching ``claude_agent_sdk.CanUseTool`` type.
+    """
+    async def _qa_callback(
+        tool_name: str,
+        tool_input: dict,
+        context: Any,
+    ):
+        from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
+
+        # Pass all non-Q&A tools through without blocking
+        if tool_name != "AskUserQuestion":
+            return PermissionResultAllow()
+
+        # Resolve tool_use_id from context (ToolPermissionContext.tool_use_id)
+        tool_use_id = getattr(context, "tool_use_id", None) or ""
+
+        # Pause SDK execution for Q&A (SDK-04)
+        session.status = WorkflowStatus.PAUSED_FOR_QUESTION
+        loop = asyncio.get_event_loop()
+        session.qa_future = loop.create_future()
+        session.pending_question = {
+            "tool_use_id": tool_use_id,
+            "questions": tool_input.get("questions", []),
+        }
+
+        # Emit question event to SSE stream so the React UI can display it
+        await _enqueue_event(
+            session,
+            "question",
+            {
+                "tool_use_id": tool_use_id,
+                "questions": tool_input.get("questions", []),
+            },
+        )
+
+        # Block SDK execution until inject_answer resolves the Future
+        try:
+            answers = await session.qa_future
+        except asyncio.CancelledError:
+            # Session was cancelled while waiting — deny and propagate
+            logger.info("Session %s: Q&A future cancelled", session.session_id)
+            return PermissionResultDeny(message="Session cancelled")
+
+        # Resume and clear Q&A state (pending_question cleared here, not in inject_answer)
+        session.status = WorkflowStatus.RUNNING
+        session.pending_question = None
+
+        return PermissionResultAllow(updated_input={
+            "questions": tool_input.get("questions", []),
+            "answers": answers,
+        })
+
+    return _qa_callback
 
 
 # ── Enums ────────────────────────────────────────────────────────────────────
@@ -198,8 +292,8 @@ class SessionInfo:
     event_queue: asyncio.Queue = field(default_factory=asyncio.Queue)  # type: ignore[type-arg]
     event_buffer: deque = field(default_factory=lambda: deque(maxlen=500))
     event_counter: int = 0
-    # Q&A gate — cleared by session, set when answer arrives (Plan 02 replaces with Future)
-    qa_event: asyncio.Event = field(default_factory=asyncio.Event)
+    # Q&A gate — Future resolved with answers dict by inject_answer (SDK-04)
+    qa_future: asyncio.Future | None = None
     pending_question: dict | None = None    # AskUserQuestion payload awaiting answer
     finished_at: datetime | None = None
     output_files: list[str] = field(default_factory=list)
@@ -359,28 +453,6 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                             "input": str(tool_input)[:200],
                         },
                     )
-
-                elif tool_name == "AskUserQuestion":
-                    # Q&A gate — suspend the SDK message loop until user answers (D-07)
-                    questions = tool_input.get("questions", [])
-                    session.status = WorkflowStatus.PAUSED_FOR_QUESTION
-                    session.pending_question = {
-                        "tool_use_id": tool_id,
-                        "questions": questions,
-                    }
-                    session.qa_event.clear()
-                    await _enqueue_event(
-                        session,
-                        "question",
-                        {
-                            "tool_use_id": tool_id,
-                            "questions": questions,
-                        },
-                    )
-                    # Block the SDK loop until inject_answer sets the event (D-07)
-                    # Plan 02 replaces this asyncio.Event gate with asyncio.Future
-                    await session.qa_event.wait()
-                    session.status = WorkflowStatus.RUNNING
 
                 elif tool_name in ("Bash", "bash"):
                     # Script-based step detection for Validator and Deploy stages
@@ -669,9 +741,9 @@ class WorkflowSessionManager:
         # Cancel the SDK task (per Pitfall 7 — no process.terminate())
         if session.sdk_task and not session.sdk_task.done():
             session.sdk_task.cancel()
-        # Also unblock any pending Q&A wait so the task can terminate cleanly
-        if not session.qa_event.is_set():
-            session.qa_event.set()
+        # Also cancel any pending Q&A Future so the canUseTool callback can unblock
+        if session.qa_future and not session.qa_future.done():
+            session.qa_future.cancel()
 
         session.status = WorkflowStatus.CANCELLED
         await _enqueue_event(session, "error", {"message": "cancelled"})
@@ -679,23 +751,23 @@ class WorkflowSessionManager:
         logger.info("Session %s cancelled", session_id)
 
     async def inject_answer(
-        self, session_id: str, tool_use_id: str, answer: str
+        self, session_id: str, tool_use_id: str, answers: dict[str, str]
     ) -> None:
-        """Resume a paused Q&A session by setting the asyncio.Event gate.
+        """Resolve the Q&A Future to resume agent execution after AskUserQuestion.
 
-        Validates that the session is in PAUSED_FOR_QUESTION state (T-02-01).
-        Sets qa_event to unblock the ``await session.qa_event.wait()`` call
-        inside ``_route_sdk_message``.
+        The ``canUseTool`` callback awaits ``session.qa_future``.  This method
+        resolves it with the user's answers dict, which the callback passes back
+        to the SDK as ``PermissionResultAllow(updated_input={questions, answers})``.
 
-        Note: Plan 02 replaces this asyncio.Event mechanism with asyncio.Future
-        and a ``can_use_tool`` callback so answers are returned directly to the
-        SDK via ``PermissionResultAllow``.
+        The callback clears ``pending_question`` and resets status to RUNNING after
+        the Future resolves — this method only resolves the Future.
 
         Args:
             session_id:  Must match the active paused session.
             tool_use_id: ID from the original AskUserQuestion tool_use event
                          (kept for client-side correlation; not used for routing).
-            answer:      User's answer string.
+            answers:     Dict mapping question text → selected answer label.
+                         E.g. ``{"Which index?": "main", "Include time?": "Yes"}``.
 
         Raises:
             HTTPException(404): If session not found.
@@ -715,10 +787,10 @@ class WorkflowSessionManager:
                        f"(current status: {session.status.value})",
             )
 
-        # Resume the SDK message loop in _route_sdk_message
-        session.pending_question = None
-        session.qa_event.set()
+        # Resolve the Future — unblocks the canUseTool callback in _make_qa_handler
+        if session.qa_future and not session.qa_future.done():
+            session.qa_future.set_result(answers)
 
         logger.info(
-            "Session %s: answer set for tool_use_id=%s", session_id, tool_use_id
+            "Session %s: answer injected for tool_use_id=%s", session_id, tool_use_id
         )
