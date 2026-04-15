@@ -67,16 +67,13 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 
 ### Active
 
-- [ ] Replace Claude CLI subprocess with Anthropic Agent SDK
-- [ ] Typed Python tool definitions (Read, Write, Bash, Splunk query)
-- [ ] Structured lifecycle events for accurate pipeline DAG
-- [ ] Agent markdown files loaded as system prompts (self-learning preserved)
-- [ ] Real-time tool-level progress in UI
-- [ ] Context caching via persistent Agent instances
+- [ ] Complete Agent SDK integration with Python 3.11 (session.py rewrite)
+- [ ] Server-side human-readable tool message formatting
+- [ ] Fix interview overlay dismissal after Build click
 
-## Current Milestone: v2.0 Agent SDK Migration
+## Current Milestone: v2.1 Agent SDK Integration + Message Quality
 
-**Goal:** Replace the Claude CLI subprocess architecture with the Anthropic Agent SDK. Python execution layer with typed tools, markdown agent files as system prompts (self-learning preserved), structured pipeline events for accurate DAG animation, and eliminated subprocess overhead.
+**Goal:** Complete the Agent SDK migration with Python 3.11, format all tool messages as human-readable text server-side, and fix the interview overlay dismissal.
 
 **Target features:**
 - Agent SDK replaces CLI subprocess for all agent execution
