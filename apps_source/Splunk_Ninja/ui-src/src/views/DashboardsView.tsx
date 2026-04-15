@@ -15,6 +15,7 @@ import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
 import { OutputCard } from '@/components/workflow/OutputCard'
+import { NinjaInterviewOverlay } from '@/components/interview/NinjaInterviewOverlay'
 import type { CommandMeta } from '@/stores/workflowStore'
 
 // ── Animation variants (per UI-SPEC Fly-Out Animation Contract) ───────────────
@@ -246,10 +247,14 @@ export function DashboardsView() {
   }
 
   // ── Build from interview — fires refined prompt into the build pipeline ─────
-  const handleBuildFromInterview = (refinedArgs?: string) => {
-    const finalArgs = refinedArgs ?? interviewStore.refinedPrompt ?? interviewStore.originalArgs
+  const handleBuildFromInterview = (refinedPrompt: string) => {
+    const { originalArgs } = useInterviewStore.getState()
+    // Extract flag tokens (--app X, --theme Y, --layout Z) from originalArgs
+    const flagMatch = originalArgs.match(/(--\w+\s+\S+)/g)
+    const flags = flagMatch ? ' ' + flagMatch.join(' ') : ''
+    const refinedArgs = refinedPrompt + flags
     interviewStore.reset()
-    void handleRun('dash:studio:create', finalArgs)
+    void handleRun('dash:studio:create', refinedArgs)
   }
 
   // ── Skip interview — aborts fetch + resets store + runs original args ───────
@@ -329,8 +334,10 @@ export function DashboardsView() {
                   transition={{ duration: 0.28, ease: 'easeOut' as const }}
                   className="absolute inset-0 z-20 flex flex-col gap-[24px] pt-[24px] overflow-y-auto"
                 >
-                  {/* Placeholder — NinjaInterviewOverlay wired in Plan 02 */}
-                  <div data-testid="interview-overlay-mount" />
+                  <NinjaInterviewOverlay
+                    onBuild={handleBuildFromInterview}
+                    onSkip={handleSkipInterview}
+                  />
                 </motion.div>
               )}
 
