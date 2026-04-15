@@ -5,11 +5,15 @@ Provides:
   WorkflowStatus  — enum of possible session states
   SessionInfo     — dataclass holding per-session state (SDK task, event queue, Q&A gate)
   WorkflowSessionManager — enforces single-session lifecycle, spawns SDK query
-  _run_agent_task — core SDK lifecycle (calls query(), routes typed messages to SSE)
+  _run_agent_task — core SDK lifecycle (ClaudeSDKClient context manager, session timeout,
+                    per-stage watchdog, interrupt+drain cancellation)
   _route_sdk_message — typed SDK message → SSE event routing
+  _check_stage_timeout — per-stage watchdog (raises TimeoutError if stage exceeds limit)
   _enqueue_event  — append to buffer + queue for SSE dispatch
   format_sse      — formats event dict as RFC 8895 SSE text
   PIPELINE_STEPS  — canonical pipeline stage names for step detection
+  STAGE_TIMEOUTS  — per-stage timeout values (seconds)
+  SESSION_TIMEOUT — overall session timeout (seconds)
 """
 
 from __future__ import annotations
@@ -63,6 +67,18 @@ SCRIPT_TO_STEP: dict[str, str] = {
     "deploy-dashboard":    "Deploy",
     "deploy_dashboard":    "Deploy",
 }
+
+# Per-stage execution timeout values (seconds). Longer stages (Builder, Optimizer)
+# get more time; fast stages (Validator, Deploy) get tighter limits (SDK-07).
+STAGE_TIMEOUTS: dict[str, int] = {
+    "Builder":       300,
+    "Optimizer":     180,
+    "Viz Tuner":     120,
+    "Theme Builder": 120,
+    "Validator":      60,
+    "Deploy":         60,
+}
+SESSION_TIMEOUT: int = 900  # 15 min overall session timeout
 
 # Regex to extract dashboard file paths from agent result text
 _FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
@@ -300,6 +316,8 @@ class SessionInfo:
     error_message: str | None = None
     current_step: str | None = None         # current pipeline stage name
     splunk_user: str = ""                   # D-36: Splunk user identity for audit trail
+    client: Any | None = None              # ClaudeSDKClient instance for interrupt+drain (SDK-08)
+    stage_started_at: float | None = None  # monotonic time when current stage started (SDK-07)
 
 
 # ── SSE helpers ──────────────────────────────────────────────────────────────
@@ -441,6 +459,8 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                             "Step detected via Agent dispatch: %s (agent=%s)",
                             session.current_step, agent_name,
                         )
+                    # Reset per-stage watchdog timer on each new subagent dispatch (SDK-07)
+                    session.stage_started_at = time.monotonic()
                     session.active_agents[tool_id] = agent_name or tool_id
                     await _enqueue_event(
                         session,
@@ -563,13 +583,47 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
             )
 
 
+# ── Per-stage watchdog ────────────────────────────────────────────────────────
+
+def _check_stage_timeout(session: SessionInfo) -> None:
+    """Raise asyncio.TimeoutError if the current pipeline stage has exceeded its timeout.
+
+    Called after each message in the query loop. Uses monotonic time to avoid
+    wall-clock drift. Does nothing if no stage is active (stage_started_at is None).
+
+    Args:
+        session: The active SessionInfo.
+
+    Raises:
+        asyncio.TimeoutError: If the current stage has exceeded its configured limit.
+    """
+    if session.stage_started_at is None or session.current_step is None:
+        return
+    elapsed = time.monotonic() - session.stage_started_at
+    limit = STAGE_TIMEOUTS.get(session.current_step, SESSION_TIMEOUT)
+    if elapsed > limit:
+        raise asyncio.TimeoutError(
+            f"Stage '{session.current_step}' exceeded timeout "
+            f"({int(elapsed)}s > {limit}s)"
+        )
+
+
 # ── Agent task ────────────────────────────────────────────────────────────────
 
 async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
-    """Core SDK lifecycle for one workflow session.
+    """Core SDK lifecycle — runs the full pipeline within a ClaudeSDKClient session.
 
-    Calls ``claude_agent_sdk.query()`` with the command as prompt and
-    routes typed SDK messages to SSE events.
+    Uses ClaudeSDKClient as async context manager for proper session management.
+    The orchestrator command .md file dispatches subagents via the Agent tool
+    internally — all six pipeline stages run within this single client session.
+
+    Timeout protection (SDK-07):
+    - Overall session wrapped in asyncio.wait_for(SESSION_TIMEOUT)
+    - Per-stage watchdog via _check_stage_timeout after each message
+
+    Cancellation (SDK-08):
+    - session.client stored for interrupt+drain in cancel_session
+    - CancelledError propagated from task.cancel() or asyncio.wait_for timeout
 
     Args:
         session:      The active SessionInfo for this run.
@@ -579,15 +633,40 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
     session.sdk_task = asyncio.current_task()
 
     try:
-        from claude_agent_sdk import query, ClaudeAgentOptions
+        from claude_agent_sdk import ClaudeSDKClient, ClaudeAgentOptions
 
         options = _build_sdk_options(project_root, session.command, session)
 
-        async for message in query(
-            prompt=prompt,
-            options=ClaudeAgentOptions(**options),
-        ):
-            await _route_sdk_message(message, session)
+        async with ClaudeSDKClient(options=ClaudeAgentOptions(**options)) as client:
+            session.client = client
+
+            async def _run_query():
+                await client.query(prompt)
+                async for message in client.receive_response():
+                    await _route_sdk_message(message, session)
+                    _check_stage_timeout(session)
+
+            try:
+                await asyncio.wait_for(_run_query(), timeout=SESSION_TIMEOUT)
+            except asyncio.TimeoutError as exc:
+                timeout_msg = str(exc) if str(exc) else f"Session exceeded {SESSION_TIMEOUT}s timeout"
+                logger.warning("Session %s: timeout — %s", session.session_id, timeout_msg)
+                # Interrupt the client cleanly before exiting (SDK-08)
+                try:
+                    await client.interrupt()
+                    async for msg in client.receive_response():
+                        # Drain until ResultMessage
+                        if hasattr(msg, "subtype") and hasattr(msg, "duration_ms"):
+                            break
+                except Exception:
+                    pass
+                session.status = WorkflowStatus.ERROR
+                session.error_message = timeout_msg
+                await _enqueue_event(session, "error", {
+                    "message": timeout_msg,
+                    "step": session.current_step,
+                })
+                return
 
         # If we finished the loop without a ResultMessage setting status
         if session.status == WorkflowStatus.RUNNING:
@@ -610,6 +689,7 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
         await _enqueue_event(session, "error", {"message": str(exc)})
 
     finally:
+        session.client = None
         _cleanup(session)
 
 
@@ -620,6 +700,8 @@ def _cleanup(session: SessionInfo) -> None:
     if session.finished_at is None:
         session.finished_at = datetime.now(timezone.utc)
     session.sdk_task = None
+    session.client = None
+    session.stage_started_at = None
     session.pending_tools.clear()
     session.active_agents.clear()
 
