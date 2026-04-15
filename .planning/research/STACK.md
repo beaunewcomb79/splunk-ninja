@@ -1,185 +1,322 @@
 # Stack Research
 
-**Domain:** AI Interview Overlay — pre-build prompt refinement for a React + FastAPI Splunk dashboard tool
+**Domain:** Anthropic Agent SDK Migration — replacing Claude CLI subprocess in Python FastAPI gateway
 **Researched:** 2026-04-13
-**Confidence:** HIGH
+**Confidence:** HIGH — verified against installed package (anthropic==0.86.0) and live official docs
 
 ---
 
-## Context: What Already Exists
+## Critical Clarification: Two Distinct Agent SDKs
 
-The project is a mature React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + Framer Motion 12 + shadcn/ui + Zustand app. The gateway is FastAPI with a running Anthropic SDK 0.86.0 installation. The existing overlay pattern (blur form → floating overlay) is proven in `DashboardsView.tsx`. This research answers only the delta: what additional stack is needed for (1) a ninja hero illustration, (2) a conversational interview overlay with structured cards, and (3) a lightweight Claude prompt-refinement agent endpoint.
+Anthropic ships two separate SDK surfaces. Understanding the difference is the entire decision:
+
+| SDK | pip package | Underneath | Best For |
+|-----|------------|------------|----------|
+| **Client SDK — Tool Runner** | `anthropic` (already installed 0.86.0) | Direct REST API to `api.anthropic.com` | Custom tool definitions, SSE-level event access, async Python tools |
+| **Agent SDK** | `claude-agent-sdk` (separate install) | Wraps Claude Code CLI as subprocess | Reusing built-in Read/Write/Bash/Glob tools without implementing them |
+
+**Recommendation for this project: Client SDK Tool Runner** (`client.beta.messages.tool_runner`) via the existing `anthropic==0.86.0` package.
+
+The Agent SDK (`claude-agent-sdk`) still spawns a CLI subprocess internally — it replaces `subprocess("claude")` with a Python API over the same subprocess. It does NOT eliminate subprocess overhead. It also gives less granular event access (harder to forward individual streaming events to SSE). The Client SDK Tool Runner is a true Python-native async API loop and is already available without installing anything new.
 
 ---
 
 ## Recommended Stack
 
-### Core Technologies — Zero New Dependencies
+### Core Technologies
 
-All three feature areas can be built with the existing stack. No new `npm install` or `pip install` required.
+| Technology | Version | Purpose | Why Recommended |
+|------------|---------|---------|-----------------|
+| `anthropic` | 0.86.0 (installed) | Client SDK with beta Tool Runner + streaming | Already installed; `beta_async_tool` decorator, `client.beta.messages.tool_runner(stream=True)`, and `BetaAsyncStreamingToolRunner` all confirmed present in 0.86.0 via direct inspection |
+| `anthropic.beta_async_tool` | (part of 0.86.0) | Decorator to convert async Python functions into typed tool schemas | Inspects type hints and docstring Args sections automatically — no manual JSON schema dict; `@beta_async_tool` is the async variant; `@beta_tool` for sync |
+| `client.beta.messages.tool_runner(stream=True)` | (part of 0.86.0) | Agentic loop: executes tools, manages conversation state | Returns `BetaAsyncStreamingToolRunner` — an async iterable where each turn yields a `BetaAsyncMessageStream`; eliminates the manual `while stop_reason == "tool_use"` loop |
+| FastAPI + Uvicorn | 0.100+ / 0.23+ (existing) | ASGI gateway framework | No change required |
+| `pathlib.Path.read_text()` | stdlib | Load agent markdown files as system prompts | Plain file read — no SDK magic needed; the file content becomes the `system=` string |
+| `asyncio` | stdlib | Task management, queue-based SSE dispatch | Existing `session.py` architecture stays intact; replace `asyncio.create_subprocess_exec` block with runner |
 
-| Technology | Version (installed) | Purpose | Why |
-|------------|---------------------|---------|-----|
-| Framer Motion | 12.38.0 | Overlay entrance animation, card stagger, question reveal | Already used for pipeline overlay (`DashboardsView.tsx`) — same pattern applies |
-| Tailwind CSS v4 | 4.2.2 | Layout, spacing, glass panel classes | `glass-panel`, `glass-modal` already defined in `glass.css` — overlay uses those |
-| shadcn/ui | 4.2.0 | Card, Button, Textarea, Label, Separator | All used in `QuestionForm.tsx` and `CreateWizard.tsx` — no new primitives needed |
-| Zustand | 5.0.12 | Interview state (phase, questions, refined prompt) | Pattern matches `workflowStore` — add local state or a small store slice |
-| Anthropic SDK | 0.86.0 (Python) | Direct `messages.create` call for the interview agent | Already installed in gateway; avoids subprocess overhead for a fast Q&A call |
-| FastAPI | 0.100+ | `/ui/interview` endpoint | Existing `ui_router` in `src/ui/router.py` — add one route |
+### Supporting Libraries
 
-### Supporting Libraries — No New Installs
+| Library | Version | Purpose | When to Use |
+|---------|---------|---------|-------------|
+| `anthropic[mcp]` | 0.86.0 (optional) | MCP integration helpers (`async_mcp_tool`) for in-process MCP client connections | Install when connecting to Splunk MCP via the helper API; requires `pip install mcp` separately; Python 3.10+ (gateway is 3.11 — compatible) |
+| `claude-agent-sdk` | latest (not installed) | Alternative — Claude Code as a library with built-in Read/Write/Bash/Glob | Only if you want to reuse built-in file/shell tools without implementing them as Python functions. Not recommended here — subprocess overhead remains, less SSE control |
 
-| Library | Version | Purpose | Notes |
-|---------|---------|---------|-------|
-| Lucide React | 1.8.0 | `Sparkles`, `MessageSquare`, `CheckCircle`, `Edit3` icons for the overlay chrome | Already installed; no new icon set |
-| `clsx` + `tailwind-merge` | 2.1.1 / 3.5.0 | Conditional class composition in overlay cards | Already used everywhere |
+### Development Tools
 
----
-
-## SVG Ninja Hero Illustration
-
-### Decision: Inline SVG component via Vite `?react` import — not an asset file tag, not CSS art
-
-**Why inline SVG wins:**
-
-- Tailwind classes (`className`) can be applied to individual `<path>` elements for theme-aware coloring — e.g., `text-primary fill-current` for the sword, `text-muted-foreground fill-current` for the robe. A static `<img src="ninja.svg">` renders isolated from the page's CSS cascade; the SVG's colors cannot be driven by CSS custom properties.
-- Vite 4+ has a built-in `?react` SVG transform that compiles the file to a React component with zero configuration. No plugin installation needed. This is confirmed behavior for Vite 4 through v8 (installed: v8.0.8).
-- CSS art (`border-radius` shapes, `::before`/`::after` pseudo-elements) produces brittle, unmaintainable code for a character illustration with a sword/mask. Reject entirely.
-- A raw JSX `<svg>` drawn inline in component code is fine for simple icons but hard to iterate on — a designer cannot open and edit a JSX file. The `.svg` file approach separates the asset from the component.
-
-**Implementation pattern:**
-
-```tsx
-// File: src/assets/ninja-hero.svg
-// (SVG uses currentColor for strokes/fills so Tailwind color utilities work)
-
-// Import as React component — Vite built-in, no vite-plugin-svgr needed
-import NinjaHero from '@/assets/ninja-hero.svg?react'
-
-// Usage in NinjaInterviewOverlay.tsx
-<div className="text-primary">
-  <NinjaHero
-    className="w-[120px] h-[120px] shrink-0"
-    aria-hidden="true"
-  />
-</div>
-```
-
-The SVG must use `currentColor` for all strokes and fills that should respond to theme colors. Wrap the component in a parent with a Tailwind color class to set `currentColor` context.
+| Tool | Purpose | Notes |
+|------|---------|-------|
+| `ANTHROPIC_LOG=debug` | Full stack traces when tools throw exceptions | SDK routes to Python `logging` module — integrates with existing `logging.basicConfig` in gateway |
+| `pytest-asyncio` | Test async tool functions and runner loops | Already in `pyproject.toml` as dev dependency |
 
 ---
 
-## Conversational Interview Overlay
+## Key API Patterns (Verified Against anthropic 0.86.0)
 
-### Decision: New `NinjaInterviewOverlay` component using the same overlay pattern as `DashboardsView`'s running overlay
-
-The existing overlay pattern is: blur the form with `blur-sm brightness-50 pointer-events-none select-none`, then float an `absolute inset-0 z-20` div on top with a Framer Motion fade+slide entrance. Apply exactly that pattern.
-
-**Page state machine extension in `DashboardsView`:**
-
-The current state machine is `'grid' | 'form' | 'running'`. Add `'interview'` between `'form'` and `'running'`:
-
-```
-grid → form → interview → running
-               ↑
-          interview overlay floats on the blurred CreateWizard form
-          "Build Dashboard" button on the approval card transitions to 'running'
-```
-
-**Interview state — use local `useState` in the overlay component, not a Zustand store:**
-
-Interview state is ephemeral (scoped to one overlay instance, no cross-component reads needed, does not persist across navigation). Local state is sufficient and avoids coupling the global store to a transient UI phase.
-
-```typescript
-type InterviewPhase =
-  | 'idle'       // POST not yet fired
-  | 'loading'    // POST /ui/interview in-flight, show spinner
-  | 'questions'  // show understanding card + targeted questions
-  | 'refined'    // show refined prompt approval card
-  | 'error'      // fetch failed, show retry
-
-interface InterviewQuestion {
-  header: string
-  question: string
-  options: string[]   // empty array = free-text answer
-}
-```
-
-**Animation — Framer Motion, zero new APIs:**
-
-- Overlay entrance: `motion.div` with `initial={{ opacity: 0, y: 20 }}`, `animate={{ opacity: 1, y: 0 }}` — identical to the existing `running-overlay` in `DashboardsView.tsx`
-- Question card stagger: wrap each card in `motion.div` with `transition={{ delay: index * 0.06 }}`
-- Refined prompt card reveal: separate `AnimatePresence` keyed on `phase === 'refined'`
-
-No new Framer Motion APIs. Import from `'framer-motion'` (not `'framer-motion/react'`) — per the known pitfall documented in CLAUDE.md.
-
-**UI primitives — all already installed:**
-
-The structured cards use `glass-panel` CSS class + shadcn `Button`, `Textarea`, `Label`. The ninja illustration sits in the overlay header row alongside the "Ninja Review" heading. Question cards use the same `glass-panel rounded-md p-[8px]` button pattern from `QuestionForm.tsx` for single-select options.
-
----
-
-## Gateway Interview Endpoint
-
-### Decision: Direct `AsyncAnthropic.messages.create` call — NOT a `claude` CLI subprocess
-
-The existing build pipeline uses `asyncio.create_subprocess_exec("claude", ...)` with `--output-format stream-json` because it needs tool use, multi-turn agent loops, and slash command routing. The interview agent needs none of that.
-
-**Why direct SDK:**
-
-- Subprocess startup is 1-3 seconds (process spawn + Claude CLI initialization). For an interview that should feel immediate, this is unacceptable.
-- The call is single-turn: system prompt + user prompt → structured JSON. No tool loop, no multi-step agent, no slash command.
-- `anthropic.AsyncAnthropic` is already installed (0.86.0) and used by `src/agents/data_quality.py` and other ML module agents. The pattern is established.
-- `--dangerously-skip-permissions` (required for subprocess) is inappropriate for a lightweight structured call.
-
-**Model selection:** `claude-3-5-haiku-20241022` — fastest, cheapest, fully capable of structured JSON extraction from a prompt description. Do not use Sonnet or Opus; the task does not warrant it.
-
-**Endpoint design:**
+### 1. Tool Definition with `@beta_async_tool`
 
 ```python
-# Add to src/ui/router.py
+from anthropic import beta_async_tool
+from pathlib import Path
+import asyncio
 
-class InterviewRequest(BaseModel):
-    prompt: str           # raw user prompt
-    app: str | None = None
-    theme: str | None = None
-    layout: str | None = None  # "grid" | "absolute"
+@beta_async_tool
+async def read_file(path: str) -> str:
+    """Read a file from the project directory.
 
-class InterviewQuestion(BaseModel):
-    header: str
-    question: str
-    options: list[str] = []  # empty = free-text
+    Args:
+        path: Absolute or project-relative file path to read.
+    """
+    return Path(path).read_text(encoding="utf-8")
 
-class InterviewResponse(BaseModel):
-    understanding: str
-    questions: list[InterviewQuestion]  # 1-3 targeted questions
-    preliminary_prompt: str             # draft refined prompt for user to edit
 
-@ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
-async def run_interview(body: InterviewRequest, request: Request) -> InterviewResponse:
-    client: AsyncAnthropic = request.app.state.anthropic_client
-    # ... call messages.create with haiku, parse JSON, return InterviewResponse
+@beta_async_tool
+async def run_bash(command: str, description: str = "") -> str:
+    """Execute a shell command in the project root.
+
+    Args:
+        command: The bash command to run.
+        description: Human-readable label for SSE progress events.
+    """
+    proc = await asyncio.create_subprocess_shell(
+        command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        cwd=project_root,
+    )
+    stdout, _ = await proc.communicate()
+    return stdout.decode("utf-8", errors="replace")
+
+
+@beta_async_tool
+async def splunk_query(spl: str, earliest: str = "-15m", latest: str = "now") -> str:
+    """Run a Splunk SPL search and return results as JSON.
+
+    Args:
+        spl: The SPL search string.
+        earliest: Earliest time bound (default -15m).
+        latest: Latest time bound (default now).
+    """
+    results = await splunk_client.run_query(spl, earliest=earliest, latest=latest)
+    return json.dumps(results)
 ```
 
-The `AsyncAnthropic` client is initialized once in the FastAPI `lifespan` and stored in `app.state.anthropic_client` — same pattern as `SplunkClient` and `HECWriter`. No per-request client construction.
+The decorator inspects type hints (`str`, `int`, etc.) and the docstring Args section to generate a JSON schema. No manual `input_schema` dict needed.
 
-**JSON extraction strategy:** Instruct Claude in the system prompt to return a JSON object matching the schema. Parse the response text with `json.loads` and validate with `InterviewResponse.model_validate`. Wrap in try/except to handle malformed JSON; return a 500 with a clear message if parsing fails. Do not use `response_format` strict mode — it is not universally available across model versions and the system-prompt approach is already the established pattern in this codebase's ML agents.
+### 2. System Prompt from Markdown File
+
+```python
+from pathlib import Path
+
+def load_system_prompt(agent_name: str, project_root: str) -> str:
+    """Load agent markdown file as system prompt.
+
+    Preserves the self-learning loop: when /fix-studio-dashboard updates
+    the markdown files, the next run picks up the changes automatically.
+    """
+    agents_dir = Path(project_root) / ".claude" / "agents"
+    path = agents_dir / f"{agent_name}.md"
+    return path.read_text(encoding="utf-8")
+
+# Usage:
+system_prompt = load_system_prompt("dashboard-builder", project_root)
+```
+
+No SDK magic — plain file read. The markdown content becomes the `system=` string. This preserves the existing self-learning loop (the `/fix` command updates agent markdown files; next run picks up the changes).
+
+### 3. Async Tool Runner with Streaming (Core Replacement for subprocess)
+
+```python
+from anthropic import AsyncAnthropic
+
+client = AsyncAnthropic(api_key=settings.anthropic.api_key)
+
+system_prompt = load_system_prompt("dashboard-builder", project_root)
+
+runner = client.beta.messages.tool_runner(
+    model="claude-opus-4-6",
+    max_tokens=8096,
+    system=system_prompt,
+    tools=[read_file, run_bash, splunk_query, write_file],
+    messages=[{"role": "user", "content": user_prompt}],
+    stream=True,  # returns BetaAsyncStreamingToolRunner
+)
+
+# runner is an async iterable of BetaAsyncMessageStream (one per tool loop turn)
+async for message_stream in runner:
+    # message_stream is a BetaAsyncMessageStream for this turn
+    async for event in message_stream:
+        # Forward raw streaming events to SSE queue
+        await _process_streaming_event(event, session)
+    # get accumulated message for turn-level introspection
+    message = await message_stream.get_final_message()
+
+# Get final accumulated message after all turns:
+final_message = runner.until_done()
+```
+
+### 4. Structured Lifecycle Events from Streaming
+
+This replaces the current regex-based keyword heuristics in `_route_stream_json_line`:
+
+```python
+from anthropic.types.beta import (
+    BetaRawContentBlockStartEvent,
+    BetaRawContentBlockDeltaEvent,
+    BetaRawMessageStartEvent,
+    BetaRawMessageStopEvent,
+)
+
+async def _process_streaming_event(event, session: SessionInfo) -> None:
+    if not hasattr(event, "type"):
+        return
+
+    if event.type == "content_block_start":
+        block = event.content_block
+        if block.type == "tool_use":
+            # Real structured tool_start — no keyword guessing
+            step = _tool_name_to_step(block.name)
+            if step:
+                session.current_step = step
+            await _enqueue_event(session, "tool_start", {
+                "tool": block.name,
+                "tool_use_id": block.id,
+                "step": session.current_step,
+            })
+        elif block.type == "text":
+            pass  # text deltas come via content_block_delta
+
+    elif event.type == "content_block_delta":
+        delta = event.delta
+        if delta.type == "text_delta":
+            await _enqueue_event(session, "progress", {
+                "message": delta.text,
+                "step": session.current_step,
+            })
+        elif delta.type == "input_json_delta":
+            # Tool input is being streamed — optional: forward for live tool previews
+            pass
+
+    elif event.type == "message_stop":
+        # Turn complete — check stop_reason on final message
+        pass
+```
+
+### 5. MCP Server Integration
+
+The Client SDK's `tool_runner` accepts **URL-type** MCP servers only (HTTP/SSE endpoints). The existing `.mcp.json` uses `npx mcp-remote` as a stdio proxy to Splunk REST. Two options:
+
+**Option A — Pre-launch mcp-remote proxy, connect via URL:**
+```python
+from anthropic.types.beta import BetaRequestMCPServerURLDefinitionParam
+
+mcp_servers = [
+    BetaRequestMCPServerURLDefinitionParam(
+        name="splunk",
+        type="url",
+        url="http://localhost:3100/sse",   # pre-launched mcp-remote HTTP endpoint
+        authorization_token=None,          # proxy handles auth
+    )
+]
+
+runner = client.beta.messages.tool_runner(
+    model="claude-opus-4-6",
+    max_tokens=8096,
+    system=system_prompt,
+    tools=[read_file, run_bash],           # local Python tools
+    mcp_servers=mcp_servers,              # MCP tools (server-side)
+    messages=[{"role": "user", "content": prompt}],
+    stream=True,
+)
+```
+
+**Option B — Implement Splunk queries directly as `@beta_async_tool` functions (recommended):**
+Skip MCP entirely for Splunk access. The gateway already has `SplunkClient` — wrap its methods as tools directly:
+
+```python
+@beta_async_tool
+async def splunk_run_query(spl: str, earliest: str = "-15m") -> str:
+    """Run a Splunk SPL query and return JSON results.
+
+    Args:
+        spl: The SPL search to execute.
+        earliest: Earliest time bound in Splunk time format.
+    """
+    results = await splunk_client.run_query(spl, earliest=earliest)
+    return json.dumps(results, indent=2)
+```
+
+Option B is simpler (no proxy process to manage), faster (no serialization overhead), and uses the existing `SplunkClient` that's already authenticated and wired into the gateway.
+
+### 6. Cancel / Abort Pattern
+
+```python
+# In SessionInfo, replace asyncio.subprocess.Process with a runner reference:
+@dataclass
+class SessionInfo:
+    ...
+    runner: Any | None = None  # BetaAsyncStreamingToolRunner
+    _runner_task: asyncio.Task | None = None
+
+# In cancel_session:
+async def cancel_session(session_id: str) -> None:
+    session = self.get_session(session_id)
+    if session and session._runner_task:
+        session._runner_task.cancel()
+        try:
+            await session._runner_task
+        except asyncio.CancelledError:
+            pass
+    session.status = WorkflowStatus.CANCELLED
+    await _enqueue_event(session, "error", {"message": "cancelled"})
+```
+
+### 7. Model Configuration
+
+Update `settings.anthropic.model` from legacy values to current IDs:
+
+```python
+# In config.py — replace whatever is current:
+class AnthropicConfig(BaseSettings):
+    api_key: str = Field(..., env="ANTHROPIC_API_KEY")
+    model: str = Field(default="claude-opus-4-6", env="ANTHROPIC_MODEL")
+    #                          ^^^^^^^^^^^^^^^^^ was likely claude-3-5-sonnet-20241022
+```
 
 ---
 
-## What NOT to Add
+## Installation
 
-| Avoid | Why | Use Instead |
-|-------|-----|-------------|
-| `vite-plugin-svgr` | Not needed — Vite 4+ has a built-in `?react` SVG transform; adding the plugin creates redundant config and a plugin dependency | Vite's built-in `import NinjaHero from '@/assets/ninja-hero.svg?react'` |
-| `react-markdown` or any MD renderer | The refined prompt is plain text; no Markdown needed in the overlay | Plain `<p>` with `whitespace-pre-wrap` |
-| WebSocket for the interview | This is request/response (not streaming); REST POST + `fetch` is correct | `fetch()` POST to `/ui/interview` with loading state |
-| SSE for the interview | Same reason as WebSocket — single synchronous call; show a spinner while awaiting | `fetch()` with `useState` loading |
-| Lottie / Rive / Three.js for the ninja | Heavy runtimes for a static hero illustration | Inline SVG via `?react` import |
-| A new Zustand store for interview state | Interview state is ephemeral; scoped to one overlay instance; no cross-component reads | `useState` inside `NinjaInterviewOverlay` |
-| `react-query` / TanStack Query | Overkill for one `fetch()` call; existing codebase uses plain `fetch` with `try/catch` | Plain `fetch` matching the existing pattern in `DashboardsView.tsx` |
-| Pydantic `response_format` strict JSON mode | Not uniformly available; system-prompt JSON instruction + `model_validate` is the established pattern here | System prompt with JSON schema + `InterviewResponse.model_validate` |
-| `anthropic.Anthropic` (sync client) | Gateway is fully async; sync client blocks the event loop | `anthropic.AsyncAnthropic` |
+```bash
+# No new packages required — anthropic 0.86.0 has all needed APIs.
+# Update pyproject.toml version floor:
+# Change: "anthropic>=0.40" → "anthropic>=0.86"
+
+# OPTIONAL: MCP helpers (not required for Option B above)
+pip install "anthropic[mcp]"   # also installs 'mcp' package; Python 3.10+ only
+
+# NOT recommended (subprocess overhead remains):
+# pip install claude-agent-sdk
+```
+
+Update `pyproject.toml`:
+```toml
+dependencies = [
+    "anthropic>=0.86",  # was >=0.40; tool_runner confirmed present in 0.86.0
+    ...
+]
+```
+
+---
+
+## Current Model IDs (Verified April 2026)
+
+| Model API ID | Use Case | Context | Cost |
+|--------------|----------|---------|------|
+| `claude-opus-4-6` | Complex agentic tasks, dashboard building (recommended default) | 1M tokens | $5 / $25 per MTok in/out |
+| `claude-sonnet-4-6` | Balance of speed and intelligence, per-agent use | 1M tokens | $3 / $15 per MTok in/out |
+| `claude-haiku-4-5-20251001` | Fast lightweight tasks (interview endpoint) | 200k tokens | $1 / $5 per MTok in/out |
+
+All three support tool use, streaming, and extended thinking. The old IDs (`claude-3-5-sonnet-20241022`, `claude-3-opus-20240229`) are deprecated — `claude-3-haiku-20240307` retires April 19, 2026.
 
 ---
 
@@ -187,11 +324,23 @@ The `AsyncAnthropic` client is initialized once in the FastAPI `lifespan` and st
 
 | Recommended | Alternative | When to Use Alternative |
 |-------------|-------------|-------------------------|
-| Inline SVG via `?react` import | Static `<img src="ninja.svg">` | If colors are fixed and never need to respond to CSS custom properties or Tailwind utilities |
-| Inline SVG via `?react` import | CSS art | Only for the simplest geometric logos — never for character illustrations |
-| Direct `AsyncAnthropic.messages.create` | `claude` CLI subprocess | Only when the feature needs tool use, multi-turn agent loops, or slash command routing — the build pipeline needs all of these; the interview does not |
-| `useState` local state in overlay | New `interviewStore` Zustand slice | If interview state needed to persist across navigation or be read by multiple components |
-| `claude-3-5-haiku-20241022` | `claude-sonnet-4-5` | If the interview needed complex multi-step reasoning or tool use — unnecessary for structured JSON extraction from a prompt |
+| `@beta_async_tool` + `tool_runner` (Client SDK) | `claude-agent-sdk` `query()` (Agent SDK) | Only if you want built-in Read/Write/Bash/Glob without implementing them. Subprocess overhead remains; less SSE control. |
+| `tool_runner(stream=True)` | Manual tool loop (`while stop_reason == "tool_use"`) | When you need human-in-the-loop approval gates mid-turn (the runner does not support pausing mid-turn for user input without custom wrapper) |
+| Implement Splunk queries as `@beta_async_tool` functions (Option B) | URL-based MCP via `mcp_servers=` (Option A) | Option A when you want to reuse the exact same Splunk MCP tool signatures that the CLI agents currently use, or when the MCP server is already running and proxied |
+| `asyncio.Task.cancel()` for abort | `process.terminate()` (current) | Current approach no longer applies — no subprocess |
+
+---
+
+## What NOT to Use
+
+| Avoid | Why | Use Instead |
+|-------|-----|-------------|
+| `claude-agent-sdk` `query()` for the main workflow runner | Still spawns CLI subprocess internally — same problem as current architecture, different Python API surface | `anthropic.beta_async_tool` + `client.beta.messages.tool_runner(stream=True)` |
+| `@beta_tool` (sync decorator) | Gateway is fully async; sync tools block the uvicorn event loop | `@beta_async_tool` for all tool definitions |
+| `client.messages.create(stream=True)` (non-beta) | Not the beta namespace — does not have `tool_runner`; you'd implement the loop manually | `client.beta.messages.tool_runner(stream=True)` |
+| Deprecated model IDs (`claude-3-5-sonnet-20241022`, `claude-3-haiku-20240307`) | Deprecated as of 2025-2026; `claude-3-haiku-20240307` retires April 19, 2026 | `claude-opus-4-6`, `claude-sonnet-4-6`, `claude-haiku-4-5-20251001` |
+| Stdio-type MCP servers in Client SDK `tool_runner` | `mcp_servers=` parameter only accepts `BetaRequestMCPServerURLDefinitionParam` (type="url") — confirmed in source | Pre-launch mcp-remote as HTTP proxy (Option A) or implement tools directly in Python (Option B, recommended) |
+| `runner.until_done()` for streaming SSE | Blocks until all turns complete — defeats SSE streaming | Iterate `async for message_stream in runner:` and `async for event in message_stream:` |
 
 ---
 
@@ -199,40 +348,25 @@ The `AsyncAnthropic` client is initialized once in the FastAPI `lifespan` and st
 
 | Package | Version | Notes |
 |---------|---------|-------|
-| `framer-motion` | 12.38.0 | Import from `'framer-motion'`, NOT `'framer-motion/react'` — documented pitfall in CLAUDE.md; applies to the interview overlay |
-| `anthropic` (Python) | 0.86.0 | `AsyncAnthropic` is available; `await client.messages.create(model=..., max_tokens=..., system=..., messages=[...])` works |
-| Vite | 8.0.8 | Built-in `?react` SVG transform does not require `vite-plugin-svgr` |
-| Python | 3.11 (gateway) | `async/await` throughout; no `asyncio.timeout` (Python 3.11 added it but use `asyncio.wait_for` for 3.9 compat — documented in gateway memory) |
-
----
-
-## Installation
-
-No new dependencies required.
-
-```bash
-# Frontend — package.json unchanged
-# Verify SVG ?react transform works (no plugin needed):
-# Just use: import NinjaHero from '@/assets/ninja-hero.svg?react'
-
-# Gateway — pyproject.toml unchanged
-# Verify AsyncAnthropic is available:
-python3 -c "from anthropic import AsyncAnthropic; print('ok')"
-```
+| `anthropic` | 0.86.0 | `beta_async_tool`, `beta.messages.tool_runner`, `BetaAsyncStreamingToolRunner`, `BetaRequestMCPServerURLDefinitionParam` confirmed present via package inspection |
+| `anthropic[mcp]` | 0.86.0 | Requires `pip install mcp` (separate); Python 3.10+ — gateway is 3.11, compatible |
+| Python | 3.11 (gateway) | `asyncio.wait_for` used in existing code (memory note: `asyncio.timeout` available in 3.11 but wait_for is safe for 3.9 compat if ever needed) |
+| FastAPI | 0.100+ | No compatibility issues with anthropic beta APIs |
+| `claude-agent-sdk` | latest | Requires Python 3.10+; separate install; NOT recommended for this migration |
 
 ---
 
 ## Sources
 
-- Vite official docs (built-in SVG `?react` transform) — HIGH confidence, applies v4 through v8
-- Framer Motion 12 changelog — `AnimatePresence`, variant patterns — HIGH confidence (v12.38.0 installed)
-- Anthropic Python SDK changelog — `AsyncAnthropic.messages.create` available since 0.5+; confirmed at 0.86.0
-- Project: `apps_source/Splunk_Ninja/ui-src/src/components/workflow/QuestionForm.tsx` — existing Q&A card pattern to reuse
-- Project: `apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` — existing overlay pattern to extend
-- Project: `agent-gateway/src/ui/session.py` — subprocess approach (used for build pipeline, not interview)
-- Project: `agent-gateway/src/agents/data_quality.py` — established `AsyncAnthropic` SDK usage pattern
-- Project: `apps_source/Splunk_Ninja/ui-src/package.json` — confirmed installed versions
+- Official Anthropic docs (live, April 2026): [Tool Runner](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner) — `@beta_tool`/`@beta_async_tool` decorator, `tool_runner()` usage, streaming pattern with `stream=True`, `BetaAsyncStreamingToolRunner` iteration — HIGH confidence
+- Official Anthropic docs (live, April 2026): [Define Tools / Implement Tool Use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use) — tool schema format, `input_examples`, `tool_choice` options — HIGH confidence
+- Official Anthropic docs (live, April 2026): [Models Overview](https://platform.claude.com/docs/en/about-claude/models/overview) — current model API IDs (`claude-opus-4-6`, `claude-sonnet-4-6`, `claude-haiku-4-5-20251001`) and deprecation dates — HIGH confidence
+- Official Claude Agent SDK docs (live, April 2026): [Agent SDK Overview](https://code.claude.com/docs/en/agent-sdk/overview) — `claude-agent-sdk` package details, `query()` / `ClaudeAgentOptions`, confirms subprocess internals, MCP server config for Agent SDK — HIGH confidence
+- Official Claude Agent SDK docs (live, April 2026): [Python API Reference](https://code.claude.com/docs/en/agent-sdk/python) — `ClaudeAgentOptions` fields, message types, session management — HIGH confidence
+- Direct package inspection: `anthropic==0.86.0` installed at `/home/ec2-user/.local/lib/python3.9/site-packages/anthropic/` — confirmed `beta_async_tool`, `beta.messages.tool_runner` signature, `BetaAsyncStreamingToolRunner`, `BetaAsyncToolRunner`, `BetaRequestMCPServerURLDefinitionParam` (URL-only, no stdio) — HIGH confidence
+- Project source: `agent-gateway/src/ui/session.py` — current subprocess architecture, event types, `SessionInfo` dataclass — used to define replacement patterns
 
 ---
-*Stack research for: Ninja AI Interview Overlay (v1.5 milestone)*
+
+*Stack research for: v2.0 Agent SDK Migration — replacing Claude CLI subprocess with Anthropic Client SDK Tool Runner*
 *Researched: 2026-04-13*

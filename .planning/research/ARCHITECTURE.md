@@ -1,512 +1,613 @@
 # Architecture Research
 
-**Domain:** Ninja AI Interview — intercept layer between CreateForm and /ui/run pipeline
+**Domain:** Agent SDK Migration — FastAPI gateway subprocess replacement
 **Researched:** 2026-04-13
-**Confidence:** HIGH — all findings from direct code inspection of session.py, ui/router.py, DashboardsView.tsx, workflowStore.ts, useWorkflowSSE.ts, useSSEStream.ts, CreateForm.tsx
+**Confidence:** HIGH (official SDK docs verified + live source code analysis)
 
 ---
 
-## Existing Architecture (What We Are Integrating Into)
+## Existing Architecture (What Gets Replaced)
 
-### Session Lifecycle (Current)
+### session.py Subprocess Flow
 
 ```
-CreateForm.handleRun()
+POST /ui/run
     │
-    ├─ POST /ui/run  { command, arguments, splunk_user }
-    │       │
-    │       └─ WorkflowSessionManager.create_session(command, arguments)
-    │               │
-    │               ├─ Enforces single-session (409 if one already active)
-    │               └─ asyncio.create_task(_run_agent_task(session))
-    │                       │
-    │                       └─ claude CLI subprocess  (prompt = "/<command> <arguments>")
-    │                               │
-    │                               └─ stdout stream-json → _route_stream_json_line
+    ▼
+WorkflowSessionManager.create_session(command, arguments)
+    │  asyncio.Lock() enforces single session
+    │  asyncio.create_task(_run_agent_task(session, project_root))
+    ▼
+_run_agent_task()
     │
-    └─ GET /ui/stream/{session_id}?token=...   ← EventSource opened by useSSEStream
-            │
-            └─ event_generator() yields format_sse(event)
-                    │
-                    ├─ progress     → updateStep / appendLogLine
-                    ├─ question     → setQuestion (pauses loop via qa_event.wait())
-                    ├─ tool_use     → updateStep / appendLogLine
-                    ├─ heartbeat    → keepalive (no-op in UI)
-                    ├─ complete     → completeSession(output_files)
-                    └─ error        → failSession(message)
+    │  asyncio.create_subprocess_exec(
+    │    "claude", "-p", "/<command> <args>",
+    │    "--verbose", "--output-format", "stream-json",
+    │    "--dangerously-skip-permissions",
+    │    cwd=project_root,
+    │    stdout=PIPE, stdin=PIPE, stderr=PIPE
+    │  )
+    ▼
+_stream_with_watchdog(session.process.stdout, timeout=60)
+    │  yields decoded lines from stdout
+    │  raises asyncio.TimeoutError after 60s silence
+    ▼
+_route_stream_json_line(data: dict, session)
+    │
+    ├── data["type"] == "assistant"
+    │     content[].type == "text"     → "progress" SSE event
+    │                                     keyword scan for step name
+    │     content[].type == "tool_use"
+    │       tool_name == "AskUserQuestion"
+    │         → "question" SSE event
+    │         → session.qa_event.clear()
+    │         → await session.qa_event.wait()   ← blocks readline loop
+    │       other tools → "tool_use" SSE event
+    │                      SUBAGENT_TO_STEP lookup for step detection
+    │                      SCRIPT_TO_STEP lookup for Bash calls
+    │
+    └── data["type"] == "result"
+          is_error=True  → "error" SSE event
+          is_error=False → "complete" SSE event
+                           extract output_files with regex
+
+inject_answer(session_id, tool_use_id, answer)
+    │  writes tool_result JSON to session.process.stdin
+    │  session.qa_event.set()    ← resumes readline loop
+    ▼
 ```
 
-### DashboardsView State Machine (Current)
+### What Works / What Hurts
+
+| Mechanism | Status | Problem |
+|-----------|--------|---------|
+| Single-session lifecycle | Works | No changes needed |
+| `asyncio.create_task` for background execution | Works | No changes needed |
+| `_stream_with_watchdog` | Works but fragile | Raw process I/O management, 60s heuristic timeout |
+| `_route_stream_json_line` keyword heuristics | Works but inaccurate | Step detection via text scanning produces false positives |
+| `inject_answer` → subprocess stdin write | Works but brittle | Writing raw JSON bytes to stdin is undocumented protocol |
+| `session.qa_event` asyncio.Event gate | Works | Replaced by SDK's `can_use_tool` callback suspension |
+| `_FILE_PATH_RE` output file extraction | Works | Preserved unchanged |
+| HEC dual-write in `_enqueue_event` | Works | Unchanged |
+
+---
+
+## Target Architecture (After Migration)
+
+### SDK Query as Drop-in for Subprocess
 
 ```
-pageState:  'grid'  ──onSelect──►  'form'  ──handleRun──►  'running'
-                                     ▲                           │
-                                     └────── reset() ────────────┘
-```
+POST /ui/run
+    │
+    ▼
+WorkflowSessionManager.create_session(command, arguments)   (unchanged interface)
+    │  asyncio.create_task(_run_agent_task(session, project_root))
+    ▼
+_run_agent_task()   (REWRITTEN)
+    │
+    │  system_prompt = _load_agent_system_prompt(project_root, session.command)
+    │  subagents    = _load_subagent_definitions(project_root)
+    │  mcp_config   = _load_mcp_config(project_root)
+    │
+    │  options = ClaudeAgentOptions(
+    │    system_prompt=system_prompt,
+    │    cwd=project_root,
+    │    allowed_tools=["Bash","Read","Write","Edit","Glob","Grep",
+    │                   "Agent","AskUserQuestion"],
+    │    permission_mode="bypassPermissions",
+    │    can_use_tool=_make_qa_handler(session),
+    │    hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])]},
+    │    agents=subagents,
+    │    mcp_servers=mcp_config,
+    │  )
+    │
+    │  async for message in query(
+    │      prompt=f"/{session.command} {session.arguments}",
+    │      options=options
+    │  ):
+    ▼
+_route_sdk_message(message, session)   (NEW — replaces _route_stream_json_line)
+    │
+    ├── isinstance(AssistantMessage)
+    │     isinstance(TextBlock)   → "progress" SSE event
+    │                                step from parent_tool_use_id (not keyword scan)
+    │     isinstance(ToolUseBlock)
+    │       block.name == "Agent"   → "agent_start" SSE event
+    │                                  session.current_step updated from subagent name
+    │       other tools             → "tool_start" SSE event
+    │                                  session.pending_tools[block.id] = block.name
+    │
+    ├── isinstance(UserMessage)
+    │     isinstance(ToolResultBlock) → "tool_end" SSE event
+    │                                    pop from session.pending_tools
+    │
+    └── isinstance(ResultMessage)
+          is_error=True  → "error" SSE event
+          is_error=False → "complete" SSE event (enriched: tokens, cost, duration_ms)
 
-- `pageState` is local `useState` in `DashboardsView` (not in workflowStore)
-- `phase` in workflowStore tracks execution state: `idle | running | paused | complete | error`
-- During `'running'`: the form is rendered with `blur-sm brightness-50 pointer-events-none`; the running overlay is `absolute inset-0 z-20`
-- The form stays mounted in DOM throughout the running state — this is deliberate (form state preserved)
+_make_qa_handler(session) → async can_use_tool callback
+    │  fires when SDK calls AskUserQuestion
+    │
+    │  session.status = PAUSED_FOR_QUESTION
+    │  session.qa_future = asyncio.Future()
+    │  _enqueue_event(session, "question", {...})
+    │  answer = await session.qa_future    ← blocks SDK loop
+    │  session.status = RUNNING
+    │  return PermissionResultAllow(updated_input={questions, answers})
 
-### WorkflowSessionManager Constraints
-
-- **Single active session**: `_session` is one slot. A second `create_session()` while one is RUNNING or PAUSED_FOR_QUESTION raises HTTP 409.
-- **Session ID is the SSE key**: stream URL is `/ui/stream/{session_id}`. The same manager holds the session until explicitly cleaned.
-- **Q&A gate**: `AskUserQuestion` tool use causes `_run_agent_task` to block on `await session.qa_event.wait()`. `inject_answer()` writes the tool_result to subprocess stdin and calls `session.qa_event.set()` to resume.
-- **Terminal states vacate the slot**: Once a session reaches COMPLETE, ERROR, or CANCELLED, `get_active_session()` returns None. The next `create_session()` succeeds.
-
-### SessionInfo Fields (Relevant to v1.5 Extension)
-
-```python
-@dataclass
-class SessionInfo:
-    session_id: str
-    command: str         # e.g. "dash:studio:create" or "__interview__"
-    arguments: str       # raw args string
-    status: WorkflowStatus  # RUNNING | PAUSED_FOR_QUESTION | COMPLETE | ERROR | CANCELLED
-    process: asyncio.subprocess.Process | None
-    event_queue: asyncio.Queue
-    event_buffer: deque          # maxlen=500, replay on reconnect
-    event_counter: int
-    qa_event: asyncio.Event      # cleared on question, set on answer
-    pending_question: dict | None
-    finished_at: datetime | None
-    output_files: list[str]
-    error_message: str | None
-    current_step: str | None
-    splunk_user: str
+inject_answer(session_id, tool_use_id, answer)   (SIMPLIFIED)
+    │  session.qa_future.set_result(answer_dict)
+    ▼
+SDK loop resumes, Claude receives answers
 ```
 
 ---
 
-## Recommended Interview Architecture
+## Component Mapping: Old → New
 
-### Core Decision: Separate /ui/interview Endpoint, Same WorkflowSessionManager Slot
+### What Gets Deleted
 
-The interview runs a different subprocess (a lightweight refinement agent prompt, not a `/dash:studio:create` command). It needs its own session with its own SSE stream.
+| Old Component | Reason |
+|---------------|--------|
+| `_stream_with_watchdog()` | SDK manages process I/O and its own timeout |
+| `_route_stream_json_line()` | Replaced by `_route_sdk_message()` |
+| `session.process: asyncio.subprocess.Process` | No subprocess handle; SDK owns the process |
+| `session.qa_event: asyncio.Event` | Replaced by `session.qa_future: asyncio.Future` |
+| `SUBAGENT_TO_STEP` keyword dict (heuristic half) | Step detection now uses `parent_tool_use_id` |
+| `SCRIPT_TO_STEP` keyword dict | Bash tool calls have `block.name == "Bash"` — no pattern matching needed |
+| Raw JSON stdin write in `inject_answer` | Replaced by `session.qa_future.set_result()` |
 
-The correct integration point is a new `/ui/interview` endpoint that calls `WorkflowSessionManager.create_session()` with `mode="interview"` and a specially constructed prompt. The single-session enforcement is preserved: the interview session occupies the one slot. Once it reaches COMPLETE and vacates, the build `POST /ui/run` succeeds immediately.
+### What Gets Added to `session.py`
 
-**Why not reuse /ui/run for interview:**
-1. The `/ui/run` endpoint validates the command name against the introspected command catalog (T-02-08). An interview is not a slash command — there is no `.claude/commands/interview.md`.
-2. The `_run_agent_task` builds the prompt as `/<command> <arguments>`. For the interview we need a direct prompt to a refinement agent, not a slash command invocation.
-3. The interview's terminal event is `interview_complete` with a structured payload (`refined_prompt`, `understanding`) — distinct from the build pipeline's `complete` event with `output_files`. Reusing the same stream type forces the UI to infer which mode is active from event content.
+| New Component | Purpose |
+|---------------|---------|
+| `_route_sdk_message(message, session)` | Routes typed SDK messages to SSE events |
+| `_make_qa_handler(session)` | Factory returning `can_use_tool` callback for SDK options |
+| `_dummy_hook()` | Required SDK workaround to keep stream open for `can_use_tool` |
+| `_load_agent_system_prompt(project_root, command)` | Reads `.claude/agents/*.md` body as system prompt |
+| `_load_subagent_definitions(project_root)` | Builds `dict[str, AgentDefinition]` from markdown files |
+| `_load_mcp_config(project_root)` | Reads `.mcp.json` for MCP server config |
+| `session.qa_future: asyncio.Future | None` | Replaces qa_event for SDK suspension |
+| `session.sdk_task: asyncio.Task | None` | Task handle for cancellation |
+| `session.pending_tools: dict[str, str]` | Maps `tool_use_id → tool_name` for `tool_end` events |
 
-**Why not a separate InterviewSessionManager:**
-A second manager would allow an interview and a build to run simultaneously (if the UI allows it). This creates an edge case where two Claude subprocesses run concurrently consuming resources. The single-slot invariant in `WorkflowSessionManager` correctly serializes them. The interview completes, then the build starts — a clean serial handoff.
+### What Is Unchanged
 
-### Minimal Extension to SessionInfo
-
-```python
-# agent-gateway/src/ui/session.py
-
-from typing import Literal
-
-@dataclass
-class SessionInfo:
-    ...existing fields unchanged...
-    mode: Literal["build", "interview"] = "build"   # NEW
-```
-
-The `mode` field determines behavior only in the terminal `result` handler inside `_route_stream_json_line`:
-
-```python
-elif msg_type == "result":
-    if session.mode == "interview":
-        # Parse structured output from refinement agent result text
-        # Emit interview_complete event instead of complete
-        refined = _extract_refined_prompt(data.get("result", ""))
-        session.status = WorkflowStatus.COMPLETE
-        await _enqueue_event(session, "interview_complete", {
-            "refined_prompt": refined["prompt"],
-            "understanding": refined["understanding"],
-        })
-    else:
-        # Existing build path — unchanged
-        result_text = data.get("result", "")
-        session.output_files = _FILE_PATH_RE.findall(result_text)
-        session.status = WorkflowStatus.COMPLETE
-        await _enqueue_event(session, "complete", {
-            "output_files": session.output_files,
-            "result": result_text,
-            "step": session.current_step,
-        })
-```
-
-All non-terminal event routing (`progress`, `question`, `tool_use`) is mode-agnostic and flows through the same code path unchanged. The interview's `AskUserQuestion` tool uses the same `qa_event` gate mechanism.
-
-### Updated DashboardsView State Machine
-
-```
-pageState:  'grid'  ──onSelect──►  'form'  ──"Review with Ninja"──►  'interviewing'  (NEW)
-                                     │                                      │
-                                     │ "Build Directly"                     │ interview_complete
-                                     │                                      ▼
-                                     └────────────────────────────────►  'running'
-                                                                            │
-                                                                            └─ POST /ui/run (refined prompt)
-```
-
-`pageState` gains a fourth value: `'interviewing'`.
-
-During `'interviewing'` the form is blurred and dimmed (same `blur-sm brightness-50 pointer-events-none` pattern as `'running'`). The `NinjaInterviewOverlay` component renders as the `absolute inset-0 z-20` overlay.
-
-The `CreateForm` gains a second action button alongside the existing "Build Dashboard": "Review with Ninja" as the primary CTA, "Build Directly" as a secondary text link. `onRun` prop is preserved for the direct path; a new `onInterview` prop handles the interview path.
+| Component | Notes |
+|-----------|-------|
+| `WorkflowSessionManager` (interface) | `create_session()`, `cancel_session()`, `inject_answer()`, `get_session()`, `get_active_session()`, `get_events_after()` — same signatures |
+| `SessionInfo` (most fields) | `session_id`, `command`, `arguments`, `started_at`, `status`, `event_queue`, `event_buffer`, `event_counter`, `pending_question`, `finished_at`, `output_files`, `error_message`, `current_step`, `splunk_user` |
+| `_enqueue_event()` | Unchanged — HEC dual-write, event construction, buffering |
+| `format_sse()` | Unchanged — RFC 8895 SSE framing |
+| `_cleanup()` | Minor: clear `sdk_task` instead of terminating `process` |
+| `router.py` | All endpoints unchanged except `/ui/answer` body type evolves |
+| `introspect.py` | Unchanged — also extended to extract markdown body for `system_prompt` |
+| `interview.py` | Unchanged — direct AsyncAnthropic call |
+| `main.py` | Minor: remove `asyncio.subprocess` import; add `claude_agent_sdk` import |
 
 ---
 
-## System Overview
+## New SSE Event Schema
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         Browser (Splunk Web)                         │
-├─────────────────────────────────────────────────────────────────────┤
-│   DashboardsView  (pageState: grid / form / interviewing / running)  │
-│                                                                       │
-│  ┌── form ────────────────────────────────────────────────────────┐  │
-│  │ CreateForm                                                      │  │
-│  │   "Review with Ninja" → handleInterviewStart()                 │  │
-│  │   "Build Directly"   → handleBuild()                           │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-│                                                                       │
-│  ┌── interviewing overlay (absolute inset-0 z-20) ────────────────┐  │
-│  │ NinjaInterviewOverlay                                           │  │
-│  │   UnderstandingCard  (streams progress events)                  │  │
-│  │   ClarifyingQuestionPanel  (renders question events)            │  │
-│  │   RefinedPromptCard  (shown on interview_complete event)        │  │
-│  │     "Build Dashboard" → handleBuild(refinedPrompt)             │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-│                                                                       │
-│  ┌── running overlay (absolute inset-0 z-20) ─────────────────────┐  │
-│  │ PipelineDAG / QuestionForm / LogPanel / AbortButton / OutputCard│  │
-│  └────────────────────────────────────────────────────────────────┘  │
-├─────────────────────────────────────────────────────────────────────┤
-│  workflowStore (Zustand)     interviewStore (Zustand — NEW)          │
-│  phase / sessionId / steps   phase / sessionId / refinedPrompt       │
-│  logLines / currentQuestion  understanding / currentQuestion         │
-├─────────────────────────────────────────────────────────────────────┤
-│  useWorkflowSSE              useInterviewSSE  (NEW)                  │
-│  → workflowStore             → interviewStore                        │
-└──────────────────────────────────┬──────────────────────────────────┘
-                                   │ REST + SSE
-┌─────────────────────────────────────────────────────────────────────┐
-│  FastAPI Gateway (port 8443)                                         │
-│                                                                       │
-│  EXISTING (unchanged):                                                │
-│    POST /ui/run                → WorkflowSessionManager.create_session(mode="build")   │
-│    GET  /ui/stream/{id}        → SSE build events                    │
-│    POST /ui/answer/{id}        → inject_answer()                     │
-│    POST /ui/cancel/{id}        → cancel_session()                    │
-│                                                                       │
-│  NEW:                                                                 │
-│    POST /ui/interview          → WorkflowSessionManager.create_session(mode="interview") │
-│    GET  /ui/interview-stream/{id}  → SSE interview events            │
-│    POST /ui/interview/{id}/answer  → inject_answer() (same impl)     │
-│    POST /ui/interview/{id}/cancel  → cancel_session() (same impl)    │
-│                                                                       │
-│  WorkflowSessionManager (one instance, one slot, serves both modes)  │
-│  SessionInfo: adds mode: Literal["build","interview"]                 │
-│  _route_stream_json_line: branches on mode at result handler         │
-└─────────────────────────────────────────────────────────────────────┘
-```
+The SDK provides structured lifecycle events that eliminate heuristic step detection. New event types are added; existing types are preserved for backward compatibility.
 
----
+### Existing Event Types (Preserved, May Gain Fields)
 
-## Component Boundaries
+| Event Type | Shape Change |
+|------------|-------------|
+| `progress` | Gains `agent: str | null` field — which subagent emitted the text |
+| `tool_use` | **Renamed** to `tool_start` (new name); old `tool_use` name kept as alias during transition |
+| `question` | Unchanged |
+| `complete` | Gains `tokens_in`, `tokens_out`, `cost_usd`, `duration_ms` from `ResultMessage` |
+| `error` | Unchanged |
+| `heartbeat` | Unchanged |
 
-### New Gateway Changes
-
-| Component | Change | File |
-|-----------|--------|------|
-| `SessionInfo` | Add `mode: Literal["build","interview"] = "build"` field | `agent-gateway/src/ui/session.py` |
-| `_route_stream_json_line` | Branch at `msg_type == "result"` on `session.mode`; emit `interview_complete` when `mode="interview"` | `agent-gateway/src/ui/session.py` |
-| `WorkflowSessionManager.create_session()` | Accept optional `mode` parameter, store on `SessionInfo` | `agent-gateway/src/ui/session.py` |
-| `InterviewRequest` model | `{ prompt, app, theme, splunk_user }` — note: not a `command` string | `agent-gateway/src/ui/router.py` |
-| `POST /ui/interview` | Constructs the refinement agent prompt, calls `create_session(mode="interview")`, returns `{ session_id, status }` | `agent-gateway/src/ui/router.py` |
-| `GET /ui/interview-stream/{session_id}` | Same `event_generator()` pattern as `/ui/stream/{id}` — reuse the same generator function | `agent-gateway/src/ui/router.py` |
-| `POST /ui/interview/{session_id}/answer` | Calls `inject_answer()` — identical to existing answer endpoint | `agent-gateway/src/ui/router.py` |
-| `POST /ui/interview/{session_id}/cancel` | Calls `cancel_session()` — identical to existing cancel endpoint | `agent-gateway/src/ui/router.py` |
-
-The `/ui/interview-stream/{id}` and `/ui/stream/{id}` endpoints can share the same `event_generator()` generator function (extracted into a helper). The only difference between them is which session ID they look up — both use `WorkflowSessionManager.get_session()`.
-
-### New React Components
-
-| Component | Responsibility | File |
-|-----------|---------------|------|
-| `NinjaInterviewOverlay` | Container; renders hero illustration + three sub-panels based on interview phase; shows abort button | `src/components/interview/NinjaInterviewOverlay.tsx` |
-| `UnderstandingCard` | Streams and displays the agent's structured parse of the prompt (data source intent, metrics, layout); driven by `progress` events | `src/components/interview/UnderstandingCard.tsx` |
-| `ClarifyingQuestionPanel` | Renders clarifying questions as button options + free-text fallback; shown on `question` event; posts answers to `/ui/interview/{id}/answer` | `src/components/interview/ClarifyingQuestionPanel.tsx` |
-| `RefinedPromptCard` | Editable textarea pre-filled with `refined_prompt` from `interview_complete` event; "Build Dashboard" button calls `handleBuild(refinedPrompt)` | `src/components/interview/RefinedPromptCard.tsx` |
-| `useInterviewSSE` | Hook subscribing to `/ui/interview-stream/{session_id}`; routes interview-specific events into `interviewStore` | `src/hooks/useInterviewSSE.ts` |
-
-### New Store: interviewStore
+### New Event Types
 
 ```typescript
-// src/stores/interviewStore.ts
+// agent_start — a named subagent began executing (Agent tool invoked)
+{
+  id: number,
+  type: "agent_start",
+  session_id: string,
+  ts: number,
+  step: string,          // canonical pipeline step name
+  agent: string,         // subagent name, e.g. "Dashboard Builder"
+  tool_use_id: string,   // Agent tool invocation ID (parent_tool_use_id for child msgs)
+}
 
-type InterviewPhase = 'idle' | 'streaming' | 'questioning' | 'approving' | 'cancelled'
+// agent_complete — a named subagent finished (ToolResultBlock for Agent tool)
+{
+  id: number,
+  type: "agent_complete",
+  session_id: string,
+  ts: number,
+  step: string,
+  agent: string,
+  tool_use_id: string,
+  summary: string,       // first 200 chars of agent result
+}
 
-interface InterviewState {
-  phase: InterviewPhase
-  sessionId: string | null
-  understanding: string        // accumulated progress text
-  currentQuestion: QuestionPayload | null
-  refinedPrompt: string | null
+// tool_start — a tool invocation began
+{
+  id: number,
+  type: "tool_start",
+  session_id: string,
+  ts: number,
+  step: string | null,
+  tool: string,           // "Bash", "Read", "Write", etc.
+  input: string,          // str(block.input)[:200]
+  tool_use_id: string,
+  parent_tool_use_id: string | null,   // which subagent owns this tool call
+}
 
-  // Actions
-  startInterview: (sessionId: string) => void
-  appendUnderstanding: (text: string) => void
-  setQuestion: (q: QuestionPayload | null) => void
-  setRefinedPrompt: (prompt: string, understanding: string) => void
-  cancelInterview: () => void
-  reset: () => void
+// tool_end — a tool invocation completed
+{
+  id: number,
+  type: "tool_end",
+  session_id: string,
+  ts: number,
+  step: string | null,
+  tool: string,
+  tool_use_id: string,
+  output: string,         // str(result_content)[:200]
+  is_error: boolean,
 }
 ```
 
-**Why a separate store rather than extending workflowStore:**
-The interview state has a different shape (no pipeline steps, no per-agent logs, no output files). It is ephemeral — discarded completely when the build starts. Extending `workflowStore` would require conditional rendering based on which "mode" the store is in. A separate store keeps both stores single-purpose and avoids adding dead fields to the session state during the build phase.
+### React Frontend Impact
+
+The `useWorkflowSSE` hook must handle the new event types. The PipelineDAG can now transition nodes based on `agent_start` / `agent_complete` events with zero heuristics.
+
+| Old heuristic | New deterministic source |
+|---------------|--------------------------|
+| `step` keyword in `progress.message` | `agent_start.step` (from `SUBAGENT_TO_STEP[block.input.subagent_type]`) |
+| Script name in `tool_use.input` | `tool_start.tool == "Bash"` + `tool_start.step` already set |
+| Tool name in `tool_use.tool` | `tool_start.tool` — same field, always accurate |
 
 ---
 
-## SSE Event Types: Interview Stream
+## Key SDK Mechanics (Verified from Official Docs)
 
-The interview session emits the following events over `/ui/interview-stream/{id}`:
+### Agent SDK Architecture
 
-| Event Type | When | Payload |
-|------------|------|---------|
-| `progress` | Agent composing understanding card | `message: string` |
-| `question` | Agent needs clarification | `tool_use_id: string, questions: QuestionPayload[]` (same structure as existing Q&A) |
-| `interview_complete` | Agent finished refinement | `refined_prompt: string, understanding: string` |
-| `error` | Agent failed or timed out | `message: string` |
-| `heartbeat` | 15s keepalive | (same as existing) |
+The Agent SDK (`claude-agent-sdk`, pip installable) is a programmatic wrapper around the Claude Code CLI — it spawns the CLI internally, not the raw Anthropic Messages API. This means:
 
-`interview_complete` is a new event type. It is emitted only from `mode="interview"` sessions. The `useInterviewSSE` hook handles it and calls `interviewStore.setRefinedPrompt(refined_prompt, understanding)`, transitioning the interview phase to `'approving'`. The `NinjaInterviewOverlay` then shows `RefinedPromptCard`.
+- The same `.claude/agents/*.md` agent files the CLI reads are available to the SDK
+- `setting_sources=["project"]` tells the SDK to load `.mcp.json`, `CLAUDE.md`, and `.claude/agents/*.md` automatically — this is the path of least resistance
+- The SDK emits typed Python objects; the raw subprocess stdout is not accessible to the caller
 
-The existing `useSSEStream` hook is reused unchanged inside `useInterviewSSE` — the only difference is the URL (`/ui/interview-stream/{id}` vs `/ui/stream/{id}`) and the event dispatch target (`interviewStore` vs `workflowStore`).
+### can_use_tool + PreToolUse Hook Requirement
 
----
-
-## Data Flow: Full Interview + Build Sequence
-
-```
-User fills CreateForm (prompt text, app, theme selections)
-    │
-    └─ clicks "Review with Ninja"
-            │
-            └─ DashboardsView.handleInterviewStart(prompt, app, theme)
-                    │
-                    ├─ interviewStore.startInterview(sessionId) [after POST response]
-                    ├─ setPageState('interviewing')
-                    └─ POST /ui/interview { prompt, app, theme, splunk_user }
-                            │
-                            └─ Gateway: WorkflowSessionManager.create_session(
-                                            command="__interview__",
-                                            arguments=<constructed refinement prompt>,
-                                            mode="interview"
-                                        )
-                                    │
-                                    └─ claude CLI subprocess spawned with refinement prompt
-                                            │
-                                            ├─ SSE: progress events
-                                            │       └─ useInterviewSSE → interviewStore.appendUnderstanding()
-                                            │               └─ UnderstandingCard streams in
-                                            │
-                                            ├─ SSE: question event (optional)
-                                            │       └─ useInterviewSSE → interviewStore.setQuestion()
-                                            │               └─ ClarifyingQuestionPanel shown
-                                            │                       │
-                                            │                       └─ User answers
-                                            │                               └─ POST /ui/interview/{id}/answer
-                                            │                                       └─ inject_answer() resumes subprocess
-                                            │
-                                            └─ SSE: interview_complete { refined_prompt, understanding }
-                                                    │
-                                                    └─ interviewStore.setRefinedPrompt(refined_prompt)
-                                                            └─ phase → 'approving'
-                                                                    └─ RefinedPromptCard shown (editable)
-                                                                            │
-                                                                            └─ User clicks "Build Dashboard"
-                                                                                    │
-                                                                                    └─ handleBuild(editedRefinedPrompt)
-                                                                                            │
-                                                                                            ├─ interviewStore.reset()
-                                                                                            ├─ setPageState('running')
-                                                                                            └─ POST /ui/run {
-                                                                                                 command: 'dash:studio:create',
-                                                                                                 arguments: editedRefinedPrompt
-                                                                                                   + ' --app X --theme Y',
-                                                                                                 splunk_user
-                                                                                               }
-                                                                                                    │
-                                                                                                    └─ Existing pipeline SSE + DAG
-```
-
----
-
-## State Transitions: DashboardsView
-
-```typescript
-// pageState: 'grid' | 'form' | 'interviewing' | 'running'
-
-// Existing paths (preserved):
-onSelect(command)   → setPageState('form')
-handleBuild(args)   → POST /ui/run → setPageState('running')
-reset()             → setPageState('form')
-
-// New paths:
-handleInterviewStart(prompt, app, theme) → POST /ui/interview → setPageState('interviewing')
-handleBuild(refinedPrompt)               → POST /ui/run       → setPageState('running')
-handleInterviewCancel()                  → POST /ui/interview/{id}/cancel
-                                         → interviewStore.reset()
-                                         → setPageState('form')
-
-// Interview complete → build:
-// Triggered by RefinedPromptCard "Build Dashboard" button
-// interviewStore session is already COMPLETE (vacated slot) before POST /ui/run
-```
-
----
-
-## Gateway: Interview Prompt Construction
-
-The `/ui/interview` endpoint does not invoke a slash command. It constructs a direct prompt for a lightweight refinement agent and passes it to `create_session` as the `arguments` string with a dummy `command`:
+**Critical:** In Python, `can_use_tool` requires a `PreToolUse` hook returning `{"continue_": True}` to keep the stream open. Without this hook, the stream closes before the callback fires. This is a confirmed SDK quirk, not optional.
 
 ```python
-class InterviewRequest(BaseModel):
-    prompt: str         # user's raw description
-    app: str = ""       # selected app (for context)
-    theme: str = ""     # selected theme (for context)
-    splunk_user: str = ""
+async def _dummy_hook(input_data, tool_use_id, context):
+    return {"continue_": True}
 
-@ui_router.post("/ui/interview", dependencies=[Depends(_verify_ui_token)])
-async def start_interview(body: InterviewRequest, request: Request) -> dict:
-    manager = request.app.state.session_manager
-
-    refinement_prompt = _build_interview_prompt(body.prompt, body.app, body.theme)
-
-    session = await manager.create_session(
-        command="__interview__",
-        arguments=refinement_prompt,
-        mode="interview",
-        splunk_user=body.splunk_user,
-    )
-    return {"session_id": session.session_id, "status": session.status.value}
+options = ClaudeAgentOptions(
+    can_use_tool=_qa_handler,
+    hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])]},
+)
 ```
 
-The `command` validation in `POST /ui/run` checks the command against `app.state.commands`. The `/ui/interview` endpoint bypasses this validation entirely (it does not call `/ui/run`). The `__interview__` sentinel never touches the command catalog.
+### AskUserQuestion Answer Format
 
-`_run_agent_task` builds the subprocess prompt as `f"/{session.command} {session.arguments}"`. For interview sessions this produces `/__interview__ <refinement_prompt>`, which is not a valid slash command. The claude CLI in `-p` mode with `--output-format stream-json` will treat this as a plain message to the default agent — the refinement prompt is the full instruction.
+When `can_use_tool` is called for `AskUserQuestion`, the `input_data` contains:
 
-Alternatively: the interview agent can be defined as a proper subagent in `.claude/agents/interview-agent.md` and invoked with the `--agent` flag or via a lightweight slash command. Either works; the key constraint is that `_run_agent_task` constructs the prompt as a string passed to `-p`, so the agent's instructions must be embedded in that string or referenced via an existing mechanism the CLI accepts.
+```json
+{
+  "questions": [
+    {
+      "question": "Which index should I use?",
+      "header": "Index",
+      "options": [{"label": "main", "description": "Main index"}, ...],
+      "multiSelect": false
+    }
+  ]
+}
+```
+
+The callback must return `PermissionResultAllow` with:
+
+```python
+PermissionResultAllow(updated_input={
+    "questions": input_data["questions"],   # pass through original
+    "answers": {
+        "Which index should I use?": "main",   # question.text → selected label
+    }
+})
+```
+
+This is **different** from the current `inject_answer` which takes a single `answer: str`. The `POST /ui/answer` endpoint body must evolve: `answer: str` → `answers: dict[str, str]`. This is the only breaking change to the REST API.
+
+### Subagent Attribution via parent_tool_use_id
+
+Messages emitted from within a subagent's execution have `message.parent_tool_use_id` set to the `id` of the `Agent` tool_use block that spawned the subagent. This allows:
+
+1. Accurate step attribution: map `parent_tool_use_id → subagent name` via `session.active_agents: dict[str, str]` (key: tool_use_id, value: agent name)
+2. Structured `agent_complete` events when a `ToolResultBlock` with `tool_use_id` matching a known Agent invocation arrives in a `UserMessage`
+
+### Agent Definitions from Markdown Files
+
+The programmatic `agents={}` parameter in `ClaudeAgentOptions` accepts `AgentDefinition` objects with `description`, `prompt`, `tools`, and `model`. These map directly to the YAML frontmatter + body of `.claude/agents/*.md` files.
+
+The existing `introspect.py` parser already extracts the frontmatter. It needs a one-line extension to also return the body (everything after the closing `---`):
+
+```python
+fm_match = re.match(r"^---\n(.*?)\n---\n(.*)", content, re.DOTALL)
+frontmatter_text, body = fm_match.group(1), fm_match.group(2).strip()
+```
+
+The `body` becomes `AgentDefinition.prompt`. The markdown `tools:` list in frontmatter (multi-line YAML array) becomes `AgentDefinition.tools`. The `model:` value becomes `AgentDefinition.model`.
+
+**Important:** When `setting_sources=["project"]` is set, the SDK loads `.claude/agents/*.md` files automatically. Programmatically passing `agents={}` takes precedence over filesystem-based agents with the same name. Either approach works — setting_sources is simpler; explicit `agents={}` gives more control.
+
+### Cancellation
+
+The `ClaudeSDKClient.interrupt()` method handles mid-stream cancellation for the stateful client. For the `query()` function (which the migration uses), cancellation is via `asyncio.Task.cancel()`:
+
+```python
+# In _run_agent_task: store task reference
+session.sdk_task = asyncio.current_task()
+
+# In cancel_session():
+if session.sdk_task and not session.sdk_task.done():
+    session.sdk_task.cancel()
+# Also resolve any pending Q&A future to unblock can_use_tool
+if session.qa_future and not session.qa_future.done():
+    session.qa_future.cancel()
+```
+
+---
+
+## Data Flow: Complete Session Lifecycle
+
+### Happy Path
+
+```
+POST /ui/run { command: "dash:studio:create", arguments: "...", splunk_user: "admin" }
+    │
+    ▼
+create_session() → session = SessionInfo(session_id=uuid, ...)
+asyncio.create_task(_run_agent_task(session, project_root))
+→ returns { session_id, status: "running" }
+
+─── background task ──────────────────────────────────────────────────
+_run_agent_task:
+  1. Load system_prompt from command → agent markdown mapping
+  2. Load subagent definitions from .claude/agents/*.md
+  3. Build ClaudeAgentOptions with can_use_tool=_make_qa_handler(session)
+  4. call query(prompt="/<command> <args>", options=options)
+
+  SDK emits AssistantMessage { content: [ToolUseBlock(name="Agent", input={subagent_type: "Dashboard Builder", ...})], ... }
+    → _route_sdk_message → "agent_start" event { step: "Builder", agent: "Dashboard Builder", tool_use_id: "tu_xxx" }
+    → session.current_step = "Builder"
+    → session.active_agents["tu_xxx"] = "Dashboard Builder"
+
+  SDK emits AssistantMessage { parent_tool_use_id: "tu_xxx", content: [ToolUseBlock(name="Bash", ...)] }
+    → _route_sdk_message → "tool_start" event { step: "Builder", tool: "Bash", tool_use_id: "tu_yyy" }
+    → session.pending_tools["tu_yyy"] = "Bash"
+
+  SDK emits UserMessage { content: [ToolResultBlock(tool_use_id: "tu_yyy", content: "...output...")] }
+    → _route_sdk_message → "tool_end" event { tool: "Bash", tool_use_id: "tu_yyy", output: "...", is_error: false }
+    → pop session.pending_tools["tu_yyy"]
+
+  ... more tool_start/tool_end cycles ...
+
+  SDK emits UserMessage { content: [ToolResultBlock(tool_use_id: "tu_xxx", content: "...agent result...")] }
+    → "tu_xxx" found in session.active_agents → "agent_complete" event { step: "Builder", agent: "Dashboard Builder" }
+    → pop session.active_agents["tu_xxx"]
+
+  ... more agent_start/agent_complete cycles (Optimizer, Viz Tuner, Theme Builder, Validator) ...
+
+  SDK emits ResultMessage { is_error: false, result: "...", total_cost_usd: 0.12, duration_ms: 45000, usage: {...} }
+    → _route_sdk_message → "complete" event { output_files: [...], tokens_in: ..., tokens_out: ..., cost_usd: ..., duration_ms: ... }
+    → session.status = COMPLETE
+
+─── client SSE stream ────────────────────────────────────────────────
+GET /ui/stream/{session_id}
+    event_generator() awaits event_queue.get()
+    yields format_sse(event) for each event above
+    terminates when event.type == "complete" or "error"
+```
+
+### Q&A Suspension/Resume
+
+```
+SDK calls AskUserQuestion tool
+    │
+    ▼
+can_use_tool callback fires (inside SDK's async generator, blocks the loop)
+    │  session.status = PAUSED_FOR_QUESTION
+    │  session.qa_future = asyncio.Future()
+    │  await _enqueue_event(session, "question", { questions: [...] })
+    │  answer_dict = await session.qa_future     ← SDK loop suspended here
+    ▼
+SSE "question" event → React UI → question overlay shown
+
+User submits answers
+POST /ui/answer/{session_id} { tool_use_id: "...", answers: {"Q?": "Option A"} }
+    │
+    ▼
+inject_answer() → session.qa_future.set_result(answers)
+
+can_use_tool callback resumes
+    │  session.status = RUNNING
+    │  return PermissionResultAllow(updated_input={ questions, answers })
+    ▼
+SDK passes answers to Claude → agent loop continues
+```
+
+---
+
+## Recommended File Structure After Migration
+
+```
+agent-gateway/src/ui/
+├── session.py              # REWRITTEN — SDK query, typed event routing
+│   ├── WorkflowSessionManager    # unchanged public interface
+│   ├── SessionInfo               # process field removed, qa_future/sdk_task/pending_tools added
+│   ├── _run_agent_task()         # now calls claude_agent_sdk.query()
+│   ├── _route_sdk_message()      # NEW — typed message → SSE event routing
+│   ├── _make_qa_handler()        # NEW — factory for can_use_tool callback
+│   ├── _dummy_hook()             # NEW — required SDK PreToolUse workaround
+│   ├── _load_agent_system_prompt()  # NEW — reads markdown body
+│   ├── _load_subagent_definitions() # NEW — builds AgentDefinition dict
+│   ├── _load_mcp_config()           # NEW — reads .mcp.json
+│   ├── _enqueue_event()          # unchanged
+│   ├── format_sse()              # unchanged
+│   └── _cleanup()                # minor: clear sdk_task not process
+│
+├── router.py               # MINOR CHANGE — /ui/answer body type change
+├── introspect.py           # MINOR CHANGE — also return markdown body
+├── interview.py            # UNCHANGED
+└── __init__.py             # UNCHANGED
+```
 
 ---
 
 ## Architectural Patterns
 
-### Pattern 1: Mode Flag on SessionInfo (Minimal Surface Area)
+### Pattern 1: asyncio.Future as Q&A Bridge
 
-**What:** Add a single `mode` field to `SessionInfo`. All session management logic (Q&A gate, watchdog, cleanup, cancellation, SSE stream, event buffer) is shared between build and interview sessions. Only the terminal event handling branches.
+**What:** Use `asyncio.Future` to bridge the HTTP answer endpoint and the SDK `can_use_tool` async callback. The callback `await`s the future; the route handler resolves it.
 
-**When to use:** When two session types share 95% of their lifecycle and differ only at the terminal output.
+**When to use:** Any time the SDK suspends execution waiting for external input. The Future is the correct primitive — it is awaitable, cancellable, and works with asyncio.Task cancellation.
 
-**Trade-offs:** Session manager is slightly more complex. The benefit is that all proven reliability features (watchdog, replay buffer, heartbeat, Q&A gate) apply to interview sessions with zero additional code.
+**Trade-offs:** Cleaner than the old `asyncio.Event` + stdin write pattern. The Future is owned by the session and cancelled automatically when `cancel_session()` runs.
 
-### Pattern 2: Overlay-on-Blur (Reused Pattern)
+### Pattern 2: parent_tool_use_id for Step Attribution
 
-**What:** During `'interviewing'`, the form renders with `blur-sm brightness-50 pointer-events-none`. The `NinjaInterviewOverlay` renders as `absolute inset-0 z-20`. This is the exact same pattern used during `'running'`.
+**What:** Build `session.active_agents: dict[str, str]` mapping `Agent tool_use_id → subagent name`. Messages with `parent_tool_use_id` are attributed to the corresponding pipeline step without any text scanning.
 
-**When to use:** Whenever a modal workflow runs over a form that should remain mounted (preserving its state for when the workflow ends or is cancelled).
+**When to use:** Every `_route_sdk_message` call for step attribution. Replace all of `SUBAGENT_TO_STEP` text scanning.
 
-**Trade-offs:** The form's prompt text, app selection, and theme selection are preserved in-memory during the interview. When the user approves the refined prompt, `handleBuild` uses the original app and theme selections to reconstruct the final `--app` and `--theme` flags appended to the refined prompt.
+**Trade-offs:** Requires tracking active_agents in session state. More code but 100% accurate — no false positives from an agent mentioning another agent's name in text.
 
-### Pattern 3: Separate Stores for Separate Lifecycles
+### Pattern 3: setting_sources=["project"] for MCP + Agent Auto-Load
 
-**What:** `interviewStore` is a distinct Zustand store from `workflowStore`. Interview state is reset by `interviewStore.reset()` independently of build session state.
+**What:** Set `setting_sources=["project"]` in `ClaudeAgentOptions`. The SDK reads `.mcp.json`, `CLAUDE.md`, and `.claude/agents/*.md` automatically. No manual MCP config loading required.
 
-**When to use:** When two state domains have different shapes and different reset conditions. Mixing them into one store requires mode-conditional fields that are permanently dead during the other mode.
+**When to use:** Simplest integration path. Use when the project-level configuration is already correct and no runtime overrides are needed.
 
-**Trade-offs:** Two stores to reason about. However, the strict handoff (`interviewStore.reset()` → `startSession()` in workflowStore) ensures only one store is "active" at a time. The stores are never simultaneously non-idle.
+**Trade-offs:** Gives up control over which agent files are loaded. Programmatic `agents={}` overrides filesystem-based agents of the same name — can mix both approaches.
 
 ---
 
 ## Anti-Patterns
 
-### Anti-Pattern 1: Reusing /ui/run for the interview
+### Anti-Pattern 1: Reusing _route_stream_json_line with SDK Output
 
-**What people do:** Pass a special `command: "__interview__"` or `command: "dash:studio:interview"` to the existing `/ui/run` endpoint.
+**What people do:** Try to parse SDK output as stream-json to avoid rewriting the routing logic.
 
-**Why it's wrong:** `/ui/run` validates command names against the introspected command catalog (T-02-08). An interview is not a slash command cataloged from `.claude/commands/`. Adding a fake entry to the catalog pollutes the command grid. Skipping the validation for special sentinels creates a code path that bypasses a security control.
+**Why it's wrong:** The SDK wraps the CLI process; its stdout is not exposed to the caller. The SDK provides typed Python dataclasses via `async for message in query(...)`. There is no stream-json bytestream to parse.
 
-**Do this instead:** A dedicated `/ui/interview` endpoint that never touches the command catalog. It constructs the refinement prompt directly and calls `create_session(mode="interview")`.
+**Do this instead:** Delete `_route_stream_json_line` entirely. Write `_route_sdk_message` that uses `isinstance` checks on typed SDK objects.
 
-### Anti-Pattern 2: Storing refined prompt in workflowStore before the build starts
+### Anti-Pattern 2: Preserving the stdin inject_answer Mechanism
 
-**What people do:** Add `refinedPrompt: string | null` to workflowStore, set it from `useInterviewSSE`, then read it back in `handleBuild`.
+**What people do:** Keep `session.process`, keep `session.qa_event`, and write tool_result JSON to some stdin equivalent.
 
-**Why it's wrong:** `workflowStore.reset()` clears all session state. If the user triggers reset between `interviewStore.setRefinedPrompt()` and `handleBuild()` (a timing edge case), the refined prompt is lost and the build fires with an empty arguments string. The refined prompt should travel as a direct parameter, not as shared state that can be wiped.
+**Why it's wrong:** The SDK has no user-accessible stdin. The SDK manages its internal process I/O. Attempting to replicate the subprocess stdin protocol against the SDK will corrupt agent state.
 
-**Do this instead:** Pass the refined prompt as a function parameter: `handleBuild(refinedPrompt: string)`. Capture the value from `interviewStore` inside the `RefinedPromptCard` click handler before calling `interviewStore.reset()`.
+**Do this instead:** Use `can_use_tool` callback. It naturally suspends the SDK's agent loop and resumes it when the async coroutine returns `PermissionResultAllow`. Bridge to HTTP via `asyncio.Future`.
 
-### Anti-Pattern 3: Opening two EventSources simultaneously
+### Anti-Pattern 3: Conflating System Prompt with the Slash Command Prompt
 
-**What people do:** Leave the interview SSE stream open while opening the build SSE stream, resulting in two active EventSource connections.
+**What people do:** `system_prompt=f"/{session.command} {session.arguments}"` — passing the invocation as the system prompt.
 
-**Why it's wrong:** `useSSEStream` opens an EventSource when `sessionId !== null`. If `interviewStore.sessionId` and `workflowStore.sessionId` are both non-null at the same render, two streams are open. Events from the lingering interview stream may dispatch into the wrong handler. The interview session has already reached COMPLETE by the time the build starts — its SSE stream will emit nothing new — but the open connection wastes resources and creates confusion.
+**Why it's wrong:** The system prompt sets the agent's identity and rules (loaded from the markdown file). The slash command invocation is the user-turn `prompt` argument. Conflating them means Claude has no persistent instruction set beyond one command.
 
-**Do this instead:** `interviewStore.reset()` nulls `interviewStore.sessionId` before `workflowStore.startSession(buildSessionId)` is called. React batches both state updates; only the build stream is open after the next render.
+**Do this instead:** `system_prompt` = markdown file body, `prompt` = `f"/{session.command} {session.arguments}"`.
 
-### Anti-Pattern 4: Re-implementing the Q&A gate for the interview
+### Anti-Pattern 4: Skipping the dummy PreToolUse Hook
 
-**What people do:** Build a new answer submission mechanism for interview clarifying questions, separate from the existing `POST /ui/answer/{id}` endpoint.
+**What people do:** Set `can_use_tool` without the `PreToolUse` hook, observe that Q&A works in simple test cases, deploy to production.
 
-**Why it's wrong:** The Q&A gate in `_run_agent_task` (the `qa_event.asyncio.Event` mechanism) works the same for interview and build sessions. The `ClarifyingQuestionPanel` can post answers to `/ui/interview/{id}/answer` which routes to the same `inject_answer()` implementation. There is no reason to duplicate this.
+**Why it's wrong:** The SDK closes the stream before the `can_use_tool` callback fires unless a `PreToolUse` hook with `{"continue_": True}` is registered. This is documented SDK behavior. Omitting it causes intermittent Q&A failures that are hard to reproduce.
 
-**Do this instead:** The `/ui/interview/{id}/answer` endpoint calls `manager.inject_answer()`. The `ClarifyingQuestionPanel` is essentially the same as the existing `QuestionForm` component, just rendered inside `NinjaInterviewOverlay` instead of the running overlay.
+**Do this instead:** Always include the dummy hook when using `can_use_tool`:
+```python
+hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])]}
+```
 
----
+### Anti-Pattern 5: Blocking the FastAPI Event Loop in _run_agent_task
 
-## Integration Points Summary
+**What people do:** Call `async for message in query(...)` directly in the route handler.
 
-### Gateway
+**Why it's wrong:** Dashboard builds take 60-300 seconds. Awaiting completion in the route handler blocks the event loop from servicing SSE events to the client.
 
-| File | Change |
-|------|--------|
-| `agent-gateway/src/ui/session.py` | Add `mode: Literal["build","interview"] = "build"` to `SessionInfo`; branch at result handler; accept `mode` in `create_session()` |
-| `agent-gateway/src/ui/router.py` | Add `InterviewRequest` model; add `POST /ui/interview`, `GET /ui/interview-stream/{id}`, `POST /ui/interview/{id}/answer`, `POST /ui/interview/{id}/cancel`; extract shared `event_generator` helper |
-| `agent-gateway/src/main.py` | No changes — session manager is reused, lifespan unchanged |
+**Do this instead:** Preserve the existing `asyncio.create_task(_run_agent_task(...))` pattern. The background task runs concurrently with the SSE generator.
 
-### React
+### Anti-Pattern 6: Passing answer as str Instead of dict[str, str]
 
-| File | Change |
-|------|--------|
-| `src/stores/interviewStore.ts` | NEW — interview phase, session ID, understanding text, question, refined prompt |
-| `src/hooks/useInterviewSSE.ts` | NEW — subscribes to interview stream, routes events to interviewStore |
-| `src/components/interview/NinjaInterviewOverlay.tsx` | NEW — container with hero illustration + three sub-panels |
-| `src/components/interview/UnderstandingCard.tsx` | NEW — streams progress text from interview agent |
-| `src/components/interview/ClarifyingQuestionPanel.tsx` | NEW — renders questions, posts answers (same pattern as QuestionForm) |
-| `src/components/interview/RefinedPromptCard.tsx` | NEW — editable refined prompt + "Build Dashboard" button |
-| `src/views/DashboardsView.tsx` | MODIFIED — add `'interviewing'` to `pageState` union; add `handleInterviewStart`, `handleInterviewCancel`, `handleBuild`; wire `useInterviewSSE`; render `NinjaInterviewOverlay` when `pageState === 'interviewing'` |
-| `src/components/dashboard/forms/CreateForm.tsx` | MODIFIED — add `onInterview` prop; add "Review with Ninja" primary button and "Build Directly" secondary link |
+**What people do:** Keep `AnswerRequest.answer: str` and pass the raw string as a single answer to all questions.
 
-### Unchanged
+**Why it's wrong:** The SDK's AskUserQuestion `updated_input` must include an `answers: dict` mapping each question's text to the selected option label. A bare string is not valid — the SDK passes it to Claude as-is and Claude will be confused by malformed input.
 
-| File | Why Unchanged |
-|------|--------------|
-| `src/hooks/useWorkflowSSE.ts` | Build pipeline SSE handling is untouched |
-| `src/hooks/useSSEStream.ts` | Reused inside `useInterviewSSE` — accepts any `gatewayUrl` + `sessionId` |
-| `src/stores/workflowStore.ts` | No new fields needed for interview; `startSession()` is called after interview completes |
-| `src/components/pipeline/PipelineDAG.tsx` | Build pipeline overlay unchanged |
-| `src/components/workflow/QuestionForm.tsx` | Mid-run Q&A unchanged; `ClarifyingQuestionPanel` is a sibling, not a replacement |
-| `agent-gateway/src/ui/introspect.py` | Interview is not a command; no catalog entry needed |
+**Do this instead:** Update `AnswerRequest` to `answers: dict[str, str]` and update the React frontend to POST a dict. The `can_use_tool` callback returns `PermissionResultAllow(updated_input={"questions": [...], "answers": answer_dict})`.
 
 ---
 
-## Scaling Considerations
+## Breaking Changes Summary
 
-Single-user, single-session control plane. The interview adds one more possible concurrent Claude subprocess (if interview + build could overlap — they cannot, by design). No scaling changes needed. The `MAX_CONCURRENT_AGENTS` semaphore in `HookRouter` governs ML alert agents, not UI workflow sessions.
+| Surface | Old | New | Impact |
+|---------|-----|-----|--------|
+| `POST /ui/answer` body | `{ tool_use_id: str, answer: str }` | `{ tool_use_id: str, answers: dict[str, str] }` | React QuestionForm must send `answers` dict |
+| SSE event type `tool_use` | `{ type: "tool_use", tool: str, input: str, step: str }` | Preserved as alias; new canonical name is `tool_start` | Frontend handles both during transition |
+| SSE `complete` event | `{ output_files, result, step }` | Gains `tokens_in, tokens_out, cost_usd, duration_ms` | Additive — frontend ignores unknown fields |
+| Session cancellation | `session.process.terminate()` | `session.sdk_task.cancel()` | Internal only — no external API change |
 
 ---
 
-*Architecture research for: Splunk Ninja UI v1.5 — Ninja AI Interview intercept layer*
+## Integration Points
+
+### MCP Configuration
+
+The existing Splunk MCP servers configured in `.mcp.json` at the project root must be available to the SDK. Two options:
+
+1. **Automatic (recommended):** `setting_sources=["project"]` — SDK reads `.mcp.json` automatically. No code change required.
+2. **Explicit:** Read `.mcp.json`, pass `mcp_servers=config["mcpServers"]` to `ClaudeAgentOptions`. More control but requires keeping in sync with `.mcp.json`.
+
+### Agent Markdown → AgentDefinition Mapping
+
+The command-to-agent mapping must be defined. The current code uses `SUBAGENT_TO_STEP` to map agent display names to pipeline steps. For the SDK, the `agents={}` dict keys become the subagent names Claude can invoke. These keys must match what the `.claude/commands/dash/studio/*.md` command files instruct Claude to invoke.
+
+The command files reference agent names like "Dashboard Builder", "Dashboard Optimizer", etc. The `agents={}` dict must use these same names as keys:
+
+```python
+agents = {
+    "Dashboard Builder":   AgentDefinition(prompt=builder_body, tools=[...], model="opus"),
+    "Dashboard Optimizer": AgentDefinition(prompt=optimizer_body, tools=[...], model="sonnet"),
+    "Dashboard Viz Tuner": AgentDefinition(prompt=tuner_body, tools=[...], model="sonnet"),
+    "Theme Builder":       AgentDefinition(prompt=theme_body, tools=[...], model="sonnet"),
+    "Dashboard Validator": AgentDefinition(prompt=validator_body, tools=[...]),
+    "Dashboard Deploy":    AgentDefinition(prompt=deploy_body, tools=[...]),
+}
+```
+
+### System Prompt for the Orchestrator Agent
+
+When the user runs `dash:studio:create`, the top-level Claude instance needs a system prompt. The command file (`.claude/commands/dash/studio/create.md`) contains orchestration instructions. Two options:
+
+1. Load `create.md` as the system_prompt — it tells Claude to invoke subagents in the correct order.
+2. Load a dedicated orchestrator agent markdown (if one exists or is created).
+
+The existing create.md is the most natural choice for the top-level system prompt since it already describes the full pipeline orchestration.
+
+---
+
+## Sources
+
+- Claude Agent SDK Python reference: https://code.claude.com/docs/en/agent-sdk/python (HIGH confidence)
+- Claude Agent SDK overview: https://code.claude.com/docs/en/agent-sdk/overview (HIGH confidence)
+- Subagents guide: https://code.claude.com/docs/en/agent-sdk/subagents (HIGH confidence)
+- Handle user input / AskUserQuestion: https://code.claude.com/docs/en/agent-sdk/user-input (HIGH confidence)
+- claude-agent-sdk-python types.py: https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/types.py (HIGH confidence)
+- claude-agent-sdk-python streaming_mode.py: https://github.com/anthropics/claude-agent-sdk-python/blob/main/examples/streaming_mode.py (HIGH confidence)
+- Live source analysis: agent-gateway/src/ui/session.py, router.py, main.py, introspect.py (HIGH confidence)
+
+---
+*Architecture research for: v2.0 Agent SDK Migration — replacing CLI subprocess with claude-agent-sdk*
 *Researched: 2026-04-13*
