@@ -7,7 +7,8 @@
 - ✅ **v1.2 Smart Forms & Live Pipeline** — Phases 10-13 (shipped 2026-04-14)
 - ✅ **v1.3 Bug Fixes & UX Polish** — Phases 14-16 (shipped 2026-04-14)
 - ✅ **v1.4 Dashboard Create Wizard** — Phases 17-19 (shipped 2026-04-14)
-- 🚧 **v1.5 Ninja AI Interview** — Phases 20-22 (in progress)
+- ✅ **v1.5 Ninja AI Interview** — Phases 20-22 (shipped 2026-04-15)
+- 🚧 **v2.0 Agent SDK Migration** — Phases 23-26 (in progress)
 
 ## Phases
 
@@ -60,13 +61,23 @@
 
 </details>
 
-### v1.5 Ninja AI Interview (In Progress)
+<details>
+<summary>✅ v1.5 Ninja AI Interview (Phases 20-22) — SHIPPED 2026-04-15</summary>
 
-**Milestone Goal:** Before the build pipeline starts, a Ninja AI assistant reviews the user's prompt in a structured overlay, asks targeted clarifying questions, and presents a refined prompt for the user to approve or edit before sending to the Builder.
+- [x] Phase 20: Gateway Interview Endpoint (1/1 plans) — completed 2026-04-15
+- [x] Phase 21: Interview Overlay UI (2/2 plans) — completed 2026-04-15
+- [x] Phase 22: Ninja Hero Illustration (1/1 plans) — completed 2026-04-15
 
-- [x] **Phase 20: Gateway Interview Endpoint** - POST /ui/interview route with AsyncAnthropic direct call, structured JSON output (understanding + questions), and hard 4-question cap (completed 2026-04-15)
-- [x] **Phase 21: Interview Overlay UI** - Ninja interview overlay with understanding card, Q&A panel with option buttons and free-text, refined prompt approval card, Skip Interview escape hatch, and session cleanup (completed 2026-04-15)
-- [x] **Phase 22: Ninja Hero Illustration** - Inline SVG ninja hero displayed in the upper-left of the overlay, bundled via Vite ?react transform for CSP safety (completed 2026-04-15)
+</details>
+
+### v2.0 Agent SDK Migration (In Progress)
+
+**Milestone Goal:** Replace the Claude CLI subprocess architecture with the Anthropic Agent SDK. Python execution layer with typed tools, markdown agent files as system prompts (self-learning preserved), structured pipeline events for accurate DAG animation, and eliminated subprocess overhead.
+
+- [ ] **Phase 23: SDK Foundation + Q&A Plumbing** - Rewrite `_run_agent_task` using ClaudeSDKClient, wire MCP servers from `.mcp.json`, load agent markdown as system prompts, implement `canUseTool` Q&A gate with `PreToolUse` hook
+- [ ] **Phase 24: Multi-Stage Pipeline + Cancellation** - Six sequential pipeline stages via `client.query()`, per-stage `asyncio.wait_for` timeouts, interrupt+drain cancellation replacing `process.terminate()`
+- [ ] **Phase 25: Structured Events + Frontend** - Emit `agent_start`/`agent_complete`/`tool_start`/`tool_end` SSE events, update React SSE handlers, drive PipelineDAG from real events, show tool detail in ChatBubble, add durations to AuditLog, update QuestionForm answer format
+- [ ] **Phase 26: Cleanup + Validation** - Update deprecated model IDs, remove dead subprocess code, end-to-end validation
 
 ## Phase Details
 
@@ -253,6 +264,49 @@ Plans:
 **Plans**: TBD
 **UI hint**: yes
 
+### Phase 23: SDK Foundation + Q&A Plumbing
+**Goal**: Agent execution uses the Anthropic Agent SDK instead of the Claude CLI subprocess — `_run_agent_task` rewritten, agent markdown files loaded as system prompts, MCP servers wired in, and Q&A interactions routed through the `canUseTool` callback gate
+**Depends on**: Phase 22
+**Requirements**: SDK-01, SDK-02, SDK-03, SDK-04, SDK-05
+**Success Criteria** (what must be TRUE):
+  1. Starting a workflow run invokes the Agent SDK `ClaudeSDKClient` — no `subprocess.Popen` or CLI process is spawned; the gateway log shows SDK session start messages instead of subprocess launch
+  2. The system prompt for each agent run contains the full text of the corresponding `.claude/agents/*.md` file — the self-learning loop is preserved without any subprocess CLI context loading
+  3. When an agent asks a clarifying question, the `canUseTool` callback pauses execution and the Q&A flow completes via the existing `POST /ui/answer` endpoint — the agent resumes with the user's answer without process restart
+  4. MCP tool calls (Splunk queries, metadata lookups) succeed during SDK-driven runs — the same tools available to CLI subprocess runs are available to the SDK session
+**Plans**: TBD
+
+### Phase 24: Multi-Stage Pipeline + Cancellation
+**Goal**: The full six-stage dashboard pipeline (Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy) runs as sequential SDK `client.query()` calls within a single session context, with per-stage timeouts and clean interrupt+drain cancellation
+**Depends on**: Phase 23
+**Requirements**: SDK-06, SDK-07, SDK-08
+**Success Criteria** (what must be TRUE):
+  1. A full `dash:studio:create` run completes all six pipeline stages via sequential SDK calls — each stage's output is visible in the SSE stream and the final stage produces a deployable dashboard artifact
+  2. If a single pipeline stage exceeds its configured timeout, that stage fails with a timeout error and the session aborts cleanly — no stage runs indefinitely
+  3. Clicking "Abort" from the UI triggers `client.interrupt()` and the session drains without hanging — the gateway returns to idle state within 5 seconds of the abort request
+**Plans**: TBD
+
+### Phase 25: Structured Events + Frontend
+**Goal**: The gateway emits typed `agent_start`, `agent_complete`, `tool_start`, and `tool_end` SSE events derived from SDK message types — the React frontend consumes these to drive accurate pipeline DAG transitions, tool-level ChatBubble detail, and per-tool AuditLog durations
+**Depends on**: Phase 24
+**Requirements**: SDK-09, SDK-10, SDK-11, SDK-12, SDK-13, SDK-14, SDK-15
+**Success Criteria** (what must be TRUE):
+  1. The SSE stream during a pipeline run contains `agent_start` and `agent_complete` events that directly correspond to each of the six pipeline stages — no keyword heuristics are needed to infer which stage is active
+  2. The PipelineDAG transitions each node to running on `agent_start` and to complete on `agent_complete` — the old `SUBAGENT_TO_STEP` and `SCRIPT_TO_STEP` heuristic maps are absent from `session.py`
+  3. ChatBubble entries for tool calls show the specific file path, SPL query, or command being executed — not just the tool name
+  4. The AuditLog for each agent section shows elapsed milliseconds per tool call, derived from `tool_start`/`tool_end` event timestamps
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 26: Cleanup + Validation
+**Goal**: Deprecated model IDs are replaced with current values, all dead subprocess code is removed from `session.py`, and the full v2.0 pipeline is validated end-to-end with a real `dash:studio:create` run
+**Depends on**: Phase 25
+**Requirements**: SDK-16, SDK-17
+**Success Criteria** (what must be TRUE):
+  1. The gateway codebase contains no references to deprecated model ID strings — all calls use `claude-opus-4-6` or `claude-sonnet-4-6` as appropriate
+  2. `session.py` contains no stream-json parser, watchdog loop, or stdin pipe code — the only execution path is the Agent SDK client
+  3. A complete `dash:studio:create` run from the browser UI produces a validated dashboard JSON file, all six pipeline stages turn green in the DAG, and no errors appear in the gateway log
+**Plans**: TBD
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -276,6 +330,10 @@ Plans:
 | 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 19. Review Step + Integration | v1.4 | 2/2 | Complete | 2026-04-14 |
-| 20. Gateway Interview Endpoint | v1.5 | 1/1 | Complete    | 2026-04-15 |
-| 21. Interview Overlay UI | v1.5 | 2/2 | Complete    | 2026-04-15 |
-| 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete    | 2026-04-15 |
+| 20. Gateway Interview Endpoint | v1.5 | 1/1 | Complete | 2026-04-15 |
+| 21. Interview Overlay UI | v1.5 | 2/2 | Complete | 2026-04-15 |
+| 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete | 2026-04-15 |
+| 23. SDK Foundation + Q&A Plumbing | v2.0 | 0/0 | Not started | - |
+| 24. Multi-Stage Pipeline + Cancellation | v2.0 | 0/0 | Not started | - |
+| 25. Structured Events + Frontend | v2.0 | 0/0 | Not started | - |
+| 26. Cleanup + Validation | v2.0 | 0/0 | Not started | - |

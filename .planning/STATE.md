@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Agent SDK Migration
-status: defining-requirements
-stopped_at: Milestone v2.0 started — defining requirements
-last_updated: "2026-04-15T02:38:09.430Z"
+status: roadmap-ready
+stopped_at: Roadmap written for v2.0 — next action is /gsd-plan-phase 23
+last_updated: "2026-04-15T03:00:00.000Z"
 last_activity: 2026-04-15
 progress:
-  total_phases: 13
-  completed_phases: 10
-  total_plans: 21
-  completed_plans: 20
-  percent: 95
+  total_phases: 4
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -21,11 +21,11 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-14)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** v1.5 — Ninja AI Interview
+**Current focus:** v2.0 — Agent SDK Migration
 
 ## Current Position
 
-Phase: 22
+Phase: 23
 Plan: Not started
 Status: Roadmap ready — awaiting plan phase
 Last activity: 2026-04-15
@@ -36,9 +36,9 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 62 (across v1.0–v1.4)
+- Total plans completed: 62+ (across v1.0–v1.5)
 - Average duration: —
-- Total execution time: 0 hours (v1.5)
+- Total execution time: 0 hours (v2.0)
 
 *Updated after each plan completion*
 
@@ -49,20 +49,25 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- v1.4: Wizard phases are sequential — Phase 17 → 18 → 19; each builds on the previous
-- v1.4: Separate AI interview session (Mode B) deferred to v1.5 — session management complexity
-- v1.5: Gateway interview endpoint uses AsyncAnthropic direct call (not CLI subprocess) for low latency
-- v1.5: Interview questions are batched in one call (2-4 max) — multi-turn conversation deferred to v2
-- v1.5: Ninja hero uses static inline SVG (not Rive animated character) — sufficient for v1
-- v1.5: Phase 20 → 21 → 22 are sequential; hero illustration (Phase 22) is independent polish but scheduled last
+- v2.0: Agent SDK replaces CLI subprocess — `_run_agent_task` rewritten as entry point
+- v2.0: Agent markdown files loaded as system prompts by Python (not by CLI context loading)
+- v2.0: MCP servers wired via `setting_sources` or explicit SDK config from `.mcp.json`
+- v2.0: Q&A uses `canUseTool` callback with `asyncio.Future` gate — replaces stdin injection
+- v2.0: `PreToolUse` hook + streaming mode required for `canUseTool` to fire
+- v2.0: Six pipeline stages are sequential `client.query()` calls within one ClaudeSDKClient context
+- v2.0: Cancellation uses `client.interrupt()` + drain pattern — no `process.terminate()`
+- v2.0: New SSE event types (`agent_start`, `agent_complete`, `tool_start`, `tool_end`) replace heuristic keyword scanning
+- v2.0: `POST /ui/answer` body changes from `{answer: string}` to `{answers: dict}`
+- v2.0: Model IDs updated to `claude-opus-4-6` and `claude-sonnet-4-6`
 
 ### Pending Todos
 
-- Phase 20: Confirm AsyncAnthropic import path in existing gateway dependencies (anthropic 0.40+)
-- Phase 20: Define Pydantic response model for /ui/interview structured output contract
-- Phase 21: Identify interviewStore slice vs extending existing workflowStore
-- Phase 21: Confirm DashboardsView pageState machine additions needed for overlay trigger
-- Phase 22: Design ninja hero SVG — standing pose, upper-left placement in overlay
+- Phase 23: Confirm `claude-agent-sdk` package name and import path (pip install target)
+- Phase 23: Verify `canUseTool` callback signature in Agent SDK docs
+- Phase 23: Confirm how `.mcp.json` server configs map to `setting_sources` or SDK session config
+- Phase 24: Define per-stage timeout values (seconds) for each of the six pipeline stages
+- Phase 25: Confirm SDK message type names for `agent_start` / `tool_start` equivalents in streaming output
+- Phase 26: Audit all model ID string literals in gateway source before updating
 
 ### Blockers/Concerns
 
@@ -71,5 +76,5 @@ None at roadmap creation time.
 ## Session Continuity
 
 Last session: 2026-04-15
-Stopped at: Roadmap written for v1.5 — next action is /gsd-plan-phase 20
+Stopped at: Roadmap written for v2.0 — next action is /gsd-plan-phase 23
 Resume file: None
