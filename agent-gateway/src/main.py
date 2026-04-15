@@ -116,6 +116,10 @@ async def lifespan(app: FastAPI):
         len(app.state.agents),
     )
 
+    # ── AI Interview Client (Phase 20) ──
+    from anthropic import AsyncAnthropic
+    app.state.anthropic_client = AsyncAnthropic(api_key=settings.anthropic.api_key)
+
     logger.info(
         "Gateway ready — port=%d max_concurrent=%d model=%s",
         settings.gateway.port,
@@ -134,6 +138,7 @@ async def lifespan(app: FastAPI):
     logger.info("Shutting down — closing clients")
     await splunk.close()
     await hec.close()
+    await app.state.anthropic_client.close()
     hec_handler.close()
 
 

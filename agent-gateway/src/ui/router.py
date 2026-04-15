@@ -29,6 +29,7 @@ from pydantic import BaseModel
 from starlette.responses import StreamingResponse
 
 from src.config import get_settings
+from src.ui.interview import InterviewRequest, InterviewResponse, run_interview_call
 from src.ui.session import WorkflowSessionManager, format_sse
 
 # ── Router ──────────────────────────────────────────────────────────────────
@@ -481,3 +482,14 @@ async def get_history(request: Request) -> list[dict]:
             return []
     except Exception:
         return []
+
+
+@ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
+async def interview(body: InterviewRequest, request: Request) -> InterviewResponse:
+    """Run a single-turn AI interview to refine a dashboard prompt (INT-01).
+
+    Calls AsyncAnthropic with claude-3-5-haiku directly (INT-02).
+    System prompt enforces a hard cap of 4 questions (INT-03).
+    """
+    client = request.app.state.anthropic_client
+    return await run_interview_call(client, body)
