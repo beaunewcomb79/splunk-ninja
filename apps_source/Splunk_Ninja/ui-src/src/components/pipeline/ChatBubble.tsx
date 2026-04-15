@@ -59,7 +59,7 @@ export function ChatBubble({ agentName, message, ttl = 30000 }: ChatBubbleProps)
       aria-live="polite"
       className="absolute left-1/2 z-30"
       style={{
-        top: 'calc(100% + 8px)',
+        top: 'calc(100% + 28px)',
         transform: 'translateX(-50%)',
         maxWidth: '360px',
         width: 'max-content',

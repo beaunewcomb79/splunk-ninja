@@ -23,9 +23,13 @@ export function Sidebar() {
         collapsed ? 'w-[56px]' : 'w-[220px]',
       ].join(' ')}
     >
-      {/* Logo area */}
-      <div className="flex items-center min-h-[56px] px-4">
-        <span className="text-sidebar-primary font-semibold text-sm shrink-0">SN</span>
+      {/* Logo area — ninja icon */}
+      <div className="flex items-center min-h-[56px] px-2">
+        <img
+          src="/static/app/Splunk_Ninja/images/ninja-icon.png"
+          alt="Splunk Ninja"
+          className="w-[36px] h-[36px] rounded-full object-cover shrink-0"
+        />
         {!collapsed && (
           <span className="ml-2 text-foreground font-semibold text-sm whitespace-nowrap">
             Splunk Ninja

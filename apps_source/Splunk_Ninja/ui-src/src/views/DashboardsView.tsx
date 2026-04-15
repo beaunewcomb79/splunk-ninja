@@ -345,7 +345,7 @@ export function DashboardsView() {
                     initial={{ opacity: 0, y: 30, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.3, ease: 'easeOut' as const }}
-                    className="relative z-10 w-full max-w-[520px] mx-[24px] my-[24px] glass-modal rounded-xl p-[24px]"
+                    className="relative z-10 w-full max-w-[620px] mx-[24px] my-[24px] glass-modal rounded-xl p-[24px]"
                   >
                     <NinjaInterviewOverlay
                       onBuild={handleBuildFromInterview}

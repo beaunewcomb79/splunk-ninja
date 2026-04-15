@@ -161,6 +161,9 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
           aria-hidden="true"
           style={{ position: 'relative', zIndex: 1 }}
         />
+
+        {/* ChatBubble slot — inside the icon circle so left-1/2 centers on the 72px icon */}
+        {children}
       </motion.div>
 
       {/* Agent name label */}
@@ -170,9 +173,6 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
       >
         {step.name}
       </span>
-
-      {/* ChatBubble slot — renders below node via absolute positioning */}
-      {children}
     </div>
   )
 }
