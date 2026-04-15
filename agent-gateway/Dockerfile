@@ -1,4 +1,5 @@
 # Stage 1: core — base deps only (~500MB)
+# IMPORTANT: Uses python3.11 explicitly — required for claude-agent-sdk
 FROM python:3.11-slim AS core
 
 WORKDIR /app
@@ -19,7 +20,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 # Copy application source
 COPY src/ ./src/
 
-ENTRYPOINT ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8443"]
+ENTRYPOINT ["python3.11", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8443"]
 
 # Stage 2: full — adds deep+nlp+causal extras (~3GB)
 FROM core AS full
