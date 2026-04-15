@@ -75,7 +75,7 @@
 **Milestone Goal:** Replace the Claude CLI subprocess architecture with the Anthropic Agent SDK. Python execution layer with typed tools, markdown agent files as system prompts (self-learning preserved), structured pipeline events for accurate DAG animation, and eliminated subprocess overhead.
 
 - [x] **Phase 23: SDK Foundation + Q&A Plumbing** - Rewrite `_run_agent_task` using ClaudeSDKClient, wire MCP servers from `.mcp.json`, load agent markdown as system prompts, implement `canUseTool` Q&A gate with `PreToolUse` hook (completed 2026-04-15)
-- [ ] **Phase 24: Multi-Stage Pipeline + Cancellation** - Six sequential pipeline stages via `client.query()`, per-stage `asyncio.wait_for` timeouts, interrupt+drain cancellation replacing `process.terminate()`
+- [x] **Phase 24: Multi-Stage Pipeline + Cancellation** - Six sequential pipeline stages via `client.query()`, per-stage `asyncio.wait_for` timeouts, interrupt+drain cancellation replacing `process.terminate()` (completed 2026-04-15)
 - [ ] **Phase 25: Structured Events + Frontend** - Emit `agent_start`/`agent_complete`/`tool_start`/`tool_end` SSE events, update React SSE handlers, drive PipelineDAG from real events, show tool detail in ChatBubble, add durations to AuditLog, update QuestionForm answer format
 - [ ] **Phase 26: Cleanup + Validation** - Update deprecated model IDs, remove dead subprocess code, end-to-end validation
 
@@ -288,7 +288,7 @@ Plans:
   3. Clicking "Abort" from the UI triggers `client.interrupt()` and the session drains without hanging — the gateway returns to idle state within 5 seconds of the abort request
 **Plans**: 1 plan
 Plans:
-- [ ] 24-01-PLAN.md — ClaudeSDKClient lifecycle, session+stage timeouts, interrupt+drain cancellation
+- [x] 24-01-PLAN.md — ClaudeSDKClient lifecycle, session+stage timeouts, interrupt+drain cancellation
 
 ### Phase 25: Structured Events + Frontend
 **Goal**: The gateway emits typed `agent_start`, `agent_complete`, `tool_start`, and `tool_end` SSE events derived from SDK message types — the React frontend consumes these to drive accurate pipeline DAG transitions, tool-level ChatBubble detail, and per-tool AuditLog durations
@@ -339,6 +339,6 @@ Plans:
 | 21. Interview Overlay UI | v1.5 | 2/2 | Complete | 2026-04-15 |
 | 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete | 2026-04-15 |
 | 23. SDK Foundation + Q&A Plumbing | v2.0 | 2/2 | Complete    | 2026-04-15 |
-| 24. Multi-Stage Pipeline + Cancellation | v2.0 | 0/1 | In progress | - |
+| 24. Multi-Stage Pipeline + Cancellation | v2.0 | 1/1 | Complete    | 2026-04-15 |
 | 25. Structured Events + Frontend | v2.0 | 0/0 | Not started | - |
 | 26. Cleanup + Validation | v2.0 | 0/0 | Not started | - |
