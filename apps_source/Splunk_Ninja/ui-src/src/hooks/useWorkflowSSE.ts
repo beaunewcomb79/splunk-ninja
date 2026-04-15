@@ -146,12 +146,14 @@ export function useWorkflowSSE(
             if (currentRunning && currentRunning.name !== event.step) {
               updateStep(currentRunning.name, 'complete')
             }
-            updateStep(event.step, 'running', undefined, parseBubbleMessage(event) ?? undefined)
-            // Populate per-agent audit log
+            // Prefer server-formatted message (MSG-02), fall back to client-side parser
+            const bubbleMsg = event.message ?? parseBubbleMessage(event) ?? undefined
+            updateStep(event.step, 'running', undefined, bubbleMsg)
+            // Populate per-agent audit log with server-formatted message
             appendAgentLog(event.step, {
               ts: Date.now(),
               type: 'tool_use',
-              message: `${event.tool ?? 'unknown'}: ${(event.input ?? '').slice(0, 120)}`,
+              message: event.message ?? `${event.tool ?? 'unknown'}: ${(event.input ?? '').slice(0, 120)}`,
             } satisfies AgentLogEntry)
           }
           break

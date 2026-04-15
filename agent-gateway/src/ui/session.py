@@ -77,6 +77,76 @@ SCRIPT_TO_STEP: dict[str, str] = {
 _FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
 
 
+# ── Tool message formatting (MSG-01) ─────────────────────────────────────────
+
+def _format_tool_message(tool_name: str, tool_input: Any) -> str:
+    """Format a tool call into a human-readable message for chat bubbles and SSE.
+
+    Produces concise, meaningful descriptions instead of raw JSON tool_input.
+    This runs SERVER-SIDE so the frontend never sees raw dicts.
+
+    Args:
+        tool_name: The tool being called (Read, Write, Bash, Agent, etc.)
+        tool_input: The tool's input dict (or string).
+
+    Returns:
+        Human-readable string like "Reading dashboard file" or "Running validation".
+    """
+    inp = tool_input if isinstance(tool_input, dict) else {}
+
+    if tool_name == "Read":
+        path = inp.get("file_path", "")
+        short = "/".join(path.rsplit("/", 2)[-2:]) if "/" in path else path
+        return f"Reading {short}" if short else "Reading file"
+
+    if tool_name == "Write":
+        path = inp.get("file_path", "")
+        short = "/".join(path.rsplit("/", 2)[-2:]) if "/" in path else path
+        return f"Writing {short}" if short else "Writing file"
+
+    if tool_name == "Edit":
+        path = inp.get("file_path", "")
+        short = "/".join(path.rsplit("/", 2)[-2:]) if "/" in path else path
+        return f"Editing {short}" if short else "Editing file"
+
+    if tool_name in ("Bash", "bash", "computer"):
+        cmd = str(inp.get("command", "") or inp.get("input", ""))
+        # Identify known scripts
+        if "validate-dashboard" in cmd or "validate_dashboard" in cmd:
+            return "Running dashboard validation"
+        if "deploy-dashboard" in cmd or "deploy_dashboard" in cmd:
+            return "Deploying dashboard to Splunk"
+        if "npm run build" in cmd:
+            return "Building production assets"
+        if "apply-theme" in cmd:
+            return "Applying theme"
+        # Generic: show first meaningful part of command
+        clean = cmd.strip().split("\n")[0][:80]
+        return f"Running: {clean}" if clean else "Running command"
+
+    if tool_name == "Agent":
+        agent_type = inp.get("subagent_type", inp.get("description", ""))
+        return f"Launching {agent_type}" if agent_type else "Launching sub-agent"
+
+    if tool_name in ("Grep", "Glob"):
+        pattern = inp.get("pattern", "")
+        return f"Searching: {pattern[:60]}" if pattern else "Searching files"
+
+    if tool_name == "WebFetch":
+        url = inp.get("url", "")
+        return f"Fetching {url[:60]}" if url else "Fetching URL"
+
+    # MCP tools (Splunk queries etc.)
+    if tool_name.startswith("mcp__splunk"):
+        query_str = inp.get("query", "")
+        if query_str:
+            return f"Splunk query: {query_str[:70]}"
+        return f"Splunk: {tool_name.split('__')[-1]}"
+
+    # Fallback — tool name only
+    return tool_name
+
+
 # ── Enums ────────────────────────────────────────────────────────────────────
 
 class WorkflowStatus(str, Enum):
@@ -282,6 +352,7 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                         "step": session.current_step,
                         "tool": tool_name,
                         "input": str(tool_input)[:200],
+                        "message": _format_tool_message(tool_name, tool_input),
                     },
                 )
 

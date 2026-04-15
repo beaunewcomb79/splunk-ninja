@@ -252,11 +252,12 @@ export function DashboardsView() {
   // ── Build from interview — fires refined prompt into the build pipeline ─────
   const handleBuildFromInterview = (refinedPrompt: string) => {
     const { originalArgs } = useInterviewStore.getState()
-    // Extract flag tokens (--app X, --theme Y, --layout Z) from originalArgs
     const flagMatch = originalArgs.match(/(--\w+\s+\S+)/g)
     const flags = flagMatch ? ' ' + flagMatch.join(' ') : ''
     const refinedArgs = refinedPrompt + flags
     interviewStore.reset()
+    // Dismiss interview overlay immediately — handleRun will set 'running' after fetch
+    setPageState('form')
     void handleRun('dash:studio:create', refinedArgs)
   }
 
