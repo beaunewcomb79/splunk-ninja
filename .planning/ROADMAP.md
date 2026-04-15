@@ -286,7 +286,9 @@ Plans:
   1. A full `dash:studio:create` run completes all six pipeline stages via sequential SDK calls — each stage's output is visible in the SSE stream and the final stage produces a deployable dashboard artifact
   2. If a single pipeline stage exceeds its configured timeout, that stage fails with a timeout error and the session aborts cleanly — no stage runs indefinitely
   3. Clicking "Abort" from the UI triggers `client.interrupt()` and the session drains without hanging — the gateway returns to idle state within 5 seconds of the abort request
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 24-01-PLAN.md — ClaudeSDKClient lifecycle, session+stage timeouts, interrupt+drain cancellation
 
 ### Phase 25: Structured Events + Frontend
 **Goal**: The gateway emits typed `agent_start`, `agent_complete`, `tool_start`, and `tool_end` SSE events derived from SDK message types — the React frontend consumes these to drive accurate pipeline DAG transitions, tool-level ChatBubble detail, and per-tool AuditLog durations
@@ -337,6 +339,6 @@ Plans:
 | 21. Interview Overlay UI | v1.5 | 2/2 | Complete | 2026-04-15 |
 | 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete | 2026-04-15 |
 | 23. SDK Foundation + Q&A Plumbing | v2.0 | 2/2 | Complete    | 2026-04-15 |
-| 24. Multi-Stage Pipeline + Cancellation | v2.0 | 0/0 | Not started | - |
+| 24. Multi-Stage Pipeline + Cancellation | v2.0 | 0/1 | In progress | - |
 | 25. Structured Events + Frontend | v2.0 | 0/0 | Not started | - |
 | 26. Cleanup + Validation | v2.0 | 0/0 | Not started | - |
