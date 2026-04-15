@@ -162,8 +162,23 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
 
       <Separator />
 
-      {/* ── Create button ────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-end gap-[16px]">
+      {/* ── Create button — centered focal point ────────────────────────── */}
+      <div className="flex flex-col items-center gap-[12px] py-[16px]">
+        <button
+          type="button"
+          onClick={onInterview ? () => onInterview(wizardData.prompt.trim(), buildFinalArgs()) : handleCreate}
+          disabled={!meetsMinimum}
+          className={[
+            'px-[48px] py-[16px] text-[18px] font-bold rounded-xl',
+            'bg-primary text-primary-foreground hover:bg-primary/80',
+            'transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed',
+            'focus-visible:ring-2 focus-visible:ring-ring',
+            'shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30',
+            'hover:scale-[1.02] active:scale-[0.98]',
+          ].join(' ')}
+        >
+          Create
+        </button>
         {onInterview && (
           <button
             type="button"
@@ -174,19 +189,6 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
             Skip Interview
           </button>
         )}
-        <button
-          type="button"
-          onClick={onInterview ? () => onInterview(wizardData.prompt.trim(), buildFinalArgs()) : handleCreate}
-          disabled={!meetsMinimum}
-          className={[
-            'px-[32px] py-[14px] text-[16px] font-semibold rounded-lg',
-            'bg-primary text-primary-foreground hover:bg-primary/80',
-            'transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
-            'focus-visible:ring-2 focus-visible:ring-ring',
-          ].join(' ')}
-        >
-          Create
-        </button>
       </div>
     </div>
   )

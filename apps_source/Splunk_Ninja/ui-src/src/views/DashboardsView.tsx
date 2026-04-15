@@ -332,7 +332,7 @@ export function DashboardsView() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.2 }}
-                  className="fixed inset-0 z-50 flex items-start justify-center pt-[48px] overflow-y-auto"
+                  className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto"
                 >
                   {/* Backdrop */}
                   <div className="absolute inset-0 bg-black/60" />
