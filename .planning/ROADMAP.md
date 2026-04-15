@@ -299,7 +299,10 @@ Plans:
   2. The PipelineDAG transitions each node to running on `agent_start` and to complete on `agent_complete` — the old `SUBAGENT_TO_STEP` and `SCRIPT_TO_STEP` heuristic maps are absent from `session.py`
   3. ChatBubble entries for tool calls show the specific file path, SPL query, or command being executed — not just the tool name
   4. The AuditLog for each agent section shows elapsed milliseconds per tool call, derived from `tool_start`/`tool_end` event timestamps
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 25-01-PLAN.md — Emit agent_start/agent_complete/tool_start/tool_end from _route_sdk_message, remove heuristic dicts
+- [ ] 25-02-PLAN.md — Update useWorkflowSSE, ChatBubble, AuditLog, QuestionForm, production build
 **UI hint**: yes
 
 ### Phase 26: Cleanup + Validation
@@ -340,5 +343,5 @@ Plans:
 | 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete | 2026-04-15 |
 | 23. SDK Foundation + Q&A Plumbing | v2.0 | 2/2 | Complete    | 2026-04-15 |
 | 24. Multi-Stage Pipeline + Cancellation | v2.0 | 1/1 | Complete    | 2026-04-15 |
-| 25. Structured Events + Frontend | v2.0 | 0/0 | Not started | - |
+| 25. Structured Events + Frontend | v2.0 | 0/2 | In progress | - |
 | 26. Cleanup + Validation | v2.0 | 0/0 | Not started | - |
