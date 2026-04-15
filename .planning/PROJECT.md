@@ -58,25 +58,26 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Fix dashboard form issues (No Dashboards Found, app dropdowns, sticky selections) — v1.3
 - ✓ Fix settings KV Store persistence + auto-populate gateway URL — v1.3
 
+- ✓ Single-page Create form with app selector, theme carousel, layout picker, prompt — v1.4
+- ✓ AI workflow runs as overlay on blurred form — v1.4
+
 ### Active
 
-- [ ] AI-infused Dashboard Create wizard with guided steps and agent interview
-- [ ] Theme picker with live MiniDashPreview thumbnails in Create wizard
-- [ ] Layout dropdown (Grid/Absolute) in Create wizard
-- [ ] App selector with inline new-app creation in Create wizard
-- [ ] Interactive agent interview phase to refine prompts before building
+- [ ] Ninja AI interview overlay — reviews prompt, asks clarifying questions, refines before building
+- [ ] Ninja hero illustration in the interview overlay
+- [ ] Gateway interview endpoint for lightweight prompt refinement agent
 
-## Current Milestone: v1.4 Dashboard Create Wizard
+## Current Milestone: v1.5 Ninja AI Interview
 
-**Goal:** Replace the basic Create form with an AI-infused guided wizard — app selector, theme picker with live previews, layout dropdown, prompt textarea, and an interactive agent interview phase that refines the user's prompt before the build pipeline runs.
+**Goal:** Before the build pipeline starts, a Ninja AI assistant reviews the user's prompt in a structured overlay, asks targeted clarifying questions, and presents a refined prompt for the user to approve or edit before sending to the Builder.
 
 **Target features:**
-- Step-by-step wizard: App → Theme → Layout → Prompt → Interview → Build
-- App selector with inline "type to create new" capability
-- Theme picker with MiniDashPreview thumbnails
-- Layout dropdown (Grid / Absolute)
-- Agent interview phase: agents ask clarifying questions to flesh out the prompt
-- Full interactive Q&A in the UI during interview
+- Ninja Review overlay with structured understanding card
+- Ninja hero illustration in the upper left
+- Targeted follow-up questions with buttons + free-text
+- Refined prompt shown as editable approval card
+- Gateway interview endpoint running a lightweight refinement agent
+- "Build Dashboard" on approval card sends refined prompt to pipeline
 
 ### Out of Scope
 
@@ -87,7 +88,7 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 | Multi-user collaboration (shared sessions) | Single-user control plane for v1 |
 | Custom agent creation from UI | Agents are complex markdown files; UI editor adds risk |
 | OAuth/SSO for gateway | Token-based auth sufficient for v1 |
-| Animated scene illustrations per agent | Lucide icons as visual metaphors; full scene art deferred |
+| Animated scene illustrations per agent | Lucide icons as visual metaphors; ninja hero is the exception for the interview overlay |
 
 ## Context
 
