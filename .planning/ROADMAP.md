@@ -64,7 +64,7 @@
 
 **Milestone Goal:** Before the build pipeline starts, a Ninja AI assistant reviews the user's prompt in a structured overlay, asks targeted clarifying questions, and presents a refined prompt for the user to approve or edit before sending to the Builder.
 
-- [ ] **Phase 20: Gateway Interview Endpoint** - POST /ui/interview route with AsyncAnthropic direct call, structured JSON output (understanding + questions), and hard 4-question cap
+- [x] **Phase 20: Gateway Interview Endpoint** - POST /ui/interview route with AsyncAnthropic direct call, structured JSON output (understanding + questions), and hard 4-question cap (completed 2026-04-15)
 - [ ] **Phase 21: Interview Overlay UI** - Ninja interview overlay with understanding card, Q&A panel with option buttons and free-text, refined prompt approval card, Skip Interview escape hatch, and session cleanup
 - [ ] **Phase 22: Ninja Hero Illustration** - Inline SVG ninja hero displayed in the upper-left of the overlay, bundled via Vite ?react transform for CSP safety
 
@@ -225,7 +225,7 @@ Plans:
   3. The response structure is consistent enough that the frontend can reliably render it without fallback handling for missing fields
 **Plans**: 1 plan
 Plans:
-- [ ] 20-01-PLAN.md — Interview module with Pydantic models, system prompt, AsyncAnthropic wiring, and tests
+- [x] 20-01-PLAN.md — Interview module with Pydantic models, system prompt, AsyncAnthropic wiring, and tests
 **UI hint**: yes
 
 ### Phase 21: Interview Overlay UI
@@ -273,6 +273,6 @@ Plans:
 | 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 19. Review Step + Integration | v1.4 | 2/2 | Complete | 2026-04-14 |
-| 20. Gateway Interview Endpoint | v1.5 | 0/1 | In progress | - |
+| 20. Gateway Interview Endpoint | v1.5 | 1/1 | Complete    | 2026-04-15 |
 | 21. Interview Overlay UI | v1.5 | 0/? | Not started | - |
 | 22. Ninja Hero Illustration | v1.5 | 0/? | Not started | - |
