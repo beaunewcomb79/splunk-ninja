@@ -9,7 +9,7 @@ Provides:
   POST /ui/run                       — start a new workflow session
   GET  /ui/stream/{session_id}       — SSE stream of workflow events (heartbeat every 15s)
   POST /ui/answer/{session_id}       — resume a paused session with a tool_use answer
-  POST /ui/cancel/{session_id}       — cancel a running session with SIGTERM
+  POST /ui/cancel/{session_id}       — cancel a running session with SDK client.interrupt()
   POST /ui/deploy                    — deploy a dashboard JSON/XML to Splunk REST API
   GET  /ui/history                   — run history from Splunk KV Store
 

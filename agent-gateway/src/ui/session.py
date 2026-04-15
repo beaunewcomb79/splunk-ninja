@@ -801,10 +801,13 @@ class WorkflowSessionManager:
         return session
 
     async def cancel_session(self, session_id: str) -> None:
-        """Cancel the active session via asyncio task cancellation.
+        """Cancel the active session via SDK client.interrupt() + drain.
 
-        Cancels the SDK background task (which propagates CancelledError through
-        the ``query()`` generator) and unblocks any pending Q&A gate.
+        Uses the ClaudeSDKClient.interrupt() method to signal the running task,
+        then drains receive_response() until a ResultMessage arrives (Pitfall 7).
+        Falls back to asyncio task cancellation if the client is unavailable.
+
+        Also cancels any pending Q&A Future so the canUseTool callback unblocks.
 
         Args:
             session_id: Must match the currently active session.
@@ -820,17 +823,33 @@ class WorkflowSessionManager:
                 status_code=404, detail=f"Session {session_id} not found"
             )
 
-        # Cancel the SDK task (per Pitfall 7 — no process.terminate())
-        if session.sdk_task and not session.sdk_task.done():
-            session.sdk_task.cancel()
-        # Also cancel any pending Q&A Future so the canUseTool callback can unblock
+        # Cancel any pending Q&A Future first so canUseTool callback unblocks
         if session.qa_future and not session.qa_future.done():
             session.qa_future.cancel()
+
+        # Prefer SDK interrupt+drain over raw task cancellation (SDK-08, Pitfall 7)
+        if session.client is not None:
+            try:
+                await session.client.interrupt()
+                # Drain until ResultMessage to leave SDK in clean state
+                async for msg in session.client.receive_response():
+                    if hasattr(msg, "subtype") and hasattr(msg, "duration_ms"):
+                        break
+            except Exception:
+                logger.debug(
+                    "Session %s: interrupt+drain failed — falling back to task cancel",
+                    session_id,
+                )
+                if session.sdk_task and not session.sdk_task.done():
+                    session.sdk_task.cancel()
+        elif session.sdk_task and not session.sdk_task.done():
+            # Fallback: no client reference (edge case during startup)
+            session.sdk_task.cancel()
 
         session.status = WorkflowStatus.CANCELLED
         await _enqueue_event(session, "error", {"message": "cancelled"})
         _cleanup(session)
-        logger.info("Session %s cancelled", session_id)
+        logger.info("Session %s cancelled via interrupt+drain", session_id)
 
     async def inject_answer(
         self, session_id: str, tool_use_id: str, answers: dict[str, str]
