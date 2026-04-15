@@ -6,7 +6,8 @@
 - ✅ **v1.1 Polish & Refinement** — Phases 5-9 (shipped 2026-04-14)
 - ✅ **v1.2 Smart Forms & Live Pipeline** — Phases 10-13 (shipped 2026-04-14)
 - ✅ **v1.3 Bug Fixes & UX Polish** — Phases 14-16 (shipped 2026-04-14)
-- 🚧 **v1.4 Dashboard Create Wizard** — Phases 17-19 (in progress)
+- ✅ **v1.4 Dashboard Create Wizard** — Phases 17-19 (shipped 2026-04-14)
+- 🚧 **v1.5 Ninja AI Interview** — Phases 20-22 (in progress)
 
 ## Phases
 
@@ -50,13 +51,22 @@
 
 </details>
 
-### v1.4 Dashboard Create Wizard (In Progress)
+<details>
+<summary>✅ v1.4 Dashboard Create Wizard (Phases 17-19) — SHIPPED 2026-04-14</summary>
 
-**Milestone Goal:** Replace the basic Create form with an AI-infused guided wizard — step indicator, animated transitions, app selector with inline create, theme picker with live MiniDashPreview thumbnails, layout and prompt steps, and a review step that assembles the final CLI arguments.
+- [x] Phase 17: Wizard Scaffold + Core Steps (2/2 plans) — completed 2026-04-14
+- [x] Phase 18: App Selector + Theme Picker (2/2 plans) — completed 2026-04-14
+- [x] Phase 19: Review Step + Integration (2/2 plans) — completed 2026-04-14
 
-- [x] **Phase 17: Wizard Scaffold + Core Steps** - Install @stepperize/react, build wizard state machine, wire layout/prompt/validation steps, plug into existing dispatch table (completed 2026-04-14)
-- [x] **Phase 18: App Selector + Theme Picker** - Combobox with inline new-app creation, MiniDashPreview thumbnail grid with "None" option and selection highlight (completed 2026-04-14)
-- [x] **Phase 19: Review Step + Integration** - Review summary card with edit links, Build CTA that assembles CLI args, end-to-end smoke test (completed 2026-04-14)
+</details>
+
+### v1.5 Ninja AI Interview (In Progress)
+
+**Milestone Goal:** Before the build pipeline starts, a Ninja AI assistant reviews the user's prompt in a structured overlay, asks targeted clarifying questions, and presents a refined prompt for the user to approve or edit before sending to the Builder.
+
+- [ ] **Phase 20: Gateway Interview Endpoint** - POST /ui/interview route with AsyncAnthropic direct call, structured JSON output (understanding + questions), and hard 4-question cap
+- [ ] **Phase 21: Interview Overlay UI** - Ninja interview overlay with understanding card, Q&A panel with option buttons and free-text, refined prompt approval card, Skip Interview escape hatch, and session cleanup
+- [ ] **Phase 22: Ninja Hero Illustration** - Inline SVG ninja hero displayed in the upper-left of the overlay, bundled via Vite ?react transform for CSP safety
 
 ## Phase Details
 
@@ -205,6 +215,39 @@ Plans:
 - [x] 19-02-PLAN.md — Build ReviewStep with summary card, edit links, Build CTA, production build
 **UI hint**: yes
 
+### Phase 20: Gateway Interview Endpoint
+**Goal**: The gateway exposes a fast, structured interview endpoint that accepts a user prompt with context and returns a parsed understanding summary plus 2-4 targeted clarifying questions — all in a single synchronous response
+**Depends on**: Phase 19
+**Requirements**: INT-01, INT-02, INT-03
+**Success Criteria** (what must be TRUE):
+  1. POST /ui/interview with a prompt, app, theme, and layout returns a JSON body containing a structured understanding object (with data sources, visualizations, layout, and filters sections) and an array of 2-4 clarifying questions — never more than 4
+  2. The endpoint responds in under 5 seconds for typical prompts — AsyncAnthropic direct call (not CLI subprocess) ensures low latency
+  3. The response structure is consistent enough that the frontend can reliably render it without fallback handling for missing fields
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 21: Interview Overlay UI
+**Goal**: Clicking "Create Dashboard" opens a Ninja interview overlay over the blurred wizard, walks the user through an understanding card and Q&A, and delivers a refined editable prompt that feeds directly into the build pipeline
+**Depends on**: Phase 20
+**Requirements**: INT-04, INT-05, INT-06, INT-07, INT-08, INT-09, INT-10
+**Success Criteria** (what must be TRUE):
+  1. Clicking "Create Dashboard" shows the interview overlay with the wizard form blurred behind it — the overlay presents the structured understanding card before any Q&A begins
+  2. Clarifying questions render as clickable option buttons and a free-text fallback; submitting answers triggers the refined prompt to appear in an editable textarea
+  3. Clicking "Build Dashboard" on the approval card sends the refined prompt into the existing build pipeline — the workflow runner starts as if the user had submitted from the wizard
+  4. "Skip Interview" is always visible and immediately bypasses the overlay, sending the original prompt to the pipeline without modification
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 22: Ninja Hero Illustration
+**Goal**: A ninja hero SVG illustration appears in the upper left of the interview overlay, embedded inline so no external image requests are made — fully compliant with Splunk's Content Security Policy
+**Depends on**: Phase 20
+**Requirements**: INT-11, INT-12
+**Success Criteria** (what must be TRUE):
+  1. The interview overlay displays a ninja hero illustration in its upper-left region — the illustration is visible on first render with no loading state or broken image placeholder
+  2. Inspecting the deployed page source shows the SVG content inline in the React component tree — no `<img src>` or external URL references exist for the illustration
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -225,6 +268,9 @@ Plans:
 | 14. Themes Carousel Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
 | 15. Dashboard Forms Polish | v1.3 | 2/2 | Complete | 2026-04-14 |
 | 16. Settings Persistence Fix | v1.3 | 1/1 | Complete | 2026-04-14 |
-| 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete    | 2026-04-14 |
-| 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete    | 2026-04-14 |
-| 19. Review Step + Integration | v1.4 | 2/2 | Complete    | 2026-04-14 |
+| 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete | 2026-04-14 |
+| 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete | 2026-04-14 |
+| 19. Review Step + Integration | v1.4 | 2/2 | Complete | 2026-04-14 |
+| 20. Gateway Interview Endpoint | v1.5 | 0/? | Not started | - |
+| 21. Interview Overlay UI | v1.5 | 0/? | Not started | - |
+| 22. Ninja Hero Illustration | v1.5 | 0/? | Not started | - |

@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.5
 milestone_name: Ninja AI Interview
-status: defining-requirements
-stopped_at: Milestone v1.5 started — defining requirements
-last_updated: "2026-04-14T22:44:33.178Z"
-last_activity: 2026-04-14
+status: roadmap-ready
+stopped_at: Roadmap written for v1.5 — next action is /gsd-plan-phase 20
+last_updated: "2026-04-15T00:00:00.000Z"
+last_activity: 2026-04-15
 progress:
-  total_phases: 10
-  completed_phases: 9
-  total_plans: 18
-  completed_plans: 18
-  percent: 100
+  total_phases: 3
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-14)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** v1.4 — Dashboard Create Wizard
+**Current focus:** v1.5 — Ninja AI Interview
 
 ## Current Position
 
-Phase: 19
+Phase: 20
 Plan: Not started
 Status: Roadmap ready — awaiting plan phase
-Last activity: 2026-04-14
+Last activity: 2026-04-15
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -36,9 +36,9 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 41 (across v1.0–v1.3)
+- Total plans completed: 59 (across v1.0–v1.4)
 - Average duration: —
-- Total execution time: 0 hours (v1.4)
+- Total execution time: 0 hours (v1.5)
 
 *Updated after each plan completion*
 
@@ -49,19 +49,20 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- v1.3: All v1.3 phases were independent — no ordering constraint between Phase 14, 15, and 16
 - v1.4: Wizard phases are sequential — Phase 17 → 18 → 19; each builds on the previous
-- v1.4: @stepperize/react is the chosen stepper library (install in Phase 17)
 - v1.4: Separate AI interview session (Mode B) deferred to v1.5 — session management complexity
-- v1.4: No modal wrapper for wizard — breaks existing Framer Motion patterns and DAG visibility
-- v1.4: No validation library (zod/react-hook-form) — defer unless per-step validation becomes repetitive
+- v1.5: Gateway interview endpoint uses AsyncAnthropic direct call (not CLI subprocess) for low latency
+- v1.5: Interview questions are batched in one call (2-4 max) — multi-turn conversation deferred to v2
+- v1.5: Ninja hero uses static inline SVG (not Rive animated character) — sufficient for v1
+- v1.5: Phase 20 → 21 → 22 are sequential; hero illustration (Phase 22) is independent polish but scheduled last
 
 ### Pending Todos
 
-- Phase 17: Install @stepperize/react before building wizard state machine
-- Phase 18: Confirm MiniDashPreview accepts a theme object prop directly (check existing component signature)
-- Phase 18: Verify /ui/context returns app list reliably before building combobox
-- Phase 19: Confirm onRun interface contract for how CLI args string is assembled and passed
+- Phase 20: Confirm AsyncAnthropic import path in existing gateway dependencies (anthropic 0.40+)
+- Phase 20: Define Pydantic response model for /ui/interview structured output contract
+- Phase 21: Identify interviewStore slice vs extending existing workflowStore
+- Phase 21: Confirm DashboardsView pageState machine additions needed for overlay trigger
+- Phase 22: Design ninja hero SVG — standing pose, upper-left placement in overlay
 
 ### Blockers/Concerns
 
@@ -69,6 +70,6 @@ None at roadmap creation time.
 
 ## Session Continuity
 
-Last session: 2026-04-14
-Stopped at: Roadmap written for v1.4 — next action is /gsd-plan-phase 17
+Last session: 2026-04-15
+Stopped at: Roadmap written for v1.5 — next action is /gsd-plan-phase 20
 Resume file: None
