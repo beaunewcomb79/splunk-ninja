@@ -1,72 +1,60 @@
 # Requirements: Splunk Ninja UI
 
-**Defined:** 2026-04-14
+**Defined:** 2026-04-15
 **Core Value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
 
-## v1.4 Requirements
+## v1.5 Requirements
 
-### Wizard Scaffold
+### Gateway Interview
 
-- [ ] **WIZ-01**: Create command opens a multi-step wizard (not the old single-page form) with a visual step indicator and animated step transitions
-- [ ] **WIZ-02**: Wizard state (selections from each step) persists across back/forward navigation — no data loss when going back
-- [ ] **WIZ-03**: Wizard plugs into existing dispatch table — DashboardsView and gateway code unchanged
+- [ ] **INT-01**: POST /ui/interview endpoint accepts prompt + context (app, theme, layout) and returns structured JSON with understanding sections and 2-4 clarifying questions
+- [ ] **INT-02**: Interview uses AsyncAnthropic with claude-3-5-haiku directly (not CLI subprocess) for fast response
+- [ ] **INT-03**: Interview agent prompt enforces a hard cap of 4 questions and returns structured output
 
-### App Step
+### Interview Overlay
 
-- [ ] **WIZ-04**: App step shows a combobox dropdown of available apps from /ui/context
-- [ ] **WIZ-05**: User can type a new app name inline in the combobox — the new name is used in the build arguments and scaffolded automatically
+- [ ] **INT-04**: Clicking "Create Dashboard" opens a Ninja interview overlay instead of going straight to the build pipeline — form blurs behind it
+- [ ] **INT-05**: Overlay shows a structured understanding card: "Here's what I understand..." with parsed sections (data sources, visualizations, layout, filters)
+- [ ] **INT-06**: Clarifying questions rendered with clickable option buttons and free-text input
+- [ ] **INT-07**: After Q&A, refined prompt shown in an editable textarea for user to approve or modify
+- [ ] **INT-08**: "Build Dashboard" button on the approval card sends the refined prompt to the build pipeline
+- [ ] **INT-09**: "Skip Interview" option always visible — goes directly to build with the original prompt
+- [ ] **INT-10**: Interview session cleaned up on overlay close (no orphaned subprocess)
 
-### Theme Step
+### Ninja Hero
 
-- [ ] **WIZ-06**: Theme step displays a selectable grid of theme thumbnails using MiniDashPreview showing actual theme colors
-- [ ] **WIZ-07**: Theme grid includes a "None" option for no theme
-- [ ] **WIZ-08**: Selected theme is visually highlighted with an accent ring/border
-
-### Layout Step
-
-- [ ] **WIZ-09**: Layout step offers Grid and Absolute options with visual previews, defaulting to Absolute
-
-### Prompt Step
-
-- [ ] **WIZ-10**: Prompt step shows a large textarea with helpful placeholder text and prompt tips
-- [ ] **WIZ-11**: Prompt has a minimum length gate (20 chars) before the user can proceed
-
-### Review & Build
-
-- [ ] **WIZ-12**: Review step shows a summary card of all selections (app, theme, layout, prompt) with edit links back to each step
-- [ ] **WIZ-13**: "Build Dashboard" CTA assembles the CLI arguments string and triggers the workflow via onRun
+- [ ] **INT-11**: Ninja hero SVG illustration displayed in the upper left of the interview overlay
+- [ ] **INT-12**: SVG is inline (Vite ?react transform) — no external image requests (Splunk CSP safe)
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Separate AI interview session (Mode B) | Deferred to v1.5 — session management complexity; mid-run Q&A handles refinement |
-| Live prompt preview while typing | Latency + uncanny valley per research |
-| Modal wrapper for wizard | Breaks existing Framer Motion patterns and DAG visibility |
-| Validation library (zod/react-hook-form) | Defer unless per-step validation becomes repetitive |
+| Animated Rive character | Static SVG sufficient for v1; Rive deferred to v2 if demand |
+| Multi-turn conversation | Batch questions (2-4) in one call; conversation deferred to v2 |
+| MCP-backed interview questions | Interview uses prompt context only; MCP data discovery deferred |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| WIZ-01 | Phase 17 | Pending |
-| WIZ-02 | Phase 17 | Pending |
-| WIZ-03 | Phase 17 | Pending |
-| WIZ-04 | Phase 18 | Pending |
-| WIZ-05 | Phase 18 | Pending |
-| WIZ-06 | Phase 18 | Pending |
-| WIZ-07 | Phase 18 | Pending |
-| WIZ-08 | Phase 18 | Pending |
-| WIZ-09 | Phase 17 | Pending |
-| WIZ-10 | Phase 17 | Pending |
-| WIZ-11 | Phase 17 | Pending |
-| WIZ-12 | Phase 19 | Pending |
-| WIZ-13 | Phase 19 | Pending |
+| INT-01 | Phase 20 | Pending |
+| INT-02 | Phase 20 | Pending |
+| INT-03 | Phase 20 | Pending |
+| INT-04 | Phase 21 | Pending |
+| INT-05 | Phase 21 | Pending |
+| INT-06 | Phase 21 | Pending |
+| INT-07 | Phase 21 | Pending |
+| INT-08 | Phase 21 | Pending |
+| INT-09 | Phase 21 | Pending |
+| INT-10 | Phase 21 | Pending |
+| INT-11 | Phase 22 | Pending |
+| INT-12 | Phase 22 | Pending |
 
 **Coverage:**
-- v1.4 requirements: 13 total
-- Mapped to phases: 13
+- v1.5 requirements: 12 total
+- Mapped to phases: 12
 - Unmapped: 0
 
 ---
-*Requirements defined: 2026-04-14*
+*Requirements defined: 2026-04-15*
