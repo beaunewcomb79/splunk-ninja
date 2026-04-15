@@ -133,12 +133,12 @@ export function ThemesView() {
   }
 
   // ── Q&A answer handler ────────────────────────────────────────────────────
-  const handleAnswer = async (toolUseId: string, answer: string) => {
+  const handleAnswer = async (toolUseId: string, answers: Record<string, string>) => {
     try {
       await fetch(`${gatewayUrl}/ui/answer/${sessionId}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool_use_id: toolUseId, answer }),
+        body: JSON.stringify({ tool_use_id: toolUseId, answers }),
       })
       setQuestion(null)
     } catch {

@@ -100,10 +100,15 @@ function AgentSection({ agentName, entries, status, defaultOpen = false }: Agent
                 {formatTime(entry.ts)}
               </span>
 
-              {/* Type badge for tool_use entries */}
-              {entry.type === 'tool_use' && (
+              {/* Type badge for tool_use / tool_start entries */}
+              {(entry.type === 'tool_use' || entry.type === 'tool_start') && (
                 <Badge variant="outline" className="shrink-0 text-[11px]">
                   tool
+                </Badge>
+              )}
+              {entry.type === 'tool_end' && (
+                <Badge variant="outline" className="shrink-0 text-[11px]">
+                  result
                 </Badge>
               )}
 
@@ -121,6 +126,15 @@ function AgentSection({ agentName, entries, status, defaultOpen = false }: Agent
                   entry.message
                 )}
               </span>
+
+              {/* Duration badge for tool_end entries */}
+              {entry.duration_ms != null && (
+                <Badge variant="outline" className="shrink-0 text-[11px] text-muted-foreground ml-auto">
+                  {entry.duration_ms < 1000
+                    ? `${entry.duration_ms}ms`
+                    : `${(entry.duration_ms / 1000).toFixed(1)}s`}
+                </Badge>
+              )}
             </div>
           ))}
         </div>

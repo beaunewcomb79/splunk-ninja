@@ -26,7 +26,7 @@ function isThemeQuestion(
 
 interface QuestionFormProps {
   question: QuestionPayload
-  onAnswer: (toolUseId: string, answer: string) => void
+  onAnswer: (toolUseId: string, answers: Record<string, string>) => void
 }
 
 export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
@@ -57,15 +57,15 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
   }
 
   async function handleSubmit() {
-    // Format answers: join all questions into a combined answer string
-    const answers = question.questions.map((q, idx) =>
-      getAnswerForQuestion(idx, q)
-    )
-    const combined = answers.join('\n')
+    // Build answers dict: map each question text to its answer value
+    const answersDict: Record<string, string> = {}
+    question.questions.forEach((q, idx) => {
+      answersDict[q.question] = getAnswerForQuestion(idx, q)
+    })
 
     setSubmitting(true)
     try {
-      await onAnswer(question.tool_use_id, combined)
+      await onAnswer(question.tool_use_id, answersDict)
     } finally {
       setSubmitting(false)
     }
@@ -109,7 +109,8 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
               themes={themeList}
               onSelect={(themeName) => {
                 if (themeName) {
-                  void onAnswer(question.tool_use_id, themeName)
+                  const answersDict: Record<string, string> = { [q.question]: themeName }
+                  void onAnswer(question.tool_use_id, answersDict)
                 }
               }}
             />
@@ -159,7 +160,10 @@ export function QuestionForm({ question, onAnswer }: QuestionFormProps) {
                   <button
                     key={option.label}
                     type="button"
-                    onClick={() => void onAnswer(question.tool_use_id, option.label)}
+                    onClick={() => {
+                      const answersDict: Record<string, string> = { [q.question]: option.label }
+                      void onAnswer(question.tool_use_id, answersDict)
+                    }}
                     className={[
                       'glass-panel rounded-md p-[8px] cursor-pointer border border-border w-full text-left',
                       'hover:border-[var(--color-link-blue)] transition-colors duration-200',
