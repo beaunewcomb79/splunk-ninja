@@ -108,7 +108,7 @@ async def run_interview_call(
     client: AsyncAnthropic,
     body: InterviewRequest,
 ) -> InterviewResponse:
-    """Call AsyncAnthropic with claude-3-5-haiku and return a validated InterviewResponse.
+    """Call AsyncAnthropic with claude-haiku-4-5 and return a validated InterviewResponse.
 
     Builds a user message from body.prompt with optional context lines for
     app, theme, and layout. Calls the Anthropic messages API directly (INT-02)
@@ -137,7 +137,7 @@ async def run_interview_call(
     user_message = "\n".join(lines)
 
     message = await client.messages.create(
-        model="claude-3-5-haiku-20241022",
+        model="claude-haiku-4-5-20251001",
         max_tokens=2048,
         system=INTERVIEW_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": user_message}],

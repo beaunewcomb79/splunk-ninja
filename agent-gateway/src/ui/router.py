@@ -513,7 +513,7 @@ async def get_history(request: Request) -> list[dict]:
 async def interview(body: InterviewRequest, request: Request) -> InterviewResponse:
     """Run a single-turn AI interview to refine a dashboard prompt (INT-01).
 
-    Calls AsyncAnthropic with claude-3-5-haiku directly (INT-02).
+    Calls AsyncAnthropic with claude-haiku-4-5 directly (INT-02).
     System prompt enforces a hard cap of 4 questions (INT-03).
     """
     client = request.app.state.anthropic_client

@@ -137,7 +137,7 @@ async def test_run_interview_call_success():
 
     # Verify the correct model was used
     call_kwargs = mock_client.messages.create.call_args.kwargs
-    assert call_kwargs.get("model") == "claude-3-5-haiku-20241022"
+    assert call_kwargs.get("model") == "claude-haiku-4-5-20251001"
 
 
 @pytest.mark.asyncio
