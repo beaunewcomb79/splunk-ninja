@@ -23,22 +23,8 @@ export function Sidebar() {
         collapsed ? 'w-[56px]' : 'w-[220px]',
       ].join(' ')}
     >
-      {/* Logo area — ninja icon */}
-      <div className="flex items-center min-h-[56px] px-2">
-        <img
-          src="/static/app/Splunk_Ninja/images/ninja-icon.png"
-          alt="Splunk Ninja"
-          className="w-[36px] h-[36px] rounded-full object-cover shrink-0"
-        />
-        {!collapsed && (
-          <span className="ml-2 text-foreground font-semibold text-sm whitespace-nowrap">
-            Splunk Ninja
-          </span>
-        )}
-      </div>
-
-      {/* Nav */}
-      <nav aria-label="Main navigation" className="flex flex-col gap-1 px-1 flex-1">
+      {/* Nav — pushed to top */}
+      <nav aria-label="Main navigation" className="flex flex-col gap-1 px-1 pt-[16px] flex-1">
         {NAV_ITEMS.map((item) => (
           <NavItem
             key={item.to}
@@ -50,8 +36,23 @@ export function Sidebar() {
         ))}
       </nav>
 
-      {/* Health indicator footer */}
-      <div className="px-4 pb-4">
+      {/* Ninja branding + health — pinned to bottom */}
+      <div className="flex flex-col gap-[8px] px-2 pb-4">
+        {/* Ninja icon + name */}
+        <div className="flex items-center min-h-[40px]">
+          <img
+            src="/static/app/Splunk_Ninja/images/ninja-icon.png"
+            alt="Splunk Ninja"
+            className="w-[32px] h-[32px] rounded-full object-cover shrink-0"
+          />
+          {!collapsed && (
+            <span className="ml-2 text-foreground font-semibold text-sm whitespace-nowrap">
+              Splunk Ninja
+            </span>
+          )}
+        </div>
+
+        {/* Health indicator */}
         <HealthDot collapsed={collapsed} />
       </div>
     </aside>

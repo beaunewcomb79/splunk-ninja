@@ -53,32 +53,44 @@ export function PipelineDAG() {
         </h2>
 
         {/* Node row */}
-        <div className="flex flex-row justify-center items-center">
-          {steps.map((step, index) => {
-            const Icon = AGENT_ICONS[step.name] ?? Hammer
-            const prevStep = index > 0 ? steps[index - 1] : null
-            const connectorActive = prevStep !== null && prevStep.status === 'complete'
+        <div className="flex flex-row justify-center items-start">
+          {(() => {
+            // Calculate stagger offsets: if adjacent steps both have bubbles, push later ones down
+            const BUBBLE_HEIGHT = 48  // approximate height of a chat bubble
+            const activeBubbles = steps.map((s) => s.actionText && s.status !== 'idle')
+            const offsets = steps.map((_, i) => {
+              // Count consecutive active bubbles before this one
+              let offset = 0
+              for (let j = Math.max(0, i - 1); j < i; j++) {
+                if (activeBubbles[j]) offset += BUBBLE_HEIGHT
+              }
+              return offset
+            })
 
-            return (
-              <div key={step.name} className="flex items-center">
-                {/* Connector between previous and current node */}
-                {index > 0 && <NodeConnector active={connectorActive} />}
+            return steps.map((step, index) => {
+              const Icon = AGENT_ICONS[step.name] ?? Hammer
+              const prevStep = index > 0 ? steps[index - 1] : null
+              const connectorActive = prevStep !== null && prevStep.status === 'complete'
 
-                {/* Node with ChatBubble — shows for any step with actionText (persists until replaced or 30s) */}
-                <PipelineNode step={step} icon={Icon}>
-                  <AnimatePresence>
-                    {step.actionText && step.status !== 'idle' && (
-                      <ChatBubble
-                        key={`chatbubble-${step.name}-${step.actionText}`}
-                        agentName={step.name}
-                        message={step.actionText}
-                      />
-                    )}
-                  </AnimatePresence>
-                </PipelineNode>
-              </div>
-            )
-          })}
+              return (
+                <div key={step.name} className="flex items-center">
+                  {index > 0 && <NodeConnector active={connectorActive} />}
+
+                  <PipelineNode step={step} icon={Icon} bubbleOffsetY={offsets[index]}>
+                    <AnimatePresence>
+                      {step.actionText && step.status !== 'idle' && (
+                        <ChatBubble
+                          key={`chatbubble-${step.name}-${step.actionText}`}
+                          agentName={step.name}
+                          message={step.actionText}
+                        />
+                      )}
+                    </AnimatePresence>
+                  </PipelineNode>
+                </div>
+              )
+            })
+          })()}
         </div>
 
         {/* Idle state message (per UI-SPEC copywriting) */}

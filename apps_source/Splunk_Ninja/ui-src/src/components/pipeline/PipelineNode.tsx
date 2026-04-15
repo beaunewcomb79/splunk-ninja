@@ -8,11 +8,12 @@ interface PipelineNodeProps {
   step: StepState
   icon: LucideIcon
   children?: React.ReactNode
+  /** Vertical offset for the chat bubble (px below the label). Used by PipelineDAG for staggering. */
+  bubbleOffsetY?: number
 }
 
 // ── Framer Motion Variants ───────────────────────────────────────────────────
 
-// Full animation variants (scale + opacity) for standard motion preference
 const nodeVariants = {
   idle:     { scale: 1.0, opacity: 0.5 },
   running:  { scale: 1.05, opacity: 1.0 },
@@ -20,7 +21,6 @@ const nodeVariants = {
   error:    { scale: 1.0, opacity: 1.0 },
 }
 
-// Static variants (no scale) for users who prefer reduced motion
 const staticVariants = {
   idle:     { scale: 1.0, opacity: 0.5 },
   running:  { scale: 1.0, opacity: 1.0 },
@@ -28,7 +28,6 @@ const staticVariants = {
   error:    { scale: 1.0, opacity: 1.0 },
 }
 
-// Transition configs per status transition (per UI-SPEC)
 const TRANSITION_RUNNING = { type: 'spring' as const, stiffness: 300, damping: 20 }
 const TRANSITION_COMPLETE = { type: 'spring' as const, stiffness: 400, damping: 25 }
 
@@ -40,7 +39,6 @@ function getTransition(status: StepStatus) {
 
 // ── Status Visual Maps ───────────────────────────────────────────────────────
 
-// Ring color per status — CSS var() valid in inline style props
 const RING_COLOR: Record<StepStatus, string> = {
   idle:     'var(--color-step-idle)',
   running:  'var(--color-link-blue, #2E7DA8)',
@@ -48,15 +46,13 @@ const RING_COLOR: Record<StepStatus, string> = {
   error:    'var(--color-step-error)',
 }
 
-// Background fill tint per status — concrete rgba (tints are derived values)
 const FILL_TINT: Record<StepStatus, string> = {
-  idle:     'rgba(15, 26, 36, 0.65)',   // glass-panel bg equivalent
-  running:  'rgba(46, 125, 168, 0.20)', // ocean blue tint at 20%
-  complete: 'rgba(61, 169, 124, 0.15)', // green tint at 15%
-  error:    'rgba(192, 57, 43, 0.15)',  // red tint at 15%
+  idle:     'rgba(15, 26, 36, 0.65)',
+  running:  'rgba(46, 125, 168, 0.20)',
+  complete: 'rgba(61, 169, 124, 0.15)',
+  error:    'rgba(192, 57, 43, 0.15)',
 }
 
-// Icon color per status — CSS var() valid in inline style props
 const ICON_COLOR: Record<StepStatus, string> = {
   idle:     'var(--color-step-idle)',
   running:  'var(--color-link-blue, #2E7DA8)',
@@ -64,7 +60,6 @@ const ICON_COLOR: Record<StepStatus, string> = {
   error:    'var(--color-step-error)',
 }
 
-// Glow filter per status (CSS filter) — rgba for drop-shadow (no CSS var in filter)
 const GLOW_FILTER: Record<StepStatus, string> = {
   idle:     'none',
   running:  'drop-shadow(0 0 8px rgba(46, 125, 168, 0.6))',
@@ -72,7 +67,6 @@ const GLOW_FILTER: Record<StepStatus, string> = {
   error:    'drop-shadow(0 0 6px rgba(192, 57, 43, 0.5))',
 }
 
-// Label text color per status — CSS var() valid in inline style props
 const LABEL_COLOR: Record<StepStatus, string> = {
   idle:     'var(--muted-foreground)',
   running:  'var(--color-link-blue, #2E7DA8)',
@@ -82,28 +76,25 @@ const LABEL_COLOR: Record<StepStatus, string> = {
 
 // ── SVG Ring Constants ───────────────────────────────────────────────────────
 
-const NODE_SIZE = 72       // px — total circle diameter
-const RING_R = 32          // px — ring radius (inset 4px from 72px)
-const RING_CX = 36         // px — center x
-const RING_CY = 36         // px — center y
-const CIRCUMFERENCE = 2 * Math.PI * RING_R  // ~201px
+const NODE_SIZE = 72
+const RING_R = 32
+const RING_CX = 36
+const RING_CY = 36
+const CIRCUMFERENCE = 2 * Math.PI * RING_R
 
 // ── Component ───────────────────────────────────────────────────────────────
 
-export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) {
+export function PipelineNode({ step, icon: Icon, children, bubbleOffsetY = 0 }: PipelineNodeProps) {
   const reduceMotion = useReducedMotion()
   const variants = reduceMotion ? staticVariants : nodeVariants
   const { status } = step
 
-  // Glow animation class for running (suppressed with reduced motion)
   const glowClass = status === 'running' && !reduceMotion ? 'animate-node-pulse' : ''
-
-  // For running: show either spinning arc (full motion) or a static full ring (reduced motion)
   const isRunning = status === 'running'
   const isDashed = status === 'idle'
 
   return (
-    <div className="relative flex flex-col items-center gap-[8px]" style={{ width: NODE_SIZE }}>
+    <div className="relative flex flex-col items-center gap-[8px]" style={{ minWidth: NODE_SIZE }}>
       {/* Node circle */}
       <motion.div
         role="img"
@@ -127,7 +118,6 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
           className="absolute inset-0"
           aria-hidden="true"
         >
-          {/* Static background ring */}
           <circle
             cx={RING_CX}
             cy={RING_CY}
@@ -137,8 +127,6 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
             strokeWidth={3}
             strokeDasharray={isDashed ? '4 4' : undefined}
           />
-
-          {/* Running spin arc — 25% of circumference */}
           {isRunning && (
             <circle
               cx={RING_CX}
@@ -154,7 +142,6 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
           )}
         </svg>
 
-        {/* Lucide icon centered */}
         <Icon
           size={24}
           color={ICON_COLOR[status]}
@@ -165,14 +152,25 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
 
       {/* Agent name label */}
       <span
-        className="text-[12px] leading-[1.4] text-center"
+        className="text-[12px] leading-[1.4] text-center whitespace-nowrap"
         style={{ color: LABEL_COLOR[status] }}
       >
         {step.name}
       </span>
 
-      {/* ChatBubble slot — positioned relative to the outer container, centered via left calc */}
-      {children}
+      {/* ChatBubble slot — centered under the icon via explicit left calc based on NODE_SIZE/2 */}
+      {children && (
+        <div
+          className="absolute z-30"
+          style={{
+            top: `${NODE_SIZE + 24 + bubbleOffsetY}px`,
+            left: '50%',
+            transform: 'translateX(-50%)',
+          }}
+        >
+          {children}
+        </div>
+      )}
     </div>
   )
 }
