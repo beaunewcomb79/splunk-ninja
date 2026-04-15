@@ -3,57 +3,73 @@
 **Defined:** 2026-04-15
 **Core Value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
 
-## v1.5 Requirements
+## v2.0 Requirements
 
-### Gateway Interview
+### SDK Foundation
 
-- [ ] **INT-01**: POST /ui/interview endpoint accepts prompt + context (app, theme, layout) and returns structured JSON with understanding sections and 2-4 clarifying questions
-- [ ] **INT-02**: Interview uses AsyncAnthropic with claude-3-5-haiku directly (not CLI subprocess) for fast response
-- [ ] **INT-03**: Interview agent prompt enforces a hard cap of 4 questions and returns structured output
+- [ ] **SDK-01**: Agent execution uses `claude-agent-sdk` ClaudeSDKClient instead of CLI subprocess — `_run_agent_task` rewritten
+- [ ] **SDK-02**: Agent markdown files (`.claude/agents/*.md`) loaded as system prompts — self-learning loop preserved
+- [ ] **SDK-03**: MCP servers from `.mcp.json` wired into SDK sessions via `setting_sources` or explicit config
+- [ ] **SDK-04**: Q&A mechanism uses `canUseTool` callback with `asyncio.Future` gate — replaces stdin injection
+- [ ] **SDK-05**: Streaming mode with dummy `PreToolUse` hook enabled — required for Q&A to work
 
-### Interview Overlay
+### Pipeline Orchestration
 
-- [ ] **INT-04**: Clicking "Create Dashboard" opens a Ninja interview overlay instead of going straight to the build pipeline — form blurs behind it
-- [ ] **INT-05**: Overlay shows a structured understanding card: "Here's what I understand..." with parsed sections (data sources, visualizations, layout, filters)
-- [ ] **INT-06**: Clarifying questions rendered with clickable option buttons and free-text input
-- [ ] **INT-07**: After Q&A, refined prompt shown in an editable textarea for user to approve or modify
-- [ ] **INT-08**: "Build Dashboard" button on the approval card sends the refined prompt to the build pipeline
-- [ ] **INT-09**: "Skip Interview" option always visible — goes directly to build with the original prompt
-- [ ] **INT-10**: Interview session cleaned up on overlay close (no orphaned subprocess)
+- [ ] **SDK-06**: Six pipeline stages (Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy) execute as sequential `client.query()` calls within one ClaudeSDKClient context
+- [ ] **SDK-07**: Per-stage timeout via `asyncio.wait_for` — prevents runaway agents
+- [ ] **SDK-08**: Session cancellation uses `client.interrupt()` + drain pattern — replaces `process.terminate()`
 
-### Ninja Hero
+### Structured Events
 
-- [ ] **INT-11**: Ninja hero SVG illustration displayed in the upper left of the interview overlay
-- [ ] **INT-12**: SVG is inline (Vite ?react transform) — no external image requests (Splunk CSP safe)
+- [ ] **SDK-09**: New SSE event types emitted: `agent_start`, `agent_complete`, `tool_start`, `tool_end` — driven by SDK message types, not keyword heuristics
+- [ ] **SDK-10**: Pipeline DAG step transitions driven by `agent_start`/`agent_complete` events — `SUBAGENT_TO_STEP` and `SCRIPT_TO_STEP` heuristics removed
+- [ ] **SDK-11**: `POST /ui/answer` body changes from `{answer: string}` to `{answers: dict}` — React QuestionForm updated
+
+### Frontend Enhancement
+
+- [ ] **SDK-12**: `useWorkflowSSE` handles new event types (`agent_start`, `agent_complete`, `tool_start`, `tool_end`)
+- [ ] **SDK-13**: ChatBubble shows tool-level detail (which file is being read/written, which SPL query is running)
+- [ ] **SDK-14**: AuditLog shows tool call durations via `tool_start`/`tool_end` timestamps
+- [ ] **SDK-15**: PipelineDAG uses `agent_start`/`agent_complete` as primary step transition signals — heuristic detection code removed
+
+### Cleanup
+
+- [ ] **SDK-16**: Deprecated model IDs updated to current (claude-opus-4-6, claude-sonnet-4-6)
+- [ ] **SDK-17**: Dead subprocess code removed from session.py (stream-json parser, watchdog, stdin pipe)
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Animated Rive character | Static SVG sufficient for v1; Rive deferred to v2 if demand |
-| Multi-turn conversation | Batch questions (2-4) in one call; conversation deferred to v2 |
-| MCP-backed interview questions | Interview uses prompt context only; MCP data discovery deferred |
+| Extended thinking / ThinkingIndicator | Requires thinking budget config; defer to v2.1 after confirming it activates for pipeline agents |
+| MCP-remote HTTP proxy | Agent SDK handles stdio MCP directly via setting_sources |
+| Client SDK Tool Runner approach | Agent SDK preserves .mcp.json + .claude/agents/*.md ecosystem |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| INT-01 | Phase 20 | Pending |
-| INT-02 | Phase 20 | Pending |
-| INT-03 | Phase 20 | Pending |
-| INT-04 | Phase 21 | Pending |
-| INT-05 | Phase 21 | Pending |
-| INT-06 | Phase 21 | Pending |
-| INT-07 | Phase 21 | Pending |
-| INT-08 | Phase 21 | Pending |
-| INT-09 | Phase 21 | Pending |
-| INT-10 | Phase 21 | Pending |
-| INT-11 | Phase 22 | Pending |
-| INT-12 | Phase 22 | Pending |
+| SDK-01 | Phase 23 | Pending |
+| SDK-02 | Phase 23 | Pending |
+| SDK-03 | Phase 23 | Pending |
+| SDK-04 | Phase 23 | Pending |
+| SDK-05 | Phase 23 | Pending |
+| SDK-06 | Phase 24 | Pending |
+| SDK-07 | Phase 24 | Pending |
+| SDK-08 | Phase 24 | Pending |
+| SDK-09 | Phase 25 | Pending |
+| SDK-10 | Phase 25 | Pending |
+| SDK-11 | Phase 25 | Pending |
+| SDK-12 | Phase 25 | Pending |
+| SDK-13 | Phase 25 | Pending |
+| SDK-14 | Phase 25 | Pending |
+| SDK-15 | Phase 25 | Pending |
+| SDK-16 | Phase 26 | Pending |
+| SDK-17 | Phase 26 | Pending |
 
 **Coverage:**
-- v1.5 requirements: 12 total
-- Mapped to phases: 12
+- v2.0 requirements: 17 total
+- Mapped to phases: 17
 - Unmapped: 0
 
 ---
