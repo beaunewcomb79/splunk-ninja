@@ -1,0 +1,520 @@
+"""
+UI APIRouter — gateway endpoints for the Splunk Ninja React UI.
+
+Provides:
+  GET  /ui/health                    — public liveness probe (no auth required — GW-11)
+  GET  /ui/config                    — authenticated config with loaded command/agent counts
+  GET  /ui/commands                  — authenticated command catalog from introspection cache
+  GET  /ui/agents                    — authenticated agent metadata from introspection cache
+  POST /ui/run                       — start a new workflow session
+  GET  /ui/stream/{session_id}       — SSE stream of workflow events (heartbeat every 15s)
+  POST /ui/answer/{session_id}       — resume a paused session with a tool_use answer
+  POST /ui/cancel/{session_id}       — cancel a running session with SIGTERM
+  POST /ui/deploy                    — deploy a dashboard JSON/XML to Splunk REST API
+  GET  /ui/history                   — run history from Splunk KV Store
+
+Auth: mirrors the verify_token pattern from main.py without importing from it
+(avoids circular imports). When GATEWAY_TOKEN is unset, auth is disabled (dev mode).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from pydantic import BaseModel
+from starlette.responses import StreamingResponse
+
+from src.config import get_settings
+from src.ui.interview import InterviewRequest, InterviewResponse, run_interview_call
+from src.ui.session import WorkflowSessionManager, format_sse
+
+# ── Router ──────────────────────────────────────────────────────────────────
+
+ui_router = APIRouter(prefix="/ui", tags=["ui"])
+
+
+# ── Auth dependency ──────────────────────────────────────────────────────────
+
+async def _verify_ui_token(authorization: str | None = Header(None)) -> None:
+    """Validate ``Authorization: Bearer <token>`` for protected /ui/* routes.
+
+    Mirrors the logic from src.main.verify_token without importing from main
+    to avoid circular imports (main.py imports from ui/router.py).
+
+    When ``GATEWAY_TOKEN`` is unset the endpoint is open (dev mode).
+    Returns 401 for missing/malformed header, 403 for invalid token.
+    """
+    settings = get_settings()
+    if not settings.gateway.token:
+        # No token configured — auth disabled (dev mode).
+        return
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid Authorization header. Expected: Bearer <token>",
+        )
+
+    token = authorization.removeprefix("Bearer ")
+    if token != settings.gateway.token:
+        raise HTTPException(status_code=403, detail="Invalid bearer token")
+
+
+# ── Request / Response models ────────────────────────────────────────────────
+
+class RunRequest(BaseModel):
+    """Body for POST /ui/run — start a new workflow session."""
+
+    command: str    # e.g. "dash:studio:create"
+    arguments: str  # raw argument string typed by the user
+    splunk_user: str = ""   # D-36: Splunk user identity for audit trail
+
+
+class AnswerRequest(BaseModel):
+    """Body for POST /ui/answer/{session_id} — resume after AskUserQuestion.
+
+    The ``answers`` dict maps question text to the selected answer label.
+    Example: ``{"Which index should I use?": "main", "Include time range?": "Yes"}``
+
+    Backward compatibility: ``answer`` (single string) is still accepted and
+    wrapped as ``{"_single": answer}`` for callers that haven't migrated yet.
+    At least one of ``answers`` or ``answer`` must be provided.
+    """
+
+    tool_use_id: str                          # ID from the AskUserQuestion tool_use event
+    answers: dict[str, str] | None = None     # NEW: question text -> answer label (SDK-04)
+    answer: str | None = None                 # DEPRECATED: single answer string (backward compat)
+
+
+class DeployRequest(BaseModel):
+    """Body for POST /ui/deploy — deploy a dashboard to Splunk."""
+
+    json_file: str       # path to dashboard JSON file, e.g. "apps/Splunk_Ninja/dashboards/foo.json"
+    app: str             # Splunk app name, e.g. "Splunk_Ninja"
+    dashboard_name: str  # view name for Splunk REST
+
+
+# ── Endpoints ────────────────────────────────────────────────────────────────
+
+@ui_router.get("/health")
+async def ui_health() -> dict:
+    """Public liveness probe for the UI gateway.
+
+    Returns ``status``, ``service``, and ``timestamp`` so the React UI health
+    indicator (GW-11) can confirm the gateway is reachable without requiring
+    credentials.
+    """
+    return {
+        "status": "ok",
+        "service": "ninja-ui-gateway",
+        "timestamp": time.time(),
+    }
+
+
+@ui_router.get("/config", dependencies=[Depends(_verify_ui_token)])
+async def ui_config(request: Request) -> dict:
+    """Return UI configuration summary (authenticated — GW-02).
+
+    Reports how many commands and agents were loaded from the introspection
+    cache at startup, and whether a session is currently active.
+    """
+    return {
+        "commands_loaded": len(request.app.state.commands),
+        "agents_loaded": len(request.app.state.agents),
+        "active_session": request.app.state.session_manager.get_active_session() is not None,
+    }
+
+
+@ui_router.get("/commands", dependencies=[Depends(_verify_ui_token)])
+async def list_commands(request: Request) -> list[dict]:
+    """Return the cached command catalog (authenticated).
+
+    The catalog is built from ``.claude/commands/**/*.md`` at gateway startup
+    and filtered to ``dash/studio`` namespace per D-16 (dashboard commands only
+    for v1). Each entry has: name, namespace, slug, description, file.
+    """
+    return request.app.state.commands
+
+
+@ui_router.get("/agents", dependencies=[Depends(_verify_ui_token)])
+async def list_agents(request: Request) -> list[dict]:
+    """Return the cached agent metadata (authenticated).
+
+    The metadata is built from ``.claude/agents/*.md`` YAML frontmatter at
+    gateway startup. Each entry has: name, description, model, file.
+    """
+    return request.app.state.agents
+
+
+@ui_router.get("/themes", dependencies=[Depends(_verify_ui_token)])
+async def list_themes(request: Request) -> list[dict]:
+    """Return all available themes from themes/ directory (authenticated).
+
+    Reads all .json files from the project's themes/ directory, parses each,
+    and returns an array of theme objects for the React theme carousel (TH-01).
+    Skips files that fail to parse.
+    """
+    import pathlib
+
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    themes_dir = pathlib.Path(manager._project_root) / "themes"
+    result = []
+    for f in sorted(themes_dir.glob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            result.append(data)
+        except (json.JSONDecodeError, OSError):
+            pass
+    return result
+
+
+@ui_router.get("/context", dependencies=[Depends(_verify_ui_token)])
+async def get_context(request: Request) -> dict:
+    """Return contextual data for command forms (authenticated).
+
+    Scans the project's apps/ directory for Splunk app names and optionally
+    reads instance/indexes.md for cached index names. Returns empty arrays
+    when data is unavailable — the frontend omits dropdowns accordingly (DB-05).
+    """
+    import pathlib
+    import re
+
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    project_root = pathlib.Path(manager._project_root)
+
+    # Discover app names from apps/ directory (subdirectories with dashboards/)
+    apps: list[str] = []
+    apps_dir = project_root / "apps"
+    if apps_dir.is_dir():
+        for child in sorted(apps_dir.iterdir()):
+            if child.is_dir() and (child / "dashboards").is_dir():
+                apps.append(child.name)
+
+    # Discover index names from instance/indexes.md cache (gitignored, may not exist)
+    indexes: list[str] = []
+    indexes_file = project_root / "instance" / "indexes.md"
+    if indexes_file.is_file():
+        try:
+            content = indexes_file.read_text(encoding="utf-8")
+            # Parse markdown table rows like "| myindex | ..." — extract first column
+            for line in content.splitlines():
+                match = re.match(r"^\|\s*(\w[\w-]*)\s*\|", line)
+                if match:
+                    name = match.group(1).strip()
+                    # Skip markdown header separators and header row keywords
+                    if name and name not in ("Index", "index", "---"):
+                        indexes.append(name)
+        except OSError:
+            pass
+
+    # Discover dashboard JSON files from apps/*/dashboards/ directories
+    dashboards: list[str] = []
+    if apps_dir.is_dir():
+        for app_child in sorted(apps_dir.iterdir()):
+            dash_dir = app_child / "dashboards"
+            if dash_dir.is_dir():
+                for json_file in sorted(dash_dir.glob("*.json")):
+                    dashboards.append(f"apps/{app_child.name}/dashboards/{json_file.name}")
+
+    return {"apps": apps, "indexes": indexes, "dashboards": dashboards}
+
+
+@ui_router.post("/run", dependencies=[Depends(_verify_ui_token)])
+async def run_workflow(body: RunRequest, request: Request) -> dict:
+    """Start a new workflow session (authenticated).
+
+    Validates that the command name exists in the cached command catalog
+    (T-02-08: injection mitigation). Returns session_id + initial status.
+
+    Raises:
+        400: If command is not in the known command catalog.
+        409: If a session is already active (D-08: max 1 concurrent session).
+    """
+    # T-02-08: Validate command against cached command list; reject unknown commands
+    known_commands = {cmd["name"] for cmd in request.app.state.commands}
+    if body.command not in known_commands:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown command: {body.command!r}. "
+                   f"Available: {sorted(known_commands)}",
+        )
+
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    session = await manager.create_session(body.command, body.arguments, splunk_user=body.splunk_user)
+    return {"session_id": session.session_id, "status": session.status.value}
+
+
+@ui_router.get("/stream/{session_id}")
+async def stream_session(
+    session_id: str,
+    request: Request,
+    token: str | None = Query(None),
+    last_event_id: str | None = Header(None, alias="Last-Event-ID"),
+) -> StreamingResponse:
+    """Stream SSE events for a workflow session.
+
+    Supports two auth modes (Pitfall 2 — native EventSource cannot send
+    Authorization headers):
+    - Standard ``Authorization: Bearer <token>`` header
+    - ``?token=<token>`` query parameter (EventSource compatibility)
+
+    Supports Last-Event-ID reconnect replay (GW-08): on reconnect, the client
+    sends the Last-Event-ID header and all buffered events with id > last_id
+    are replayed before streaming new ones.
+
+    Sends a heartbeat SSE event every 15 seconds when no other events arrive
+    (GW-05: prevents proxy timeout).
+    """
+    # ── Auth: support both header and query-param token ──────────────────────
+    settings = get_settings()
+    if settings.gateway.token:
+        auth_header = request.headers.get("authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            # Standard header auth
+            provided_token = auth_header.removeprefix("Bearer ")
+            if provided_token != settings.gateway.token:
+                raise HTTPException(status_code=403, detail="Invalid bearer token")
+        elif token:
+            # Query-param auth (EventSource fallback)
+            if token != settings.gateway.token:
+                raise HTTPException(status_code=403, detail="Invalid token")
+        else:
+            raise HTTPException(
+                status_code=401,
+                detail="Missing auth: provide Authorization header or ?token= query parameter",
+            )
+
+    # ── Session lookup ────────────────────────────────────────────────────────
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    session = manager.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+
+    async def event_generator():
+        # SSE comment to force response flush and confirm stream is open
+        yield ": stream-open\n\n"
+
+        # Replay missed events if client reconnected with Last-Event-ID (GW-08)
+        if last_event_id is not None:
+            try:
+                replay_from = int(last_event_id)
+            except ValueError:
+                replay_from = 0
+            for buffered_event in manager.get_events_after(session, replay_from):
+                yield format_sse(buffered_event)
+
+        # Stream new events until client disconnects or session ends
+        while True:
+            try:
+                event = await asyncio.wait_for(session.event_queue.get(), timeout=15.0)
+                yield format_sse(event)
+                # Stop streaming once the session reaches a terminal state
+                if event.get("type") in ("complete", "error"):
+                    break
+            except asyncio.TimeoutError:
+                # Send heartbeat to prevent proxy timeout (GW-05, D-12)
+                heartbeat = {
+                    "id": 0,
+                    "type": "heartbeat",
+                    "session_id": session_id,
+                    "ts": time.time(),
+                }
+                yield format_sse(heartbeat)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@ui_router.post("/answer/{session_id}", dependencies=[Depends(_verify_ui_token)])
+async def answer_question(
+    session_id: str, body: AnswerRequest, request: Request
+) -> dict:
+    """Inject answers into a paused workflow session (authenticated).
+
+    Resolves the canUseTool asyncio.Future, which resumes the SDK's agent loop
+    with the user's answers (SDK-04).  Supports both the new ``answers`` dict
+    format and the old ``answer`` string format (backward compat).
+
+    Raises:
+        400: If neither ``answers`` nor ``answer`` is provided.
+        404: If session not found.
+        409: If session is not paused (already answered or not waiting).
+    """
+    manager: WorkflowSessionManager = request.app.state.session_manager
+
+    # Resolve which format the caller used
+    if body.answers is not None:
+        answers_dict = body.answers
+    elif body.answer is not None:
+        # Backward compat: wrap single answer as a dict keyed by sentinel
+        answers_dict = {"_single": body.answer}
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Either 'answers' (dict) or 'answer' (string) must be provided",
+        )
+
+    await manager.inject_answer(session_id, body.tool_use_id, answers_dict)
+    return {"status": "answered"}
+
+
+@ui_router.post("/cancel/{session_id}", dependencies=[Depends(_verify_ui_token)])
+async def cancel_workflow(session_id: str, request: Request) -> dict:
+    """Cancel a running workflow session (authenticated).
+
+    Cancels the SDK asyncio task and enqueues a cancellation error event.
+    If a Q&A Future is pending, it is also cancelled so the canUseTool
+    callback unblocks cleanly (D-20).
+
+    Raises:
+        404: If session not found.
+    """
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    await manager.cancel_session(session_id)
+    return {"status": "cancelled"}
+
+
+@ui_router.post("/deploy", dependencies=[Depends(_verify_ui_token)])
+async def deploy_dashboard(body: DeployRequest, request: Request) -> dict:
+    """Deploy a dashboard to Splunk via REST API (authenticated).
+
+    Reads the companion XML file (same path as json_file with .xml extension)
+    and POSTs it to the Splunk REST API. Does NOT shell out to deploy-dashboard.sh
+    to avoid env var name mismatch issues (Pitfall 7).
+
+    Path traversal protection (T-02-09): validates json_file starts with
+    "apps/" and ends with ".json" before resolving to an absolute path.
+
+    Raises:
+        400: If json_file path fails security validation.
+        404: If XML companion file does not exist.
+        500: If Splunk REST API call fails.
+    """
+    import pathlib
+
+    # T-02-09: Validate path to prevent path traversal
+    json_path = body.json_file
+    if not json_path.startswith("apps/") or not json_path.endswith(".json"):
+        raise HTTPException(
+            status_code=400,
+            detail="json_file must start with 'apps/' and end with '.json' "
+                   "(path traversal rejected)",
+        )
+
+    # Resolve paths relative to project root
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    project_root = pathlib.Path(manager._project_root)
+
+    xml_path = project_root / json_path.replace(".json", ".xml")
+    if not xml_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"XML companion file not found: {xml_path}",
+        )
+
+    try:
+        xml_content = xml_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not read XML file: {exc}",
+        ) from exc
+
+    # Deploy via Splunk REST API
+    settings = get_settings()
+    splunk_url = (
+        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        f"/servicesNS/nobody/{body.app}/data/ui/views"
+    )
+
+    try:
+        async with httpx.AsyncClient(verify=False) as client:
+            resp = await client.post(
+                splunk_url,
+                auth=(settings.splunk.username, settings.splunk.password),
+                data={
+                    "name": body.dashboard_name,
+                    "eai:data": xml_content,
+                },
+                timeout=30.0,
+            )
+            if resp.status_code not in (200, 201):
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Splunk REST API returned {resp.status_code}: {resp.text[:500]}",
+                )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Deploy failed: {exc}",
+        ) from exc
+
+    dashboard_url = (
+        f"http://{settings.splunk.host}:8000"
+        f"/app/{body.app}/{body.dashboard_name}"
+    )
+    return {"status": "deployed", "url": dashboard_url}
+
+
+@ui_router.get("/history", dependencies=[Depends(_verify_ui_token)])
+async def get_history(request: Request) -> list[dict]:
+    """Return run history from Splunk KV Store (authenticated).
+
+    Queries the ``ninja_workflow_runs`` KV Store collection and returns up to
+    50 most-recent entries sorted by ``started_at`` descending (D-17).
+    Returns ``[]`` on error so the UI degrades gracefully.
+    """
+    settings = get_settings()
+    kv_url = (
+        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        f"/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_workflow_runs"
+    )
+    try:
+        async with httpx.AsyncClient(verify=False) as client:
+            resp = await client.get(
+                kv_url,
+                auth=(settings.splunk.username, settings.splunk.password),
+                params={
+                    "output_mode": "json",
+                    "sort": "started_at",
+                    "sort_dir": "desc",
+                    "count": "50",
+                },
+                timeout=10.0,
+            )
+            if resp.status_code != 200:
+                return []
+            data = resp.json()
+            # KV Store returns array directly (not wrapped in entry/content)
+            if isinstance(data, list):
+                return data
+            # Handle wrapped response format
+            if isinstance(data, dict) and "entry" in data:
+                return [e.get("content", {}) for e in data["entry"]]
+            return []
+    except Exception:
+        return []
+
+
+@ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
+async def interview(body: InterviewRequest, request: Request) -> InterviewResponse:
+    """Run a single-turn AI interview to refine a dashboard prompt (INT-01).
+
+    Calls AsyncAnthropic with claude-3-5-haiku directly (INT-02).
+    System prompt enforces a hard cap of 4 questions (INT-03).
+    """
+    client = request.app.state.anthropic_client
+    return await run_interview_call(client, body)

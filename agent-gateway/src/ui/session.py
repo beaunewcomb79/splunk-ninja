@@ -1,0 +1,796 @@
+"""
+Workflow session manager — manages Agent SDK lifecycle for the UI workflow runner.
+
+Provides:
+  WorkflowStatus  — enum of possible session states
+  SessionInfo     — dataclass holding per-session state (SDK task, event queue, Q&A gate)
+  WorkflowSessionManager — enforces single-session lifecycle, spawns SDK query
+  _run_agent_task — core SDK lifecycle (calls query(), routes typed messages to SSE)
+  _route_sdk_message — typed SDK message → SSE event routing
+  _enqueue_event  — append to buffer + queue for SSE dispatch
+  format_sse      — formats event dict as RFC 8895 SSE text
+  PIPELINE_STEPS  — canonical pipeline stage names for step detection
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import pathlib
+import re
+import time
+import uuid
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from src.splunk.hec import HECWriter
+
+logger = logging.getLogger("ninja.ui.session")
+
+# ── HEC dual-write (D-33) ─────────────────────────────────────────────────────
+
+_hec_writer: HECWriter | None = None
+
+
+def set_hec_writer(hec: HECWriter) -> None:
+    """Wire the shared HECWriter instance for dual-write (D-33)."""
+    global _hec_writer
+    _hec_writer = hec
+
+# ── Constants ────────────────────────────────────────────────────────────────
+
+PIPELINE_STEPS = ["Builder", "Optimizer", "Viz Tuner", "Theme Builder", "Validator", "Deploy"]
+
+SUBAGENT_TO_STEP: dict[str, str] = {
+    "Dashboard Builder":   "Builder",
+    "Dashboard Optimizer": "Optimizer",
+    "Dashboard Viz Tuner": "Viz Tuner",
+    "Theme Builder":       "Theme Builder",
+    "Dashboard Validator": "Validator",
+    "Dashboard Deploy":    "Deploy",
+}
+
+# Script patterns in Bash tool calls → pipeline step mapping
+# The Validator and Deploy stages run as scripts, not sub-agents
+SCRIPT_TO_STEP: dict[str, str] = {
+    "validate-dashboard":  "Validator",
+    "validate_dashboard":  "Validator",
+    "deploy-dashboard":    "Deploy",
+    "deploy_dashboard":    "Deploy",
+}
+
+# Regex to extract dashboard file paths from agent result text
+_FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
+
+
+# ── SDK loader helpers ───────────────────────────────────────────────────────
+
+def _load_agent_system_prompt(project_root: str, command: str) -> str:
+    """Load the command markdown file as the orchestrator system prompt.
+
+    Maps a command name like ``"dash:studio:create"`` to the corresponding
+    command file ``.claude/commands/dash/studio/create.md`` under
+    ``project_root`` and returns its full content.
+
+    Command files contain the orchestration instructions that tell the top-level
+    Claude instance which subagents to invoke in order.  The full content is
+    used (no frontmatter stripping) because command files do not have YAML
+    frontmatter.
+
+    Args:
+        project_root: Absolute path to the project root.
+        command:      Slash-command name, e.g. ``"dash:studio:create"``.
+
+    Returns:
+        Full text of the command markdown file.
+
+    Raises:
+        FileNotFoundError: If the command file does not exist.
+    """
+    # Convert "dash:studio:create" → ".claude/commands/dash/studio/create.md"
+    rel_path = pathlib.Path(".claude", "commands", *command.split(":")).with_suffix(".md")
+    return pathlib.Path(project_root, rel_path).read_text(encoding="utf-8")
+
+
+def _load_mcp_config(project_root: str) -> dict:
+    """Read MCP server configuration from ``.mcp.json`` at the project root.
+
+    Returns the ``mcpServers`` dict from ``.mcp.json``.  Returns an empty dict
+    if the file is missing (graceful degradation — agent runs without MCP tools).
+
+    Args:
+        project_root: Absolute path to the project root.
+
+    Returns:
+        Dict of MCP server name → server config (matching the ``.mcp.json`` schema).
+    """
+    mcp_path = pathlib.Path(project_root) / ".mcp.json"
+    if not mcp_path.exists():
+        logger.warning("No .mcp.json found at %s — MCP servers unavailable", project_root)
+        return {}
+    try:
+        data = json.loads(mcp_path.read_text(encoding="utf-8"))
+        return data.get("mcpServers", {})
+    except Exception as exc:
+        logger.warning("Failed to parse .mcp.json: %s — MCP servers unavailable", exc)
+        return {}
+
+
+def _build_sdk_options(project_root: str, command: str, session: "SessionInfo") -> dict:
+    """Construct keyword arguments for ``claude_agent_sdk.query()``.
+
+    Loads the orchestrator system prompt from the command markdown file, wires
+    MCP servers from ``.mcp.json``, and sets the permission mode, tool list,
+    Q&A callback (``can_use_tool``), and the required ``PreToolUse`` dummy hook.
+
+    Args:
+        project_root: Absolute path to the project root.
+        command:      Slash-command name, e.g. ``"dash:studio:create"``.
+        session:      The active SessionInfo — captured by the ``can_use_tool``
+                      closure for asyncio.Future-based Q&A suspension (SDK-04).
+
+    Returns:
+        Dict suitable for unpacking as ``ClaudeAgentOptions(**options)``.
+    """
+    from claude_agent_sdk import HookMatcher
+
+    try:
+        system_prompt = _load_agent_system_prompt(project_root, command)
+    except FileNotFoundError:
+        logger.warning("Command file not found for %s — using empty system prompt", command)
+        system_prompt = ""
+
+    mcp_servers = _load_mcp_config(project_root)
+
+    return {
+        "system_prompt": system_prompt,
+        "cwd": project_root,
+        "permission_mode": "bypassPermissions",
+        "setting_sources": ["project"],
+        "allowed_tools": [
+            "Bash",
+            "Read",
+            "Write",
+            "Edit",
+            "Glob",
+            "Grep",
+            "WebFetch",
+            "Agent",
+            "AskUserQuestion",
+            "mcp__splunk__*",
+            "mcp__splunk-remote__*",
+        ],
+        "mcp_servers": mcp_servers,
+        "can_use_tool": _make_qa_handler(session),
+        "hooks": {
+            "PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])],
+        },
+    }
+
+
+async def _dummy_hook(input_data: Any, tool_use_id: str | None, context: Any) -> dict:
+    """Required SDK workaround — keeps stream open for canUseTool to fire (SDK-05).
+
+    The Agent SDK closes the stream before canUseTool fires unless a PreToolUse
+    hook returning ``{"continue_": True}`` is registered.  This is documented SDK
+    behaviour, not optional.  See Pitfall 1 in research/PITFALLS.md.
+
+    Signature matches HookMatcher hook contract:
+    ``(input_data, tool_use_id_or_None, HookContext) -> Awaitable[dict]``
+    """
+    return {"continue_": True}
+
+
+def _make_qa_handler(session: "SessionInfo"):
+    """Factory returning the ``can_use_tool`` callback that gates on asyncio.Future.
+
+    The returned callback:
+    1. Passes all non-AskUserQuestion tools through immediately (allow).
+    2. For AskUserQuestion: stores questions, creates a Future, emits a
+       ``question`` SSE event, awaits the Future (blocking SDK execution), then
+       returns ``PermissionResultAllow(updated_input={questions, answers})``.
+
+    The Future is resolved by ``WorkflowSessionManager.inject_answer`` when the
+    user posts answers to ``POST /ui/answer/{session_id}`` (SDK-04).
+
+    SDK callback signature:
+    ``can_use_tool(tool_name: str, tool_input: dict, context: ToolPermissionContext)``
+
+    Args:
+        session: The active SessionInfo — captured by closure.
+
+    Returns:
+        Async callable matching ``claude_agent_sdk.CanUseTool`` type.
+    """
+    async def _qa_callback(
+        tool_name: str,
+        tool_input: dict,
+        context: Any,
+    ):
+        from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
+
+        # Pass all non-Q&A tools through without blocking
+        if tool_name != "AskUserQuestion":
+            return PermissionResultAllow()
+
+        # Resolve tool_use_id from context (ToolPermissionContext.tool_use_id)
+        tool_use_id = getattr(context, "tool_use_id", None) or ""
+
+        # Pause SDK execution for Q&A (SDK-04)
+        session.status = WorkflowStatus.PAUSED_FOR_QUESTION
+        loop = asyncio.get_event_loop()
+        session.qa_future = loop.create_future()
+        session.pending_question = {
+            "tool_use_id": tool_use_id,
+            "questions": tool_input.get("questions", []),
+        }
+
+        # Emit question event to SSE stream so the React UI can display it
+        await _enqueue_event(
+            session,
+            "question",
+            {
+                "tool_use_id": tool_use_id,
+                "questions": tool_input.get("questions", []),
+            },
+        )
+
+        # Block SDK execution until inject_answer resolves the Future
+        try:
+            answers = await session.qa_future
+        except asyncio.CancelledError:
+            # Session was cancelled while waiting — deny and propagate
+            logger.info("Session %s: Q&A future cancelled", session.session_id)
+            return PermissionResultDeny(message="Session cancelled")
+
+        # Resume and clear Q&A state (pending_question cleared here, not in inject_answer)
+        session.status = WorkflowStatus.RUNNING
+        session.pending_question = None
+
+        return PermissionResultAllow(updated_input={
+            "questions": tool_input.get("questions", []),
+            "answers": answers,
+        })
+
+    return _qa_callback
+
+
+# ── Enums ────────────────────────────────────────────────────────────────────
+
+class WorkflowStatus(str, Enum):
+    """Status of a workflow session."""
+
+    RUNNING = "running"
+    PAUSED_FOR_QUESTION = "paused"
+    COMPLETE = "complete"
+    ERROR = "error"
+    CANCELLED = "cancelled"
+
+
+# ── SessionInfo ──────────────────────────────────────────────────────────────
+
+@dataclass
+class SessionInfo:
+    """Holds all per-session state for one running workflow.
+
+    Created on POST /ui/run, destroyed on completion / abort / error.
+    """
+
+    session_id: str
+    command: str            # e.g. "dash:studio:create"
+    arguments: str          # raw argument string from user
+    started_at: datetime
+    status: WorkflowStatus = WorkflowStatus.RUNNING
+    sdk_task: asyncio.Task | None = None        # asyncio task handle for cancellation
+    pending_tools: dict = field(default_factory=dict)   # tool_use_id -> tool_name
+    active_agents: dict = field(default_factory=dict)   # tool_use_id -> agent display name
+    event_queue: asyncio.Queue = field(default_factory=asyncio.Queue)  # type: ignore[type-arg]
+    event_buffer: deque = field(default_factory=lambda: deque(maxlen=500))
+    event_counter: int = 0
+    # Q&A gate — Future resolved with answers dict by inject_answer (SDK-04)
+    qa_future: asyncio.Future | None = None
+    pending_question: dict | None = None    # AskUserQuestion payload awaiting answer
+    finished_at: datetime | None = None
+    output_files: list[str] = field(default_factory=list)
+    error_message: str | None = None
+    current_step: str | None = None         # current pipeline stage name
+    splunk_user: str = ""                   # D-36: Splunk user identity for audit trail
+
+
+# ── SSE helpers ──────────────────────────────────────────────────────────────
+
+def format_sse(event: dict) -> str:
+    """Format an event dict as an RFC 8895 Server-Sent Event string.
+
+    Args:
+        event: Dict with at minimum ``id``, ``type``, and additional payload keys.
+
+    Returns:
+        Multi-line string ending with double newline for SSE framing.
+
+    Example::
+
+        format_sse({"id": 1, "type": "heartbeat", "ts": 0})
+        # -> "id: 1\\nevent: heartbeat\\ndata: {json}\\n\\n"
+    """
+    event_id = event.get("id", "")
+    event_type = event.get("type", "message")
+    data = json.dumps(event)
+    return f"id: {event_id}\nevent: {event_type}\ndata: {data}\n\n"
+
+
+# ── Event queue helpers ──────────────────────────────────────────────────────
+
+async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -> None:
+    """Increment counter, build event dict, append to buffer and put in queue.
+
+    Args:
+        session:    The active SessionInfo.
+        event_type: One of: progress, question, tool_use, heartbeat, complete, error.
+        payload:    Type-specific fields merged into the event dict.
+    """
+    session.event_counter += 1
+    event = {
+        "id": session.event_counter,
+        "type": event_type,
+        "session_id": session.session_id,
+        "ts": time.time(),
+        **payload,
+    }
+    session.event_buffer.append(event)
+    await session.event_queue.put(event)
+
+    # D-33: Dual-write to HEC alongside SSE queue
+    if _hec_writer is not None:
+        now = datetime.now(timezone.utc)
+        duration_ms = int((now - session.started_at).total_seconds() * 1000)
+        hec_event = {
+            "event": {
+                "session_id": session.session_id,
+                "agent_name": session.command,
+                "step_name": session.current_step or "unknown",
+                "status": session.status.value,
+                "timestamp": now.isoformat(),
+                "duration_ms": duration_ms,
+                "event_type": event_type,
+                "splunk_user": session.splunk_user,
+                **payload,
+            },
+            "source": "ninja:gateway",
+            "sourcetype": "ninja:activity",
+        }
+        try:
+            await _hec_writer._post(json.dumps(hec_event))
+        except Exception:
+            logger.debug("HEC dual-write failed for event %d — continuing", event["id"])
+
+
+# ── SDK message routing ──────────────────────────────────────────────────────
+
+async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
+    """Route one typed SDK message object to the appropriate SSE event type.
+
+    Uses duck-typing / hasattr checks rather than hard isinstance checks so
+    the code is resilient across SDK minor versions.
+
+    Handles:
+      - AssistantMessage with TextBlock   → progress event
+      - AssistantMessage with ToolUseBlock → tool_use event or Q&A suspension
+      - UserMessage with ToolResultBlock   → pop pending_tools / active_agents
+      - ResultMessage                      → complete or error event + HEC llm_usage
+
+    Args:
+        message: A typed SDK message object from the ``query()`` async generator.
+        session: The active SessionInfo.
+    """
+    # ── AssistantMessage ──────────────────────────────────────────────────────
+    if hasattr(message, "content") and hasattr(message, "model"):
+        content = message.content if isinstance(message.content, list) else []
+        parent_id = getattr(message, "parent_tool_use_id", None)
+
+        # Determine current step from parent_tool_use_id (accurate) or fallback
+        if parent_id and parent_id in session.active_agents:
+            # Messages from within a subagent — step is already set by agent dispatch
+            pass
+
+        for block in content:
+            block_type = getattr(block, "type", None) or type(block).__name__.lower()
+
+            # ── TextBlock ─────────────────────────────────────────────────────
+            if hasattr(block, "text") and not hasattr(block, "name"):
+                text_content = block.text
+                # Fallback keyword-based step detection (heuristic — accurate for text output)
+                text_lower = text_content.lower()
+                for step in PIPELINE_STEPS:
+                    if step.lower() in text_lower:
+                        session.current_step = step
+                        break
+                for display_name, canonical in SUBAGENT_TO_STEP.items():
+                    if display_name.lower() in text_lower:
+                        session.current_step = canonical
+                        break
+                await _enqueue_event(
+                    session,
+                    "progress",
+                    {"step": session.current_step, "message": text_content},
+                )
+
+            # ── ToolUseBlock ──────────────────────────────────────────────────
+            elif hasattr(block, "name") and hasattr(block, "id") and hasattr(block, "input"):
+                tool_name = block.name
+                tool_id = block.id
+                tool_input = block.input if isinstance(block.input, dict) else {}
+
+                if tool_name == "Agent":
+                    # Subagent dispatch — update step and track active agent
+                    agent_name = (
+                        tool_input.get("agent_name")
+                        or tool_input.get("name")
+                        or tool_input.get("subagent_type")
+                        or ""
+                    )
+                    canonical_step = SUBAGENT_TO_STEP.get(agent_name)
+                    if canonical_step:
+                        session.current_step = canonical_step
+                        logger.debug(
+                            "Step detected via Agent dispatch: %s (agent=%s)",
+                            session.current_step, agent_name,
+                        )
+                    session.active_agents[tool_id] = agent_name or tool_id
+                    await _enqueue_event(
+                        session,
+                        "tool_use",
+                        {
+                            "step": session.current_step,
+                            "tool": tool_name,
+                            "agent": agent_name,
+                            "tool_use_id": tool_id,
+                            "input": str(tool_input)[:200],
+                        },
+                    )
+
+                elif tool_name in ("Bash", "bash"):
+                    # Script-based step detection for Validator and Deploy stages
+                    cmd = str(tool_input.get("command", "") or tool_input.get("input", ""))
+                    for script_pattern, step_name in SCRIPT_TO_STEP.items():
+                        if script_pattern in cmd:
+                            session.current_step = step_name
+                            logger.debug(
+                                "Step detected via script: %s (pattern=%s)",
+                                step_name, script_pattern,
+                            )
+                            break
+                    session.pending_tools[tool_id] = tool_name
+                    await _enqueue_event(
+                        session,
+                        "tool_use",
+                        {
+                            "step": session.current_step,
+                            "tool": tool_name,
+                            "tool_use_id": tool_id,
+                            "input": str(tool_input)[:200],
+                        },
+                    )
+
+                else:
+                    session.pending_tools[tool_id] = tool_name
+                    await _enqueue_event(
+                        session,
+                        "tool_use",
+                        {
+                            "step": session.current_step,
+                            "tool": tool_name,
+                            "tool_use_id": tool_id,
+                            "input": str(tool_input)[:200],
+                        },
+                    )
+
+    # ── UserMessage (ToolResultBlocks) ────────────────────────────────────────
+    elif hasattr(message, "content") and not hasattr(message, "model"):
+        content = message.content if isinstance(message.content, list) else []
+        for block in content:
+            if hasattr(block, "tool_use_id"):
+                tid = block.tool_use_id
+                if tid in session.active_agents:
+                    session.active_agents.pop(tid)
+                elif tid in session.pending_tools:
+                    session.pending_tools.pop(tid)
+
+    # ── ResultMessage ─────────────────────────────────────────────────────────
+    elif hasattr(message, "subtype") and hasattr(message, "duration_ms"):
+        # D-35: Write LLM token metrics to HEC (Pitfall 10 — use ResultMessage fields)
+        usage = getattr(message, "usage", None) or {}
+        if _hec_writer is not None:
+            now = datetime.now(timezone.utc)
+            duration_ms_elapsed = int((now - session.started_at).total_seconds() * 1000)
+            llm_event = {
+                "event": {
+                    "session_id": session.session_id,
+                    "agent_name": session.command,
+                    "event_type": "llm_usage",
+                    "input_tokens": usage.get("input_tokens", 0),
+                    "output_tokens": usage.get("output_tokens", 0),
+                    "cache_read_tokens": usage.get("cache_read_input_tokens", 0),
+                    "cost_usd": getattr(message, "total_cost_usd", None) or 0.0,
+                    "latency_ms": getattr(message, "duration_ms", duration_ms_elapsed),
+                    "num_turns": getattr(message, "num_turns", 0),
+                    "splunk_user": session.splunk_user,
+                    "timestamp": now.isoformat(),
+                },
+                "source": "ninja:gateway",
+                "sourcetype": "ninja:activity",
+            }
+            try:
+                await _hec_writer._post(json.dumps(llm_event))
+            except Exception:
+                logger.debug("HEC LLM metric write failed — continuing")
+
+        # Pitfall 8: check subtype != "success" for all error variants
+        subtype = getattr(message, "subtype", "")
+        if subtype == "success":
+            result_text = getattr(message, "result", "") or ""
+            session.output_files = _FILE_PATH_RE.findall(result_text)
+            session.status = WorkflowStatus.COMPLETE
+            await _enqueue_event(
+                session,
+                "complete",
+                {
+                    "output_files": session.output_files,
+                    "result": result_text,
+                    "step": session.current_step,
+                    "tokens_in": usage.get("input_tokens", 0),
+                    "tokens_out": usage.get("output_tokens", 0),
+                    "cost_usd": getattr(message, "total_cost_usd", None) or 0.0,
+                    "duration_ms": getattr(message, "duration_ms", 0),
+                },
+            )
+        else:
+            # All non-success subtypes are errors (error_during_execution,
+            # error_max_turns, error_max_budget_usd, etc.)
+            result_text = getattr(message, "result", None) or ""
+            error_msg = result_text or f"Agent error: {subtype}"
+            session.status = WorkflowStatus.ERROR
+            session.error_message = error_msg
+            await _enqueue_event(
+                session,
+                "error",
+                {"message": error_msg, "step": session.current_step},
+            )
+
+
+# ── Agent task ────────────────────────────────────────────────────────────────
+
+async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
+    """Core SDK lifecycle for one workflow session.
+
+    Calls ``claude_agent_sdk.query()`` with the command as prompt and
+    routes typed SDK messages to SSE events.
+
+    Args:
+        session:      The active SessionInfo for this run.
+        project_root: Working directory passed to the SDK (project root).
+    """
+    prompt = f"/{session.command} {session.arguments}"
+    session.sdk_task = asyncio.current_task()
+
+    try:
+        from claude_agent_sdk import query, ClaudeAgentOptions
+
+        options = _build_sdk_options(project_root, session.command, session)
+
+        async for message in query(
+            prompt=prompt,
+            options=ClaudeAgentOptions(**options),
+        ):
+            await _route_sdk_message(message, session)
+
+        # If we finished the loop without a ResultMessage setting status
+        if session.status == WorkflowStatus.RUNNING:
+            session.status = WorkflowStatus.COMPLETE
+            await _enqueue_event(session, "complete", {
+                "output_files": session.output_files,
+                "result": "Agent completed",
+                "step": session.current_step,
+            })
+
+    except asyncio.CancelledError:
+        logger.info("Session %s: cancelled via task cancellation", session.session_id)
+        session.status = WorkflowStatus.CANCELLED
+        await _enqueue_event(session, "error", {"message": "cancelled"})
+
+    except Exception as exc:
+        logger.exception("Session %s: unexpected error in agent task", session.session_id)
+        session.status = WorkflowStatus.ERROR
+        session.error_message = str(exc)
+        await _enqueue_event(session, "error", {"message": str(exc)})
+
+    finally:
+        _cleanup(session)
+
+
+# ── Cleanup ──────────────────────────────────────────────────────────────────
+
+def _cleanup(session: SessionInfo) -> None:
+    """Finalize a session — record finished_at, clear SDK task state."""
+    if session.finished_at is None:
+        session.finished_at = datetime.now(timezone.utc)
+    session.sdk_task = None
+    session.pending_tools.clear()
+    session.active_agents.clear()
+
+
+# ── WorkflowSessionManager ───────────────────────────────────────────────────
+
+class WorkflowSessionManager:
+    """Manages the lifecycle of a single concurrent workflow session.
+
+    Enforces at most one active session at a time (D-08). The session is
+    accessible by session_id until explicitly cleaned up.
+
+    Args:
+        project_root: Absolute path to the project root. Passed as ``cwd`` to
+                      the SDK so slash commands resolve correctly.
+    """
+
+    def __init__(self, project_root: str) -> None:
+        self._project_root = project_root
+        self._session: SessionInfo | None = None
+        self._lock = asyncio.Lock()
+
+    # ── Queries ──────────────────────────────────────────────────────────────
+
+    def get_session(self, session_id: str) -> SessionInfo | None:
+        """Return the session if its ID matches, otherwise None."""
+        if self._session and self._session.session_id == session_id:
+            return self._session
+        return None
+
+    def get_active_session(self) -> SessionInfo | None:
+        """Return the session if it is currently RUNNING or PAUSED_FOR_QUESTION."""
+        if self._session and self._session.status in (
+            WorkflowStatus.RUNNING,
+            WorkflowStatus.PAUSED_FOR_QUESTION,
+        ):
+            return self._session
+        return None
+
+    def get_events_after(self, session: SessionInfo, last_id: int) -> list[dict]:
+        """Return buffered events with id > last_id for Last-Event-ID reconnect replay (GW-08).
+
+        Args:
+            session: The SessionInfo whose buffer to scan.
+            last_id: Last event ID the client received (0 = replay all).
+
+        Returns:
+            List of event dicts in insertion order.
+        """
+        return [e for e in session.event_buffer if e["id"] > last_id]
+
+    # ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    async def create_session(self, command: str, arguments: str, splunk_user: str = "") -> SessionInfo:
+        """Create and start a new workflow session.
+
+        Rejects with HTTP 409 if an active session already exists (D-08).
+
+        Args:
+            command:   Slash-command name, e.g. ``dash:studio:create``.
+            arguments: Raw argument string typed by the user.
+
+        Returns:
+            The newly created SessionInfo.
+
+        Raises:
+            HTTPException(409): If a session is already active.
+        """
+        from fastapi import HTTPException  # local import avoids top-level fastapi dependency
+
+        async with self._lock:
+            active = self.get_active_session()
+            if active:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Session {active.session_id} is already active. "
+                           "Cancel it before starting a new workflow.",
+                )
+
+            session = SessionInfo(
+                session_id=str(uuid.uuid4()),
+                command=command,
+                arguments=arguments,
+                started_at=datetime.now(timezone.utc),
+                splunk_user=splunk_user,
+            )
+            self._session = session
+
+        # Spawn agent task outside the lock to avoid holding it during SDK startup
+        asyncio.create_task(
+            _run_agent_task(session, self._project_root),
+            name=f"agent-{session.session_id}",
+        )
+        logger.info(
+            "Session %s created — command=%s", session.session_id, command
+        )
+        return session
+
+    async def cancel_session(self, session_id: str) -> None:
+        """Cancel the active session via asyncio task cancellation.
+
+        Cancels the SDK background task (which propagates CancelledError through
+        the ``query()`` generator) and unblocks any pending Q&A gate.
+
+        Args:
+            session_id: Must match the currently active session.
+
+        Raises:
+            HTTPException(404): If no session with that ID exists.
+        """
+        from fastapi import HTTPException
+
+        session = self.get_session(session_id)
+        if not session:
+            raise HTTPException(
+                status_code=404, detail=f"Session {session_id} not found"
+            )
+
+        # Cancel the SDK task (per Pitfall 7 — no process.terminate())
+        if session.sdk_task and not session.sdk_task.done():
+            session.sdk_task.cancel()
+        # Also cancel any pending Q&A Future so the canUseTool callback can unblock
+        if session.qa_future and not session.qa_future.done():
+            session.qa_future.cancel()
+
+        session.status = WorkflowStatus.CANCELLED
+        await _enqueue_event(session, "error", {"message": "cancelled"})
+        _cleanup(session)
+        logger.info("Session %s cancelled", session_id)
+
+    async def inject_answer(
+        self, session_id: str, tool_use_id: str, answers: dict[str, str]
+    ) -> None:
+        """Resolve the Q&A Future to resume agent execution after AskUserQuestion.
+
+        The ``canUseTool`` callback awaits ``session.qa_future``.  This method
+        resolves it with the user's answers dict, which the callback passes back
+        to the SDK as ``PermissionResultAllow(updated_input={questions, answers})``.
+
+        The callback clears ``pending_question`` and resets status to RUNNING after
+        the Future resolves — this method only resolves the Future.
+
+        Args:
+            session_id:  Must match the active paused session.
+            tool_use_id: ID from the original AskUserQuestion tool_use event
+                         (kept for client-side correlation; not used for routing).
+            answers:     Dict mapping question text → selected answer label.
+                         E.g. ``{"Which index?": "main", "Include time?": "Yes"}``.
+
+        Raises:
+            HTTPException(404): If session not found.
+            HTTPException(409): If session is not paused (already answered or not waiting).
+        """
+        from fastapi import HTTPException
+
+        session = self.get_session(session_id)
+        if not session:
+            raise HTTPException(
+                status_code=404, detail=f"Session {session_id} not found"
+            )
+        if session.status != WorkflowStatus.PAUSED_FOR_QUESTION:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Session {session_id} is not waiting for an answer "
+                       f"(current status: {session.status.value})",
+            )
+
+        # Resolve the Future — unblocks the canUseTool callback in _make_qa_handler
+        if session.qa_future and not session.qa_future.done():
+            session.qa_future.set_result(answers)
+
+        logger.info(
+            "Session %s: answer injected for tool_use_id=%s", session_id, tool_use_id
+        )
