@@ -223,7 +223,9 @@ Plans:
   1. POST /ui/interview with a prompt, app, theme, and layout returns a JSON body containing a structured understanding object (with data sources, visualizations, layout, and filters sections) and an array of 2-4 clarifying questions — never more than 4
   2. The endpoint responds in under 5 seconds for typical prompts — AsyncAnthropic direct call (not CLI subprocess) ensures low latency
   3. The response structure is consistent enough that the frontend can reliably render it without fallback handling for missing fields
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 20-01-PLAN.md — Interview module with Pydantic models, system prompt, AsyncAnthropic wiring, and tests
 **UI hint**: yes
 
 ### Phase 21: Interview Overlay UI
@@ -271,6 +273,6 @@ Plans:
 | 17. Wizard Scaffold + Core Steps | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 18. App Selector + Theme Picker | v1.4 | 2/2 | Complete | 2026-04-14 |
 | 19. Review Step + Integration | v1.4 | 2/2 | Complete | 2026-04-14 |
-| 20. Gateway Interview Endpoint | v1.5 | 0/? | Not started | - |
+| 20. Gateway Interview Endpoint | v1.5 | 0/1 | In progress | - |
 | 21. Interview Overlay UI | v1.5 | 0/? | Not started | - |
 | 22. Ninja Hero Illustration | v1.5 | 0/? | Not started | - |
