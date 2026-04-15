@@ -1,10 +1,22 @@
 import { motion } from 'framer-motion'
+import { FileText, Terminal, Search, Globe } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface ChatBubbleProps {
   agentName: string
   message: string
+}
+
+// ── Tool icon picker ─────────────────────────────────────────────────────────
+
+function getToolIcon(message: string): LucideIcon | null {
+  if (message.startsWith('Read:') || message.startsWith('Write:') || message.startsWith('Edit:')) return FileText
+  if (message.startsWith('Running:') || message.startsWith('Bash:')) return Terminal
+  if (message.startsWith('Search:') || message.startsWith('Grep:') || message.startsWith('Glob:')) return Search
+  if (message.startsWith('Splunk:')) return Globe
+  return null
 }
 
 // ── Framer Motion Variants ───────────────────────────────────────────────────
@@ -75,6 +87,10 @@ export function ChatBubble({ agentName, message }: ChatBubbleProps) {
 
         {/* Message body */}
         <span className="text-[14px] text-foreground block whitespace-pre-wrap">
+          {(() => {
+            const ToolIcon = getToolIcon(message)
+            return ToolIcon ? <ToolIcon size={12} className="inline mr-[4px] text-muted-foreground" /> : null
+          })()}
           {message}
         </span>
       </div>

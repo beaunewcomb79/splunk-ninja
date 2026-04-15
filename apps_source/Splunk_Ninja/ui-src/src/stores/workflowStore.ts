@@ -20,8 +20,9 @@ export interface StepState {
 
 export interface AgentLogEntry {
   ts: number        // Date.now() when the entry was created
-  type: 'progress' | 'tool_use'
+  type: 'progress' | 'tool_use' | 'tool_start' | 'tool_end'
   message: string   // Human-readable text (not raw JSON)
+  duration_ms?: number  // Tool execution time in ms (from tool_end events)
 }
 
 export interface ThemeData {

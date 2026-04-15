@@ -4,6 +4,32 @@ import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
 import { saveRunHistory } from '@/lib/splunk'
 import type { CommandMeta, AgentLogEntry } from '@/stores/workflowStore'
 
+// ── Tool bubble formatter ─────────────────────────────────────────────────────
+
+/**
+ * Format a tool_start event into a human-readable ChatBubble message.
+ * Extracts the most meaningful part of the tool input for display.
+ */
+export function formatToolBubble(tool: string, input: string): string {
+  switch (tool) {
+    case 'Read':
+    case 'Write':
+    case 'Edit':
+      // Show the last two path segments (filename + parent dir)
+      return `${tool}: ${input.split('/').slice(-2).join('/')}`.slice(0, 120)
+    case 'Bash':
+      return `Running: ${input}`.slice(0, 120)
+    case 'Grep':
+    case 'Glob':
+      return `Search: ${input}`.slice(0, 120)
+    default:
+      if (tool.startsWith('mcp__splunk')) {
+        return `Splunk: ${input}`.slice(0, 80)
+      }
+      return `${tool}: ${input}`.slice(0, 120)
+  }
+}
+
 // ── SSE message parsers ───────────────────────────────────────────────────────
 
 /**
@@ -126,6 +152,64 @@ export function useWorkflowSSE(
               ts: Date.now(),
               type: 'tool_use',
               message: `${event.tool ?? 'unknown'}: ${(event.input ?? '').slice(0, 120)}`,
+            } satisfies AgentLogEntry)
+          }
+          break
+        }
+
+        case 'agent_start': {
+          // agent_start: transition step to running and populate audit log
+          if (event.step) {
+            // Step-transition auto-complete: mark previous running step complete
+            const currentRunning = steps.find((s) => s.status === 'running')
+            if (currentRunning && currentRunning.name !== event.step) {
+              updateStep(currentRunning.name, 'complete')
+            }
+            updateStep(event.step, 'running', undefined, `${event.agent ?? event.step} started`)
+            appendAgentLog(event.step, {
+              ts: Date.now(),
+              type: 'progress',
+              message: `Agent started: ${event.agent ?? event.step}`,
+            } satisfies AgentLogEntry)
+          }
+          break
+        }
+
+        case 'agent_complete': {
+          if (event.step) {
+            const status = event.is_error ? 'error' : 'complete'
+            updateStep(event.step, status)
+            appendAgentLog(event.step, {
+              ts: Date.now(),
+              type: 'progress',
+              message: `Agent ${event.is_error ? 'failed' : 'completed'}: ${event.agent ?? event.step}`,
+            } satisfies AgentLogEntry)
+          }
+          break
+        }
+
+        case 'tool_start': {
+          const toolLogLine = `[${new Date().toLocaleTimeString('en-US', { hour12: false })}] [${event.step ?? 'system'}] [tool] ${event.tool ?? 'unknown'}: ${event.input ?? ''}`
+          appendLogLine(toolLogLine)
+          if (event.step) {
+            const bubbleMsg = formatToolBubble(event.tool ?? '', event.input ?? '')
+            updateStep(event.step, 'running', undefined, bubbleMsg)
+            appendAgentLog(event.step, {
+              ts: Date.now(),
+              type: 'tool_start',
+              message: `${event.tool ?? 'unknown'}: ${(event.input ?? '').slice(0, 120)}`,
+            } satisfies AgentLogEntry)
+          }
+          break
+        }
+
+        case 'tool_end': {
+          if (event.step) {
+            appendAgentLog(event.step, {
+              ts: Date.now(),
+              type: 'tool_end',
+              message: `${event.tool ?? 'unknown'} ${event.is_error ? 'failed' : 'completed'}`,
+              duration_ms: event.duration_ms ?? undefined,
             } satisfies AgentLogEntry)
           }
           break

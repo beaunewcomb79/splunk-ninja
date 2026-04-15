@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 export interface SSEEvent {
   id: number
   type: 'progress' | 'question' | 'tool_use' | 'heartbeat' | 'complete' | 'error'
+      | 'agent_start' | 'agent_complete' | 'tool_start' | 'tool_end'
   session_id: string
   ts: number
   // Type-specific fields
@@ -18,9 +19,16 @@ export interface SSEEvent {
     options: Array<{ label: string; description?: string }>
   }>
   output_files?: string[]
+  // New fields for structured lifecycle events
+  agent?: string          // Agent display name (agent_start, agent_complete)
+  duration_ms?: number    // Tool execution time in ms (tool_end)
+  is_error?: boolean      // Error flag (agent_complete, tool_end)
 }
 
-const SSE_EVENT_TYPES = ['progress', 'question', 'tool_use', 'heartbeat', 'complete', 'error'] as const
+const SSE_EVENT_TYPES = [
+  'progress', 'question', 'tool_use', 'heartbeat', 'complete', 'error',
+  'agent_start', 'agent_complete', 'tool_start', 'tool_end',
+] as const
 
 export function useSSEStream(
   gatewayUrl: string,
