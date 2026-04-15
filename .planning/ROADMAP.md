@@ -335,7 +335,10 @@ Plans:
   3. MCP tools (Splunk queries, file I/O, Bash) succeed during SDK-driven runs, wired from the same `.mcp.json` configuration the CLI used
   4. When an agent asks a clarifying question, execution pauses via `canUseTool`, the Q&A completes through `POST /ui/answer`, and the agent resumes — no process restart or stub injection required
   5. The gateway process starts with `python3.11` — the startup script or `Dockerfile` references `python3.11` explicitly
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 27-01-PLAN.md — Rewrite _run_agent_task with ClaudeSDKClient, _route_sdk_message, agent .md system prompts, MCP via setting_sources
+- [ ] 27-02-PLAN.md — canUseTool Q&A gate with asyncio.Future, PreToolUse hook, inject_answer rewrite, Dockerfile python3.11
 
 ### Phase 28: Server-Side Message Formatting
 **Goal**: All tool call activity is formatted into human-readable text on the server before being sent to the browser — chat bubbles show file paths, truncated commands, subagent names, and SPL queries; users never see raw JSON tool input
@@ -388,6 +391,6 @@ Plans:
 | 24. Multi-Stage Pipeline + Cancellation | v2.0 | 1/1 | Complete | 2026-04-15 |
 | 25. Structured Events + Frontend | v2.0 | 2/2 | Complete | 2026-04-15 |
 | 26. Cleanup + Validation | v2.0 | 0/0 | Complete | 2026-04-15 |
-| 27. Agent SDK Rewrite | v2.1 | 0/0 | Not started | - |
+| 27. Agent SDK Rewrite | v2.1 | 0/2 | Planned | - |
 | 28. Server-Side Message Formatting | v2.1 | 0/0 | Not started | - |
 | 29. Interview Fix | v2.1 | 0/0 | Not started | - |
