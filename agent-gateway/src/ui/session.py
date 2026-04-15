@@ -56,12 +56,26 @@ def set_hec_writer(hec: HECWriter) -> None:
 PIPELINE_STEPS = ["Builder", "Optimizer", "Viz Tuner", "Theme Builder", "Validator", "Deploy"]
 
 SUBAGENT_TO_STEP: dict[str, str] = {
+    # Exact names from .claude/agents/*.md
     "Dashboard Builder":   "Builder",
     "Dashboard Optimizer": "Optimizer",
     "Dashboard Viz Tuner": "Viz Tuner",
     "Theme Builder":       "Theme Builder",
     "Dashboard Validator": "Validator",
     "Dashboard Deploy":    "Deploy",
+    # Common aliases and partial matches
+    "dashboard-builder":   "Builder",
+    "dashboard-optimizer": "Optimizer",
+    "dashboard-viz-tuner": "Viz Tuner",
+    "theme-builder":       "Theme Builder",
+    "dashboard-validator": "Validator",
+    "dashboard-deploy":    "Deploy",
+    # Short names
+    "Builder":             "Builder",
+    "Optimizer":           "Optimizer",
+    "Viz Tuner":           "Viz Tuner",
+    "Validator":           "Validator",
+    "Deploy":              "Deploy",
 }
 
 # Script patterns in Bash tool calls → pipeline step mapping
@@ -324,14 +338,26 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                 tool_id = block.id
                 tool_input = block.input if hasattr(block, "input") else {}
 
-                # Step detection from tool input fields
-                for field_name in ("subagent_type", "agent_type", "command_name", "name"):
+                # Step detection from tool input fields (case-insensitive)
+                for field_name in ("subagent_type", "agent_type", "command_name", "name", "description"):
                     candidate = tool_input.get(field_name, "") if isinstance(tool_input, dict) else ""
                     if candidate in SUBAGENT_TO_STEP:
                         session.current_step = SUBAGENT_TO_STEP[candidate]
                         break
+                    # Case-insensitive fallback
+                    for key, step in SUBAGENT_TO_STEP.items():
+                        if key.lower() == candidate.lower() and candidate:
+                            session.current_step = step
+                            break
                 if tool_name in SUBAGENT_TO_STEP:
                     session.current_step = SUBAGENT_TO_STEP[tool_name]
+                # Also check the prompt/description field for agent name mentions
+                if tool_name == "Agent" and session.current_step is None:
+                    prompt_text = str(tool_input.get("prompt", "")) if isinstance(tool_input, dict) else ""
+                    for key, step in SUBAGENT_TO_STEP.items():
+                        if key.lower() in prompt_text.lower():
+                            session.current_step = step
+                            break
 
                 # Script-based step detection for Bash calls
                 if tool_name in ("Bash", "bash", "computer"):

@@ -43,7 +43,7 @@ function getTransition(status: StepStatus) {
 // Ring color per status — CSS var() valid in inline style props
 const RING_COLOR: Record<StepStatus, string> = {
   idle:     'var(--color-step-idle)',
-  running:  'var(--color-step-running)',
+  running:  'var(--color-link-blue, #2E7DA8)',
   complete: 'var(--color-step-complete)',
   error:    'var(--color-step-error)',
 }
@@ -51,7 +51,7 @@ const RING_COLOR: Record<StepStatus, string> = {
 // Background fill tint per status — concrete rgba (tints are derived values)
 const FILL_TINT: Record<StepStatus, string> = {
   idle:     'rgba(15, 26, 36, 0.65)',   // glass-panel bg equivalent
-  running:  'rgba(180, 120, 20, 0.15)', // amber tint at 15%
+  running:  'rgba(46, 125, 168, 0.20)', // ocean blue tint at 20%
   complete: 'rgba(61, 169, 124, 0.15)', // green tint at 15%
   error:    'rgba(192, 57, 43, 0.15)',  // red tint at 15%
 }
@@ -59,7 +59,7 @@ const FILL_TINT: Record<StepStatus, string> = {
 // Icon color per status — CSS var() valid in inline style props
 const ICON_COLOR: Record<StepStatus, string> = {
   idle:     'var(--color-step-idle)',
-  running:  'var(--color-step-running)',
+  running:  'var(--color-link-blue, #2E7DA8)',
   complete: 'var(--color-step-complete)',
   error:    'var(--color-step-error)',
 }
@@ -67,7 +67,7 @@ const ICON_COLOR: Record<StepStatus, string> = {
 // Glow filter per status (CSS filter) — rgba for drop-shadow (no CSS var in filter)
 const GLOW_FILTER: Record<StepStatus, string> = {
   idle:     'none',
-  running:  'drop-shadow(0 0 6px rgba(180, 120, 20, 0.5))',
+  running:  'drop-shadow(0 0 8px rgba(46, 125, 168, 0.6))',
   complete: 'drop-shadow(0 0 6px rgba(61, 169, 124, 0.5))',
   error:    'drop-shadow(0 0 6px rgba(192, 57, 43, 0.5))',
 }
@@ -75,7 +75,7 @@ const GLOW_FILTER: Record<StepStatus, string> = {
 // Label text color per status — CSS var() valid in inline style props
 const LABEL_COLOR: Record<StepStatus, string> = {
   idle:     'var(--muted-foreground)',
-  running:  'var(--color-step-running)',
+  running:  'var(--color-link-blue, #2E7DA8)',
   complete: 'var(--color-step-complete)',
   error:    'var(--color-step-error)',
 }
@@ -145,7 +145,7 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
               cy={RING_CY}
               r={RING_R}
               fill="none"
-              style={{ stroke: 'var(--color-step-running)', transformOrigin: `${RING_CX}px ${RING_CY}px` }}
+              style={{ stroke: 'var(--color-link-blue, #2E7DA8)', transformOrigin: `${RING_CX}px ${RING_CY}px` }}
               strokeWidth={3}
               strokeDasharray={`${CIRCUMFERENCE * 0.25} ${CIRCUMFERENCE * 0.75}`}
               strokeLinecap="round"

@@ -146,14 +146,21 @@ export function useWorkflowSSE(
             if (currentRunning && currentRunning.name !== event.step) {
               updateStep(currentRunning.name, 'complete')
             }
-            // Prefer server-formatted message (MSG-02), fall back to client-side parser
-            const bubbleMsg = event.message ?? parseBubbleMessage(event) ?? undefined
-            updateStep(event.step, 'running', undefined, bubbleMsg)
-            // Populate per-agent audit log with server-formatted message
+            // Low-level file reads: show in audit log but NOT in chat bubbles
+            const tool = event.tool ?? ''
+            const isLowLevel = tool === 'Read' || tool === 'Grep' || tool === 'Glob' || tool === 'Edit'
+            if (!isLowLevel) {
+              const bubbleMsg = event.message ?? parseBubbleMessage(event) ?? undefined
+              updateStep(event.step, 'running', undefined, bubbleMsg)
+            } else {
+              // Still mark step as running but don't update the bubble text
+              updateStep(event.step, 'running')
+            }
+            // Always populate per-agent audit log
             appendAgentLog(event.step, {
               ts: Date.now(),
               type: 'tool_use',
-              message: event.message ?? `${event.tool ?? 'unknown'}: ${(event.input ?? '').slice(0, 120)}`,
+              message: event.message ?? `${tool}: ${(event.input ?? '').slice(0, 120)}`,
             } satisfies AgentLogEntry)
           }
           break
