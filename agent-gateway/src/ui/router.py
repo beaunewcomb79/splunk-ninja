@@ -75,10 +75,19 @@ class RunRequest(BaseModel):
 
 
 class AnswerRequest(BaseModel):
-    """Body for POST /ui/answer/{session_id} — resume after AskUserQuestion."""
+    """Body for POST /ui/answer/{session_id} — resume after AskUserQuestion.
 
-    tool_use_id: str  # ID from the AskUserQuestion tool_use event
-    answer: str       # user's answer string
+    The ``answers`` dict maps question text to the selected answer label.
+    Example: ``{"Which index should I use?": "main", "Include time range?": "Yes"}``
+
+    Backward compatibility: ``answer`` (single string) is still accepted and
+    wrapped as ``{"_single": answer}`` for callers that haven't migrated yet.
+    At least one of ``answers`` or ``answer`` must be provided.
+    """
+
+    tool_use_id: str                          # ID from the AskUserQuestion tool_use event
+    answers: dict[str, str] | None = None     # NEW: question text -> answer label (SDK-04)
+    answer: str | None = None                 # DEPRECATED: single answer string (backward compat)
 
 
 class DeployRequest(BaseModel):
@@ -331,26 +340,42 @@ async def stream_session(
 async def answer_question(
     session_id: str, body: AnswerRequest, request: Request
 ) -> dict:
-    """Inject an answer into a paused workflow session (authenticated).
+    """Inject answers into a paused workflow session (authenticated).
 
-    Writes a tool_result JSON to the agent's stdin, which resumes the
-    suspended readline loop in _run_agent_task (D-07).
+    Resolves the canUseTool asyncio.Future, which resumes the SDK's agent loop
+    with the user's answers (SDK-04).  Supports both the new ``answers`` dict
+    format and the old ``answer`` string format (backward compat).
 
     Raises:
+        400: If neither ``answers`` nor ``answer`` is provided.
         404: If session not found.
         409: If session is not paused (already answered or not waiting).
     """
     manager: WorkflowSessionManager = request.app.state.session_manager
-    await manager.inject_answer(session_id, body.tool_use_id, body.answer)
+
+    # Resolve which format the caller used
+    if body.answers is not None:
+        answers_dict = body.answers
+    elif body.answer is not None:
+        # Backward compat: wrap single answer as a dict keyed by sentinel
+        answers_dict = {"_single": body.answer}
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Either 'answers' (dict) or 'answer' (string) must be provided",
+        )
+
+    await manager.inject_answer(session_id, body.tool_use_id, answers_dict)
     return {"status": "answered"}
 
 
 @ui_router.post("/cancel/{session_id}", dependencies=[Depends(_verify_ui_token)])
 async def cancel_workflow(session_id: str, request: Request) -> dict:
-    """Cancel a running workflow session with SIGTERM (authenticated).
+    """Cancel a running workflow session (authenticated).
 
-    Terminates the agent subprocess, transitions session to CANCELLED, and
-    enqueues an SSE error event with ``message: "cancelled"`` (D-20).
+    Cancels the SDK asyncio task and enqueues a cancellation error event.
+    If a Q&A Future is pending, it is also cancelled so the canUseTool
+    callback unblocks cleanly (D-20).
 
     Raises:
         404: If session not found.
