@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useInterviewStore } from '@/stores/interviewStore'
+import { NinjaHero } from './NinjaHero'
 import { UnderstandingCard } from './UnderstandingCard'
 import { ClarifyingQuestionPanel } from './ClarifyingQuestionPanel'
 import { RefinedPromptCard } from './RefinedPromptCard'
@@ -40,7 +41,6 @@ export function NinjaInterviewOverlay({ onBuild, onSkip }: NinjaInterviewOverlay
     phase,
     understanding,
     questions,
-    answers,
     currentQuestionIndex,
     refinedPrompt,
     errorMessage,
@@ -64,13 +64,17 @@ export function NinjaInterviewOverlay({ onBuild, onSkip }: NinjaInterviewOverlay
 
   return (
     <div className="flex flex-col gap-[16px]">
-      {/* Header row: title + skip button (INT-09 — always visible) */}
-      <div className="flex items-center justify-between">
-        <h3 className="text-[16px] font-semibold text-foreground">Ninja Review</h3>
+      {/* Header row: ninja hero + title + skip button (INT-09, INT-11) */}
+      <div className="flex items-center gap-[16px]">
+        <NinjaHero size={64} className="shrink-0" />
+        <div className="flex-1">
+          <h3 className="text-[16px] font-semibold text-foreground">Ninja Review</h3>
+          <p className="text-[12px] text-muted-foreground">Let me help refine your dashboard prompt</p>
+        </div>
         <button
           type="button"
           onClick={onSkip}
-          className="flex items-center gap-[4px] text-[13px] text-muted-foreground hover:text-foreground underline transition-colors w-fit"
+          className="flex items-center gap-[4px] text-[13px] text-muted-foreground hover:text-foreground underline transition-colors w-fit shrink-0"
         >
           Skip Interview
         </button>
