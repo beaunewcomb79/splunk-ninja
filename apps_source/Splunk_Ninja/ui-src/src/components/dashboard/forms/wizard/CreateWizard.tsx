@@ -15,6 +15,7 @@ interface SmartFormProps {
   command: CommandMeta
   onBack: () => void
   onRun: (commandName: string, args: string) => void
+  onInterview?: (prompt: string, args: string) => void  // NEW — interview intercept
 }
 
 interface WizardData {
@@ -44,7 +45,7 @@ const PROMPT_TIPS = [
  *
  * Replaces the multi-step wizard — all context visible at once for faster iteration.
  */
-export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
+export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormProps) {
   const storeApp = useWorkflowStore((s) => s.selectedApp)
   const appList = useWorkflowStore((s) => s.appList)
   const themeList = useWorkflowStore((s) => s.themeList)
@@ -162,10 +163,20 @@ export function CreateWizard({ command, onBack, onRun }: SmartFormProps) {
       <Separator />
 
       {/* ── Create button ────────────────────────────────────────────────── */}
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-[16px]">
+        {onInterview && (
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={!meetsMinimum}
+            className="text-[13px] text-muted-foreground hover:text-foreground underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Skip Interview
+          </button>
+        )}
         <button
           type="button"
-          onClick={handleCreate}
+          onClick={onInterview ? () => onInterview(wizardData.prompt.trim(), buildFinalArgs()) : handleCreate}
           disabled={!meetsMinimum}
           className={[
             'px-[24px] py-[12px] text-[14px] font-semibold rounded-lg',

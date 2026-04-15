@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
+import { useInterviewStore } from '@/stores/interviewStore'
 import { useThemeList } from '@/hooks/useThemeList'
 import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
@@ -33,8 +34,8 @@ const formVariants = {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function DashboardsView() {
-  // Page state machine: 'grid' | 'form' | 'running'
-  const [pageState, setPageState] = useState<'grid' | 'form' | 'running'>('grid')
+  // Page state machine: 'grid' | 'form' | 'interviewing' | 'running'
+  const [pageState, setPageState] = useState<'grid' | 'form' | 'interviewing' | 'running'>('grid')
 
   // Selected command managed in LOCAL state (per RESEARCH.md Pitfall 3 — do NOT use workflowStore.selectCommand)
   const [selectedCommand, setSelectedCommand] = useState<CommandMeta | null>(null)
@@ -42,11 +43,15 @@ export function DashboardsView() {
   // Abort dialog state
   const [abortDialogOpen, setAbortDialogOpen] = useState(false)
 
+  // AbortController ref for in-flight interview fetch (INT-10)
+  const abortControllerRef = useRef<AbortController | null>(null)
+
   // Pre-cache themes so carousel is ready if Theme Builder asks a question
   useThemeList()
 
   // ── Store access ───────────────────────────────────────────────────────────
   const { gatewayUrl, authToken, status: gwStatus } = useGatewayStore()
+  const interviewStore = useInterviewStore()
 
   const {
     commands,
@@ -197,6 +202,77 @@ export function DashboardsView() {
     }
   }
 
+  // ── Interview start handler — calls POST /ui/interview and transitions state ─
+  const handleInterviewStart = async (prompt: string, args: string) => {
+    interviewStore.startInterview(prompt, args)
+    setPageState('interviewing')
+
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
+    // Parse structured fields from the assembled args string
+    const appMatch = args.match(/--app\s+(\S+)/)
+    const themeMatch = args.match(/--theme\s+(\S+)/)
+    const layoutMatch = args.match(/--layout\s+(\S+)/)
+
+    try {
+      const res = await fetch(`${gatewayUrl}/ui/interview`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt,
+          app: appMatch?.[1] ?? null,
+          theme: themeMatch?.[1] ?? null,
+          layout: layoutMatch?.[1] ?? null,
+        }),
+        signal: controller.signal,
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Interview request failed' }))
+        interviewStore.setError((err as { detail?: string }).detail ?? 'Interview request failed')
+        return
+      }
+      const data = (await res.json()) as { understanding: Parameters<typeof interviewStore.setResponse>[0]; questions: Parameters<typeof interviewStore.setResponse>[1] }
+      interviewStore.setResponse(data.understanding, data.questions)
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return
+      interviewStore.setError(err instanceof Error ? err.message : 'Network error')
+    } finally {
+      abortControllerRef.current = null
+    }
+  }
+
+  // ── Build from interview — fires refined prompt into the build pipeline ─────
+  const handleBuildFromInterview = (refinedArgs?: string) => {
+    const finalArgs = refinedArgs ?? interviewStore.refinedPrompt ?? interviewStore.originalArgs
+    interviewStore.reset()
+    void handleRun('dash:studio:create', finalArgs)
+  }
+
+  // ── Skip interview — aborts fetch + resets store + runs original args ───────
+  const handleSkipInterview = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+      abortControllerRef.current = null
+    }
+    const originalArgs = interviewStore.originalArgs
+    interviewStore.reset()
+    void handleRun('dash:studio:create', originalArgs)
+  }
+
+  // ── Cleanup: abort any in-flight interview fetch on unmount (INT-10) ────────
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+        abortControllerRef.current = null
+      }
+    }
+  }, [])
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="relative flex flex-col gap-[24px]">
@@ -220,7 +296,7 @@ export function DashboardsView() {
           </motion.div>
         )}
 
-        {(pageState === 'form' || pageState === 'running') && selectedCommand && (() => {
+        {(pageState === 'form' || pageState === 'interviewing' || pageState === 'running') && selectedCommand && (() => {
           const FormComponent = getCommandForm(selectedCommand.name)
           return (
             <motion.div
@@ -230,8 +306,8 @@ export function DashboardsView() {
               animate="animate"
               exit="exit"
             >
-              {/* Form layer — blurred when running */}
-              <div className={pageState === 'running' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
+              {/* Form layer — blurred when running or interviewing */}
+              <div className={pageState === 'running' || pageState === 'interviewing' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
                 <FormComponent
                   key={selectedCommand.name}
                   command={selectedCommand}
@@ -240,8 +316,23 @@ export function DashboardsView() {
                     setPageState('grid')
                   }}
                   onRun={handleRun}
+                  {...(selectedCommand.name === 'dash:studio:create' ? { onInterview: handleInterviewStart } : {})}
                 />
               </div>
+
+              {/* Interview overlay — floats on top of the blurred form */}
+              {pageState === 'interviewing' && (
+                <motion.div
+                  key="interview-overlay"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.28, ease: 'easeOut' as const }}
+                  className="absolute inset-0 z-20 flex flex-col gap-[24px] pt-[24px] overflow-y-auto"
+                >
+                  {/* Placeholder — NinjaInterviewOverlay wired in Plan 02 */}
+                  <div data-testid="interview-overlay-mount" />
+                </motion.div>
+              )}
 
               {/* Running overlay — floats on top of the blurred form */}
               {pageState === 'running' && (
