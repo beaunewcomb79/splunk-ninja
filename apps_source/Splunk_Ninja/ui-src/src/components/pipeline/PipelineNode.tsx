@@ -103,7 +103,7 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
   const isDashed = status === 'idle'
 
   return (
-    <div className="relative flex flex-col items-center gap-[8px]">
+    <div className="relative flex flex-col items-center gap-[8px]" style={{ width: NODE_SIZE }}>
       {/* Node circle */}
       <motion.div
         role="img"
@@ -161,9 +161,6 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
           aria-hidden="true"
           style={{ position: 'relative', zIndex: 1 }}
         />
-
-        {/* ChatBubble slot — inside the icon circle so left-1/2 centers on the 72px icon */}
-        {children}
       </motion.div>
 
       {/* Agent name label */}
@@ -173,6 +170,9 @@ export function PipelineNode({ step, icon: Icon, children }: PipelineNodeProps) 
       >
         {step.name}
       </span>
+
+      {/* ChatBubble slot — positioned relative to the outer container, centered via left calc */}
+      {children}
     </div>
   )
 }

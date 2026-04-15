@@ -57,11 +57,12 @@ export function ChatBubble({ agentName, message, ttl = 30000 }: ChatBubbleProps)
     <motion.div
       role="status"
       aria-live="polite"
-      className="absolute left-1/2 z-30"
+      className="absolute z-30"
       style={{
-        top: 'calc(100% + 28px)',
+        top: 'calc(100% + 4px)',
+        left: '50%',
         transform: 'translateX(-50%)',
-        maxWidth: '360px',
+        maxWidth: '300px',
         width: 'max-content',
       }}
       variants={bubbleVariants}
