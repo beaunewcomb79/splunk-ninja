@@ -145,11 +145,34 @@ async def run_interview_call(
 
     raw_text = message.content[0].text
 
+    # Extract JSON from response — Claude may wrap it in markdown fences or narrative
     try:
         data = json.loads(raw_text)
         return InterviewResponse.model_validate(data)
-    except Exception:
-        raise HTTPException(
-            status_code=502,
-            detail="Interview agent returned invalid response",
-        )
+    except (json.JSONDecodeError, Exception):
+        pass
+
+    # Try extracting JSON from markdown code fences
+    import re
+    json_match = re.search(r"```(?:json)?\s*\n?([\s\S]*?)\n?```", raw_text)
+    if json_match:
+        try:
+            data = json.loads(json_match.group(1))
+            return InterviewResponse.model_validate(data)
+        except Exception:
+            pass
+
+    # Try finding the first { ... } block
+    brace_start = raw_text.find("{")
+    brace_end = raw_text.rfind("}")
+    if brace_start != -1 and brace_end > brace_start:
+        try:
+            data = json.loads(raw_text[brace_start : brace_end + 1])
+            return InterviewResponse.model_validate(data)
+        except Exception:
+            pass
+
+    raise HTTPException(
+        status_code=502,
+        detail=f"Interview agent returned invalid response: {raw_text[:300]}",
+    )

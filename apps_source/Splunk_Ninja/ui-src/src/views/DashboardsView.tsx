@@ -329,15 +329,26 @@ export function DashboardsView() {
               {pageState === 'interviewing' && (
                 <motion.div
                   key="interview-overlay"
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.28, ease: 'easeOut' as const }}
-                  className="absolute inset-0 z-20 flex flex-col gap-[24px] pt-[24px] overflow-y-auto"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.2 }}
+                  className="fixed inset-0 z-50 flex items-start justify-center pt-[48px] overflow-y-auto"
                 >
-                  <NinjaInterviewOverlay
-                    onBuild={handleBuildFromInterview}
-                    onSkip={handleSkipInterview}
-                  />
+                  {/* Backdrop */}
+                  <div className="absolute inset-0 bg-black/60" />
+
+                  {/* Interview panel */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 30, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.3, ease: 'easeOut' as const }}
+                    className="relative z-10 w-full max-w-[640px] mx-[24px] mb-[48px] glass-modal rounded-xl p-[24px]"
+                  >
+                    <NinjaInterviewOverlay
+                      onBuild={handleBuildFromInterview}
+                      onSkip={handleSkipInterview}
+                    />
+                  </motion.div>
                 </motion.div>
               )}
 

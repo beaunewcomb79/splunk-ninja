@@ -179,13 +179,13 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
           onClick={onInterview ? () => onInterview(wizardData.prompt.trim(), buildFinalArgs()) : handleCreate}
           disabled={!meetsMinimum}
           className={[
-            'px-[24px] py-[12px] text-[14px] font-semibold rounded-lg',
+            'px-[32px] py-[14px] text-[16px] font-semibold rounded-lg',
             'bg-primary text-primary-foreground hover:bg-primary/80',
             'transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
             'focus-visible:ring-2 focus-visible:ring-ring',
           ].join(' ')}
         >
-          Create Dashboard
+          Create
         </button>
       </div>
     </div>
