@@ -1,12 +1,13 @@
 """
-Workflow session manager — manages Claude CLI subprocess lifecycle for the UI workflow runner.
+Workflow session manager — manages Claude SDK client lifecycle for the UI workflow runner.
 
 Provides:
   WorkflowStatus  — enum of possible session states
-  SessionInfo     — dataclass holding all per-session state (subprocess, event queue, Q&A gate)
-  WorkflowSessionManager — enforces single-session lifecycle, spawns agent subprocess
-  _run_agent_task — core subprocess lifecycle (spawns claude CLI, routes stream-json to SSE)
-  _stream_with_watchdog — async generator with 60-second hung-process timeout (Python 3.9 safe)
+  SessionInfo     — dataclass holding all per-session state (SDK client, event queue, Q&A gate)
+  WorkflowSessionManager — enforces single-session lifecycle, spawns agent SDK task
+  _run_agent_task — core SDK lifecycle (creates ClaudeSDKClient, routes typed messages to SSE)
+  _route_sdk_message — routes typed SDK messages (AssistantMessage, ResultMessage) to SSE events
+  _resolve_system_prompt — loads .claude/commands/ or .claude/agents/ markdown as system prompt
   _enqueue_event  — append to buffer + queue for SSE dispatch
   format_sse      — formats event dict as RFC 8895 SSE text
   PIPELINE_STEPS  — canonical pipeline stage names for step detection
@@ -17,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import pathlib
 import re
 import time
 import uuid
@@ -25,6 +27,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING, Any
+
+from claude_agent_sdk import (
+    ClaudeAgentOptions, ClaudeSDKClient,
+    AssistantMessage, UserMessage, ResultMessage, StreamEvent,
+    TextBlock, ToolUseBlock, ToolResultBlock, ThinkingBlock,
+    PermissionResultAllow, PermissionResultDeny,
+    HookMatcher, ToolPermissionContext,
+)
 
 if TYPE_CHECKING:
     from src.splunk.hec import HECWriter
@@ -93,18 +103,20 @@ class SessionInfo:
     arguments: str          # raw argument string from user
     started_at: datetime
     status: WorkflowStatus = WorkflowStatus.RUNNING
-    process: asyncio.subprocess.Process | None = None  # type: ignore[type-arg]
+    sdk_task: asyncio.Task | None = None          # replaces process
+    client: ClaudeSDKClient | None = None         # SDK client for interrupt
     event_queue: asyncio.Queue = field(default_factory=asyncio.Queue)  # type: ignore[type-arg]
     event_buffer: deque = field(default_factory=lambda: deque(maxlen=500))
     event_counter: int = 0
     # Q&A gate — cleared by session, set when answer arrives
     qa_event: asyncio.Event = field(default_factory=asyncio.Event)
-    pending_question: dict | None = None    # AskUserQuestion payload awaiting answer
+    qa_future: asyncio.Future | None = None       # for canUseTool Q&A gate (Plan 02 uses this)
+    pending_question: dict | None = None          # AskUserQuestion payload awaiting answer
     finished_at: datetime | None = None
     output_files: list[str] = field(default_factory=list)
     error_message: str | None = None
-    current_step: str | None = None         # current pipeline stage name
-    splunk_user: str = ""                   # D-36: Splunk user identity for audit trail
+    current_step: str | None = None               # current pipeline stage name
+    splunk_user: str = ""                         # D-36: Splunk user identity for audit trail
 
 
 # ── SSE helpers ──────────────────────────────────────────────────────────────
@@ -175,64 +187,58 @@ async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -
             logger.debug("HEC dual-write failed for event %d — continuing", event["id"])
 
 
-# ── Watchdog stream reader ────────────────────────────────────────────────────
+# ── System prompt resolver ────────────────────────────────────────────────────
 
-async def _stream_with_watchdog(stdout: Any, timeout: int = 60):
-    """Async generator that yields lines from stdout with a hung-process timeout.
+def _resolve_system_prompt(command: str, project_root: str) -> str:
+    """Load the agent/command markdown file as a system prompt.
 
-    Uses ``asyncio.wait_for`` (not ``asyncio.timeout``) for Python 3.9 compatibility.
+    Maps command names like 'dash:studio:create' to
+    '.claude/commands/dash/studio/create.md'. Falls back to agent files
+    in '.claude/agents/' if command file not found.
 
-    Args:
-        stdout:  StreamReader from an asyncio subprocess.
-        timeout: Seconds of silence before TimeoutError is raised.
-
-    Yields:
-        Decoded, stripped lines (skips empty lines at EOF break).
-
-    Raises:
-        asyncio.TimeoutError: If no line is received within ``timeout`` seconds.
+    Returns the file content as a string, or empty string if not found.
     """
-    while True:
-        try:
-            raw = await asyncio.wait_for(stdout.readline(), timeout=timeout)
-        except asyncio.TimeoutError:
-            raise
+    root = pathlib.Path(project_root)
+    # Try command file first: dash:studio:create -> .claude/commands/dash/studio/create.md
+    parts = command.replace(":", "/")
+    cmd_path = root / ".claude" / "commands" / f"{parts}.md"
+    if cmd_path.is_file():
+        logger.debug("System prompt from command: %s", cmd_path)
+        return cmd_path.read_text(encoding="utf-8")
 
-        if not raw:
-            # EOF
-            break
+    # Fallback: try agents directory for matching name
+    agents_dir = root / ".claude" / "agents"
+    if agents_dir.is_dir():
+        for md_file in agents_dir.glob("*.md"):
+            if command.split(":")[-1] in md_file.stem:
+                logger.debug("System prompt from agent: %s", md_file)
+                return md_file.read_text(encoding="utf-8")
 
-        line = raw.decode("utf-8", errors="replace").strip()
-        if line:
-            yield line
+    logger.warning("No system prompt found for command: %s", command)
+    return ""
 
 
-# ── Stream-json routing ──────────────────────────────────────────────────────
+# ── SDK message router ────────────────────────────────────────────────────────
 
-async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
-    """Route one parsed stream-json line to the appropriate SSE event type.
+async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
+    """Route one typed SDK message to the appropriate SSE event.
 
     Handles:
-      - assistant/text      → progress event (also updates current_step)
-      - assistant/tool_use  → question (AskUserQuestion) or tool_use event
-      - result              → complete or error event
+      - AssistantMessage → iterate content blocks (TextBlock, ToolUseBlock)
+      - UserMessage → skip (tool results flowing back)
+      - ResultMessage → complete or error event
+      - StreamEvent → skip (low-level transport events)
     """
-    msg_type = data.get("type")
-
-    if msg_type == "assistant":
-        content_list = data.get("message", {}).get("content", [])
-        for item in content_list:
-            item_type = item.get("type")
-
-            if item_type == "text":
-                text_content = item.get("text", "")
-                # Detect pipeline stage keywords to update current_step (case-insensitive)
+    if isinstance(message, AssistantMessage):
+        for block in message.content:
+            if isinstance(block, TextBlock):
+                text_content = block.text
+                # Detect pipeline stage keywords
                 text_lower = text_content.lower()
                 for step in PIPELINE_STEPS:
                     if step.lower() in text_lower:
                         session.current_step = step
                         break
-                # Also match common agent references in narrative text
                 for display_name, canonical in SUBAGENT_TO_STEP.items():
                     if display_name.lower() in text_lower:
                         session.current_step = canonical
@@ -243,65 +249,43 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
                     {"step": session.current_step, "message": text_content},
                 )
 
-            elif item_type == "tool_use":
-                tool_name = item.get("name", "")
-                tool_id = item.get("id", "")
-                tool_input = item.get("input", {})
+            elif isinstance(block, ToolUseBlock):
+                tool_name = block.name
+                tool_id = block.id
+                tool_input = block.input if hasattr(block, "input") else {}
 
-                # Primary step detection: structured sub-agent dispatch
-                # Try multiple field names — exact key depends on Claude CLI version
+                # Step detection from tool input fields
                 for field_name in ("subagent_type", "agent_type", "command_name", "name"):
-                    candidate = tool_input.get(field_name, "")
+                    candidate = tool_input.get(field_name, "") if isinstance(tool_input, dict) else ""
                     if candidate in SUBAGENT_TO_STEP:
                         session.current_step = SUBAGENT_TO_STEP[candidate]
-                        logger.debug("Step detected via tool_use: %s (field=%s)", session.current_step, field_name)
                         break
-                # Also check tool_name itself for dispatch tools
                 if tool_name in SUBAGENT_TO_STEP:
                     session.current_step = SUBAGENT_TO_STEP[tool_name]
 
-                # Script-based step detection: Bash tool calls running known scripts
-                # Catches Validator (validate-dashboard.py) and Deploy (deploy-dashboard.sh)
+                # Script-based step detection for Bash calls
                 if tool_name in ("Bash", "bash", "computer"):
-                    cmd = str(tool_input.get("command", "") or tool_input.get("input", ""))
+                    cmd = str(tool_input.get("command", "") if isinstance(tool_input, dict) else "")
                     for script_pattern, step_name in SCRIPT_TO_STEP.items():
                         if script_pattern in cmd:
                             session.current_step = step_name
-                            logger.debug("Step detected via script: %s (pattern=%s)", step_name, script_pattern)
                             break
 
-                if tool_name == "AskUserQuestion":
-                    # Suspend the readline loop and wait for user answer
-                    session.status = WorkflowStatus.PAUSED_FOR_QUESTION
-                    session.pending_question = {
-                        "tool_use_id": tool_id,
-                        "questions": tool_input.get("questions", []),
-                    }
-                    session.qa_event.clear()
-                    await _enqueue_event(
-                        session,
-                        "question",
-                        {
-                            "tool_use_id": tool_id,
-                            "questions": tool_input.get("questions", []),
-                        },
-                    )
-                    # Block the readline loop until inject_answer sets the event (D-07)
-                    await session.qa_event.wait()
-                else:
-                    await _enqueue_event(
-                        session,
-                        "tool_use",
-                        {
-                            "step": session.current_step,
-                            "tool": tool_name,
-                            "input": str(tool_input)[:200],
-                        },
-                    )
+                # Note: AskUserQuestion handling via canUseTool is in Plan 02
+                # For now, emit tool_use events for all tools
+                await _enqueue_event(
+                    session,
+                    "tool_use",
+                    {
+                        "step": session.current_step,
+                        "tool": tool_name,
+                        "input": str(tool_input)[:200],
+                    },
+                )
 
-    elif msg_type == "result":
-        # D-35: Extract LLM token metrics from result event
-        usage = data.get("usage", {})
+    elif isinstance(message, ResultMessage):
+        # HEC LLM usage metrics
+        usage = message.usage or {}
         if usage and _hec_writer is not None:
             now = datetime.now(timezone.utc)
             duration_ms = int((now - session.started_at).total_seconds() * 1000)
@@ -310,10 +294,10 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
                     "session_id": session.session_id,
                     "agent_name": session.command,
                     "event_type": "llm_usage",
-                    "model": data.get("model", "unknown"),
+                    "model": message.model_usage.get("model", "unknown") if message.model_usage else "unknown",
                     "input_tokens": usage.get("input_tokens", 0),
                     "output_tokens": usage.get("output_tokens", 0),
-                    "cost_usd": data.get("total_cost_usd", 0),
+                    "cost_usd": message.total_cost_usd or 0,
                     "latency_ms": duration_ms,
                     "splunk_user": session.splunk_user,
                     "timestamp": now.isoformat(),
@@ -326,16 +310,13 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
             except Exception:
                 logger.debug("HEC LLM metric write failed — continuing")
 
-        is_error = data.get("is_error", False)
-        subtype = data.get("subtype", "")
-        if is_error or subtype == "error":
-            error_msg = data.get("result", "Unknown error")
+        if message.is_error:
+            error_msg = message.result or "Unknown error"
             session.status = WorkflowStatus.ERROR
             session.error_message = error_msg
             await _enqueue_event(session, "error", {"message": error_msg, "step": session.current_step})
         else:
-            # Scan result text for output file paths
-            result_text = data.get("result", "")
+            result_text = message.result or ""
             session.output_files = _FILE_PATH_RE.findall(result_text)
             session.status = WorkflowStatus.COMPLETE
             await _enqueue_event(
@@ -344,87 +325,68 @@ async def _route_stream_json_line(data: dict, session: SessionInfo) -> None:
                 {"output_files": session.output_files, "result": result_text, "step": session.current_step},
             )
 
+    # UserMessage and StreamEvent are silently skipped — they are internal SDK traffic
+
 
 # ── Agent task ────────────────────────────────────────────────────────────────
 
 async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
-    """Core subprocess lifecycle for one workflow session.
+    """Core SDK lifecycle for one workflow session.
 
-    Spawns the claude CLI, reads its stdout line-by-line through the watchdog,
-    routes each stream-json line to an SSE event, and handles Q&A suspension.
+    Creates a ClaudeSDKClient, sends the prompt via query(), iterates
+    receive_response() messages, and routes each typed SDK message to the
+    SSE event system via _route_sdk_message.
 
     Args:
         session:      The active SessionInfo for this run.
-        project_root: Working directory for the subprocess (project root).
+        project_root: Working directory for the SDK client (project root).
     """
     prompt = f"/{session.command} {session.arguments}"
+    system_prompt = _resolve_system_prompt(session.command, project_root)
+
+    options = ClaudeAgentOptions(
+        system_prompt=system_prompt if system_prompt else None,
+        setting_sources=["project"],
+        permission_mode="bypassPermissions",
+        cwd=project_root,
+    )
+
     try:
-        session.process = await asyncio.create_subprocess_exec(
-            "claude",
-            "-p", prompt,
-            "--verbose",
-            "--output-format", "stream-json",
-            "--dangerously-skip-permissions",
-            cwd=project_root,
-            stdout=asyncio.subprocess.PIPE,
-            stdin=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        async with ClaudeSDKClient(options) as client:
+            session.client = client
+            # query() sends the prompt (returns None — it just writes the message)
+            await client.query(prompt)
+            # receive_response() iterates typed messages until ResultMessage terminates the stream
+            async for message in client.receive_response():
+                await _route_sdk_message(message, session)
 
-        async for line in _stream_with_watchdog(session.process.stdout, timeout=60):
-            # Skip non-JSON lines (hooks output startup messages — Pitfall 6)
-            try:
-                data = json.loads(line)
-            except json.JSONDecodeError:
-                logger.debug("Non-JSON stdout line (skipped): %s", line[:120])
-                continue
-
-            await _route_stream_json_line(data, session)
-
-        await session.process.wait()
-
+        # If we exited the loop without a terminal status, mark error
         if session.status == WorkflowStatus.RUNNING:
             session.status = WorkflowStatus.ERROR
-            session.error_message = "Agent exited unexpectedly"
+            session.error_message = "Agent SDK session ended without result"
             await _enqueue_event(
-                session, "error", {"message": "Agent exited unexpectedly"}
+                session, "error", {"message": "Agent SDK session ended without result"}
             )
 
-    except asyncio.TimeoutError:
-        logger.error("Session %s: watchdog timeout — no stdout for 60s", session.session_id)
-        if session.process and session.process.returncode is None:
-            session.process.terminate()
-            try:
-                await asyncio.wait_for(session.process.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                session.process.kill()
-        session.status = WorkflowStatus.ERROR
-        session.error_message = "Agent timed out (no output for 60 seconds)"
-        await _enqueue_event(
-            session, "error", {"message": "Agent timed out (no output for 60 seconds)"}
-        )
-
     except Exception as exc:
-        logger.exception("Session %s: unexpected error in agent task", session.session_id)
+        logger.exception("Session %s: SDK error in agent task", session.session_id)
         session.status = WorkflowStatus.ERROR
         session.error_message = str(exc)
         await _enqueue_event(session, "error", {"message": str(exc)})
 
     finally:
+        session.client = None
         _cleanup(session)
 
 
 # ── Cleanup ──────────────────────────────────────────────────────────────────
 
 def _cleanup(session: SessionInfo) -> None:
-    """Finalize a session — record finished_at, ensure process is not running."""
+    """Finalize a session — record finished_at, clean up SDK references."""
     if session.finished_at is None:
         session.finished_at = datetime.now(timezone.utc)
-    if session.process and session.process.returncode is None:
-        try:
-            session.process.terminate()
-        except Exception:
-            pass
+    # SDK client cleanup happens via context manager; just clear reference
+    session.client = None
 
 
 # ── WorkflowSessionManager ───────────────────────────────────────────────────
@@ -437,7 +399,7 @@ class WorkflowSessionManager:
 
     Args:
         project_root: Absolute path to the project root. Passed as ``cwd`` to
-                      the agent subprocess so slash commands resolve correctly.
+                      the SDK client so slash commands resolve correctly.
     """
 
     def __init__(self, project_root: str) -> None:
@@ -482,8 +444,9 @@ class WorkflowSessionManager:
         Rejects with HTTP 409 if an active session already exists (D-08).
 
         Args:
-            command:   Slash-command name, e.g. ``dash:studio:create``.
-            arguments: Raw argument string typed by the user.
+            command:     Slash-command name, e.g. ``dash:studio:create``.
+            arguments:   Raw argument string typed by the user.
+            splunk_user: Splunk user identity for audit trail (D-36).
 
         Returns:
             The newly created SessionInfo.
@@ -511,18 +474,19 @@ class WorkflowSessionManager:
             )
             self._session = session
 
-        # Spawn agent task outside the lock to avoid holding it during subprocess creation
-        asyncio.create_task(
+        # Spawn agent task outside the lock to avoid holding it during SDK initialization
+        task = asyncio.create_task(
             _run_agent_task(session, self._project_root),
-            name=f"agent-{session.session_id}",
+            name=f"sdk-agent-{session.session_id}",
         )
+        session.sdk_task = task
         logger.info(
             "Session %s created — command=%s", session.session_id, command
         )
         return session
 
     async def cancel_session(self, session_id: str) -> None:
-        """Terminate the active session and enqueue a cancellation error event.
+        """Interrupt the active SDK session and enqueue a cancellation error event.
 
         Args:
             session_id: Must match the currently active session.
@@ -538,12 +502,23 @@ class WorkflowSessionManager:
                 status_code=404, detail=f"Session {session_id} not found"
             )
 
-        if session.process and session.process.returncode is None:
-            session.process.terminate()
+        # Interrupt SDK client if active
+        if session.client:
             try:
-                await asyncio.wait_for(session.process.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                session.process.kill()
+                session.client.interrupt()
+                # Drain remaining messages to avoid broken pipe
+                async for _ in session.client.receive_response():
+                    pass
+            except Exception:
+                logger.debug("SDK interrupt/drain error (ignored)")
+
+        # Cancel the asyncio task if still running
+        if session.sdk_task and not session.sdk_task.done():
+            session.sdk_task.cancel()
+            try:
+                await asyncio.wait_for(asyncio.shield(session.sdk_task), timeout=5)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                pass
 
         session.status = WorkflowStatus.CANCELLED
         await _enqueue_event(session, "error", {"message": "cancelled"})
@@ -553,9 +528,11 @@ class WorkflowSessionManager:
     async def inject_answer(
         self, session_id: str, tool_use_id: str, answer: str
     ) -> None:
-        """Write a tool_result JSON to the agent's stdin to resume after AskUserQuestion.
+        """Resume a paused workflow session with a tool_use answer.
 
         Validates that the session is in PAUSED_FOR_QUESTION state (T-02-01).
+        Plan 02 wires this to resolve qa_future with the answer for the
+        canUseTool-based Q&A gate. For now, resumes session status via qa_event.
 
         Args:
             session_id:  Must match the active paused session.
@@ -580,24 +557,8 @@ class WorkflowSessionManager:
                        f"(current status: {session.status.value})",
             )
 
-        tool_result_msg = {
-            "type": "user",
-            "message": {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": tool_use_id,
-                        "content": answer,
-                    }
-                ],
-            },
-        }
-        line = json.dumps(tool_result_msg) + "\n"
-        session.process.stdin.write(line.encode())
-        await session.process.stdin.drain()
-
-        # Resume the readline loop in _run_agent_task
+        # Plan 02 wires this to resolve qa_future with the answer
+        # For now, just resume the session status
         session.pending_question = None
         session.status = WorkflowStatus.RUNNING
         session.qa_event.set()
