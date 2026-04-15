@@ -1,8 +1,8 @@
 # Pitfalls Research
 
-**Domain:** AI-infused multi-step wizard, inline create-in-dropdown, and theme thumbnail grid in React/SSE/Splunk
-**Researched:** 2026-04-13
-**Confidence:** HIGH for React state/form patterns (verified against React 19 docs, community post-mortems, and existing codebase behavior); MEDIUM for AI interview timing (conceptual reasoning from the existing Q&A implementation)
+**Domain:** Pre-execution AI interview overlay inserted between form submission and build pipeline — SSE lifecycle, subprocess management, SVG rendering in Splunk Web, state handoff
+**Researched:** 2026-04-14
+**Confidence:** HIGH for gateway/session patterns (verified against live session.py, router.py, useSSEStream.ts, DashboardsView.tsx); MEDIUM for SVG/illustration rendering in Splunk Web (Mako template is full-page, not iframe — changes the constraint profile significantly); LOW for subprocess lifecycle edge cases at the OS level (inferred from existing watchdog + SIGTERM patterns)
 
 ---
 
@@ -10,188 +10,185 @@
 
 ---
 
-### Pitfall 1: Wizard State Lives in Component State — Back Navigation Loses Everything
+### Pitfall 1: Two Concurrent EventSource Connections After Interview → Build Transition
 
 **What goes wrong:**
-Step state is stored in `useState` inside the wizard component. When a user clicks Back from step 3 to step 2 and then forward again, all step-3 entries (theme selection, layout choice) are reset to defaults. Users who explore the wizard non-linearly lose their work silently.
+When the interview session completes and the build session starts, there is a window where two `EventSource` connections are open simultaneously — one for the completed interview session and one for the new build session. Both deliver events to the same `handleSSEEvent` callback in `useWorkflowSSE`. Events from the lingering interview stream (stale `complete` or residual `heartbeat` events from the buffer replay) are processed as if they came from the build session. `completeSession()` is called prematurely. The pipeline DAG transitions to "complete" before the Builder even starts.
 
 **Why it happens:**
-Natural instinct is to use per-step local state. Each step renders its own form fields with `useState`. Navigating "back" unmounts step 3 and mounts it fresh on return.
+`useSSEStream` opens a new `EventSource` when `sessionId` changes. The cleanup for the old connection runs in the same `useEffect` return function — but only on the *next render*. If `setSessionId(buildSessionId)` and `startSession(buildSessionId)` fire in the same synchronous React event, the old `EventSource.close()` has not yet run. Meanwhile, the gateway's 500-event replay buffer for the interview session immediately replays the `complete` event to any reconnecting client, and the now-open build `EventSource` gets it.
 
 **How to avoid:**
-Hoist all wizard field values into a single object at the wizard root level — or into Zustand if the wizard persists across navigation. Pass values down as controlled props. Each step reads from the shared object and writes via callbacks. On "Back", the values stay in the parent; the step re-mounts with the same values.
-
-The existing `selectedApp` and `selectedDashboard` sticky selections pattern in `workflowStore` (FRM-22) demonstrates the correct model — apply it to all wizard fields: `selectedTheme`, `selectedLayout`, `wizardPrompt`.
+The gateway already scopes replay to a specific `session_id` path: `GET /ui/stream/{session_id}`. As long as the frontend uses a different URL for the build session, the interview stream's replay never reaches the build handler. The actual danger is keeping a stale `EventSource` reference. Ensure `sessionId` in Zustand is the single mutable reference; `useSSEStream` depends on it, so its cleanup fires atomically. Do not store `sessionId` in local component state in the interview overlay — use `workflowStore.sessionId` only. Call `startSession(buildId)` once and let the hook's dependency change close the old stream. Add a smoke test: after interview completes and build starts, verify exactly one `EventSource` in browser Network tab.
 
 **Warning signs:**
-- Step components own their form state with `useState` initialized to empty/null
-- "Back" button navigates without lifting/saving current step's values
-- Returning to a step shows blank fields
+- `phase === 'complete'` immediately after build session starts (before any progress events)
+- Pipeline DAG shows all steps idle then suddenly complete with no intermediate `running` states
+- Two `/ui/stream/` URLs active simultaneously in Network tab
 
 **Phase to address:**
-Phase 1 (Wizard scaffold) — define the complete `WizardDraft` type and store before building any step component.
+Phase 1 (gateway interview endpoint) — design the two-session handoff protocol before writing a line of React.
 
 ---
 
-### Pitfall 2: AI Interview Phase Starts Too Early — Users Bail Before Describing Anything
+### Pitfall 2: Interview Subprocess Left Alive After User Closes the Overlay
 
 **What goes wrong:**
-The interview agent fires immediately when the user reaches the Interview step, even if their description is two words. The agent asks a flood of clarifying questions. The user, who expected to just "press Run", perceives the experience as broken or overly demanding and abandons the wizard.
+The user opens the interview overlay, answers one question, then clicks "X" or navigates away. The frontend closes the `EventSource` and unmounts the overlay. But the gateway's `WorkflowSessionManager` still holds an active `SessionInfo` with a live `claude` subprocess. The subprocess runs to completion (or times out at 60 seconds), consuming CPU and Claude API tokens. If the user immediately clicks "Create Dashboard" again, the gateway returns HTTP 409 ("Session already active") and the build cannot start.
 
 **Why it happens:**
-Connecting to the interview agent as soon as the step mounts feels technically clean. There is no gate on prompt quality before handing off.
+The interview overlay's `onClose` handler calls no cleanup API. The `EventSource` closes (client-side), but the server-side subprocess runs independently. The existing watchdog timeout is 60 seconds — a user can easily return and try to start the build within that window.
 
 **How to avoid:**
-Gate the interview on a minimum-quality prompt. Require the description field to have at least 20 characters or 4 words before the "Start Interview" button activates. Display a "Tell us more first" hint below the textarea if the threshold is not met. Once the interview begins, the agent should ask at most 3 focused questions in a single batch — not send questions one-by-one with a round-trip per question. The existing `QuestionForm` pattern supports multi-question batches (`question.questions` is an array); the agent prompt should explicitly instruct the interview agent to batch all questions into a single `AskUserQuestion` tool call.
+Add a `useEffect` cleanup in the interview overlay that calls `POST /ui/cancel/{sessionId}` if the session is still active when the component unmounts. This is the same pattern used by the existing `AbortButton`. The gateway's `cancel_session()` already handles SIGTERM + status transition correctly. Do not rely on the watchdog to clean up abandoned interview sessions — 60 seconds is too long for a UX that expects the user to transition to the build pipeline immediately.
+
+```typescript
+useEffect(() => {
+  return () => {
+    if (interviewSessionId && interviewPhase === 'running') {
+      fetch(`${gatewayUrl}/ui/cancel/${interviewSessionId}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }).catch(() => {})
+    }
+  }
+}, [interviewSessionId, interviewPhase, gatewayUrl, authToken])
+```
 
 **Warning signs:**
-- "Start Interview" button enabled for any non-empty string
-- Agent `AskUserQuestion` calls arrive one question at a time with separate `tool_use_id` per question
-- Users close the wizard without completing the interview
+- HTTP 409 returned by `/ui/run` immediately after closing the interview overlay
+- `ps aux` on the gateway server shows multiple `claude` processes after repeated overlay open/close cycles
+- Activity dashboard shows sessions stuck in `running` status with no events for 30+ seconds
 
 **Phase to address:**
-Phase 2 (Interview step) — define the interview agent prompt with explicit batching instruction; add client-side prompt quality gate.
+Phase 1 (interview overlay component) — add the cleanup `useEffect` before adding any other feature to the overlay.
 
 ---
 
-### Pitfall 3: Interview Runs Over the Same SSE Stream as the Build — Paused State Confusion
+### Pitfall 3: Gateway's Single-Session Lock Blocks the Build If the Interview Session Completes Without Being Cleared
 
 **What goes wrong:**
-The build pipeline uses `WorkflowStatus.PAUSED_FOR_QUESTION` to pause when the agent calls `AskUserQuestion`. If the interview phase reuses the same `/ui/run` + `/ui/stream` + `/ui/answer` flow, the wizard's "Interview" step and the build pipeline's "Builder waiting for input" state become indistinguishable. The pipeline DAG may transition into partial states during the interview, confusing users who see "Builder: running" during what is supposed to be a pre-build interview.
+`WorkflowSessionManager` enforces at most one active session via `get_active_session()`. A session is "active" if its status is `RUNNING` or `PAUSED_FOR_QUESTION`. When the interview session completes (`COMPLETE`), its status transitions out of active — good. But there is a brief race: the `complete` SSE event is sent to the client, the frontend calls `startSession(buildId)` and immediately calls `POST /ui/run` for the build. If the Python event loop has not yet processed the session's status update to `COMPLETE` (because `_run_agent_task` finishes asynchronously), the lock check in `create_session()` may see the interview session still as `RUNNING` and return 409.
 
 **Why it happens:**
-Reusing the existing session/stream infrastructure is the path of least resistance. There is no distinction in the SSE event schema between a pre-build interview question and a mid-build clarification question.
+`create_session()` acquires `_lock`, calls `get_active_session()`, and checks the status synchronously. The `_run_agent_task` coroutine sets `session.status = WorkflowStatus.COMPLETE` inside its own event loop turn. If the frontend fires `POST /ui/run` before Python processes that turn, the 409 is returned spuriously.
 
 **How to avoid:**
-Two viable options:
+Add a short client-side delay (250ms) between receiving the interview `complete` SSE event and firing `POST /ui/run` for the build. This is not busy-polling — it is a single `setTimeout` to allow the event loop to settle. Alternatively, expose a `POST /ui/interview/complete` endpoint that explicitly clears the interview session reference before returning, and have the frontend call it synchronously before starting the build. The explicit endpoint is cleaner but requires more gateway code.
 
-Option A (recommended): Run the interview as a separate pre-session. POST to `/ui/run` with a synthetic `dash:studio:interview` command whose sole job is to ask clarifying questions and return an enriched prompt string. On `complete`, extract the enriched prompt from the output and then start a second `/ui/run` with `dash:studio:create`. The wizard UI stays on the Interview step until the interview session completes, then auto-advances to a "Confirm + Build" step.
-
-Option B: Add an `interview_phase: bool` flag to the SSE event schema. The frontend reads this flag to decide whether to show the interview UI or the pipeline DAG. Requires gateway changes on both the session manager and the event emitter.
-
-Option A is less risky because it uses existing session mechanics without schema changes.
+For the simpler fix: a 250ms delay in the `useEffect` that watches for `interviewPhase === 'complete'` before calling `onBuildReady(refinedPrompt)` is sufficient.
 
 **Warning signs:**
-- Pipeline DAG shows "Builder: running" while the user is still answering interview questions
-- `WorkflowStatus.PAUSED_FOR_QUESTION` used for both interview and mid-build pauses
-- `PIPELINE_STEPS` step names appear in SSE events during the interview phase
+- Intermittent HTTP 409 when transitioning from interview to build (not 100% reproducible)
+- The race is more likely on slow machines or when the Claude subprocess returns quickly (e.g., a one-question interview)
+- Works in dev but fails occasionally in the Splunk Web embedded context (slower JS event loop)
 
 **Phase to address:**
-Phase 2 (Interview step) — define the session lifecycle before writing any gateway code.
+Phase 1 (gateway interview endpoint + Phase 2 frontend transition logic) — document the 250ms delay as intentional in code comments, not a TODO.
 
 ---
 
-### Pitfall 4: Inline "Create New App" in a Select Dropdown Breaks shadcn/ui Select
+### Pitfall 4: SVG Illustration Assets Block if Loaded via Absolute URLs That Violate Splunk's CSP
 
 **What goes wrong:**
-shadcn/ui `Select` is built on Radix UI Primitive. `SelectItem` children must be string values — they are not designed to contain interactive elements (text inputs, buttons). Embedding a text input inside `SelectContent` causes: focus management breakage (typing in the input closes the dropdown), keyboard navigation hijacking (ArrowDown/Up moves Select focus rather than moving the text cursor), and React controlled-vs-uncontrolled state conflicts.
+The Ninja hero illustration is referenced via an absolute URL (e.g., `https://cdn.example.com/ninja-hero.svg` or even `http://localhost:3000/assets/ninja.svg`). Splunk Web enforces a Content Security Policy that blocks `img-src` for external origins and `data:` URIs for scripts. The illustration silently fails to load. The overlay renders with a broken image or empty space where the hero should appear.
 
 **Why it happens:**
-"Inline create" looks like it should live inside the dropdown because that is where the user is already interacting. The natural solution is to add an input as a `SelectItem`, but Radix's Select primitive does not support embedded interactive children.
+The Mako template (`control_plane.html`) serves the React app as a full-page view, not inside an iframe. Splunk Web's CSP applies to the entire page. Any asset that is not served from the same origin (the Splunk Web server at `:8000`) or from the gateway (which is a different host) will be blocked.
 
 **How to avoid:**
-Use a Combobox pattern instead of Select. shadcn/ui's Combobox (built on `Popover` + `Command`) supports both search and item creation in the same component. The `Command` input at the top handles both filtering existing apps and typing a new app name. Add a "Create [typed text]" option at the bottom of the results list when the typed value does not match any existing app. On selection of the "Create" option, validate the app name format and add it to the local list.
-
-Alternatively, keep the `Select` for existing apps but add a distinct "+ New app..." item at the top. Selecting it switches the field to an inline text input (state swap, not a nested input). This is simpler to implement but less discoverable.
+Bundle the SVG directly as a React component (inline SVG). Do not reference it via `<img src="...">` unless the URL is relative to the Splunk app's static assets directory. The correct path for a static asset is:
+```
+/static/app/Splunk_Ninja/ui/assets/ninja-hero.svg
+```
+But the safest approach is to inline the SVG as a JSX component — no network request, no CSP issue, tree-shakeable, and animatable via CSS/Framer Motion. Build the illustration as `NinjaHero.tsx` that exports a React component rendering the SVG inline.
 
 **Warning signs:**
-- Text input nested as a child of `SelectItem` or `SelectContent`
-- Typing in the "new app" field closes the dropdown unexpectedly
-- `onValueChange` fires on every keystroke in the embedded input
+- Browser console shows `Refused to load image ... violates Content Security Policy`
+- `<img>` element renders with broken icon in the overlay
+- Asset loads fine in local dev (Vite dev server, no Splunk CSP) but not in the built Splunk app
 
 **Phase to address:**
-Phase 1 (App selector step) — choose the Combobox pattern at the start; retrofitting later is a full component replacement.
+Phase 2 (illustration asset) — inline the SVG from the start; do not use `<img src>` with any external or data URI.
 
 ---
 
-### Pitfall 5: Theme Thumbnail Grid Re-renders All 13 MiniDashPreviews on Every State Change
+### Pitfall 5: Interview Agent Asks Questions One at a Time — Users Experience a 10-Second Interrogation
 
 **What goes wrong:**
-The theme picker renders a grid of 13 `MiniDashPreview` thumbnails. `MiniDashPreview` is a pure SVG/div rendering component. Without memoization, any parent state change (hovering a theme, typing in the prompt, wizard step counter incrementing) re-renders all 13 thumbnails simultaneously. At 13 themes with ~30 DOM nodes each, this is 390 DOM reconciliation operations per keystroke in an adjacent field. On low-end hardware or inside Splunk Web's embedded iframe, this causes visible input lag.
+The interview agent makes multiple sequential `AskUserQuestion` tool calls: one for "What data source?", pause for answer, one for "What KPIs?", pause for answer, one for "What time range?", pause for answer. Each round-trip takes 3-8 seconds (LLM inference + SSE delivery). A 3-question interview takes 20+ seconds of total wall-clock time in which the user is waiting for the next question to appear. Users who expected the AI to "review and ask" perceive this as broken or unusually slow.
 
 **Why it happens:**
-`MiniDashPreview` is a functional component with no `React.memo`. It is cheap at small scale. The problem emerges when 13 instances render inside a wizard that also has controlled text inputs triggering re-renders on every character.
+The agent prompt does not explicitly instruct batch questioning. Claude naturally asks follow-ups sequentially, as it would in a conversation. Without an instruction to batch, it mirrors human conversational patterns.
 
 **How to avoid:**
-Wrap `MiniDashPreview` in `React.memo`. Its only prop is `theme: ThemeData`, which is a stable object reference loaded once from the gateway and stored in Zustand. `React.memo` with default shallow comparison will prevent re-renders because the `theme` reference never changes between renders triggered by other form fields.
+The interview agent's system prompt must include explicit instructions:
 
-Additionally, debounce any selection highlight animation (hover state) to avoid a re-render cascade for each `mouseenter` event across 13 cards.
+> "Ask all clarifying questions in a single `AskUserQuestion` call. Do not make multiple sequential tool calls — gather all questions you need to ask, then call `AskUserQuestion` exactly once with the complete array of questions (maximum 4 items). If the user's description is complete, do not ask any questions — return the refined prompt directly."
+
+The existing `QuestionForm` in the frontend supports multi-question arrays in a single `question` SSE event. The gateway does not need changes — the agent just needs the right prompt constraint.
 
 **Warning signs:**
-- React DevTools Profiler shows 13 `MiniDashPreview` renders per keystroke in the description field
-- Input lag appears when focus is on the description textarea and the theme grid is visible simultaneously
-- Performance is fine in dev but noticeable in production build (no React DevTools overhead suppression)
+- SSE stream shows multiple sequential `question` events (multiple `tool_use_id` values for `AskUserQuestion`)
+- Interview overlay appears to reload a new question form after the user submits an answer
+- Total interview time exceeds 15 seconds for a 3-question set
 
 **Phase to address:**
-Phase 1 (Theme picker step) — wrap with `React.memo` before integrating into the wizard, not after observing lag.
+Phase 1 (interview agent definition in `.claude/agents/`) — write the agent prompt constraint before any testing.
 
 ---
 
-### Pitfall 6: "Confirm & Build" Step Passes Stale Wizard State if SSE Reconnects
+### Pitfall 6: State Machine Mismatch — Interview Overlay Uses `phase` From workflowStore, Which Is Reset When Build Starts
 
 **What goes wrong:**
-The wizard collects app, theme, layout, and enriched prompt across several steps. At the final "Confirm & Build" step, the user clicks "Build Dashboard." The frontend calls `POST /ui/run` with the assembled args string. If the SSE stream drops and reconnects between the wizard completing and the build starting, the session reference is stale. The `/ui/answer` endpoint receives answers for the wrong `tool_use_id` (the old session). The build silently hangs.
+The interview overlay reads `phase` from `workflowStore` to determine if it should show "waiting for answer" vs. "processing". When `startSession(buildSessionId)` is called to begin the build, `workflowStore.startSession()` resets `phase` to `'running'` and clears `currentQuestion`. If the interview overlay is still mounted (waiting for the "confirm" click), it abruptly loses its state — the "Your prompt has been refined" card disappears and the overlay shows a blank running state.
 
 **Why it happens:**
-`useSSEStream` creates an `EventSource` tied to `sessionId`. If `sessionId` changes (new session created for the build), but the old `EventSource` is not yet closed, events from both sessions arrive in the same handler. `currentQuestion.tool_use_id` may refer to the interview session while the active SSE session is the build session.
+`workflowStore` is a single-session store. It does not have separate namespaces for an interview session vs. a build session. Calling `startSession()` for the build clobbers the interview phase state.
 
 **How to avoid:**
-Keep `sessionId` as the single source of truth in Zustand. When `POST /ui/run` returns a new `session_id`, immediately update the store and close the old `EventSource` before opening the new one. The `useSSEStream` hook already handles this correctly via its `useEffect` dependency on `sessionId` — but only if the store is updated atomically before the next render. Never hold `sessionId` in local component state alongside Zustand — the two will drift.
+Keep interview state in a separate, local store or component state — do not use `workflowStore` for the interview session. The interview overlay should manage its own:
+- `interviewSessionId: string | null`
+- `interviewPhase: 'idle' | 'running' | 'paused' | 'complete' | 'error'`
+- `interviewQuestion: QuestionPayload | null`
+- `refinedPrompt: string | null`
 
-Validate the `tool_use_id` in `POST /ui/answer` against the currently active session on the gateway side; the gateway already enforces this but the error surface ("Session not found") is opaque in the UI.
+Only call `workflowStore.startSession()` when the user clicks "Build Dashboard" on the approval card. The `useSSEStream` hook for the interview should accept its own `sessionId` prop — do not rely on `workflowStore.sessionId` during the interview phase. This mirrors the guidance in `DashboardsView.tsx` comments (Pitfall 3 in the existing research — "do NOT use workflowStore.selectCommand").
 
 **Warning signs:**
-- Two concurrent `EventSource` connections visible in browser Network tab after "Start Interview" + "Start Build" sequence
-- "Agent is waiting for your answer" persists after the interview session completed
-- `/ui/answer` returns 404 or 409 because `session_id` refers to the completed interview session
+- Interview overlay disappears or resets when the build session starts
+- `currentQuestion` in workflowStore is null after the user clicks "Build Dashboard"
+- `workflowStore.phase` transitions to `'running'` while the interview overlay is still showing the refined prompt
 
 **Phase to address:**
-Phase 3 (Interview → Build transition) — test with real back-to-back sessions before shipping.
+Phase 2 (interview overlay state design) — define the local state shape before writing any overlay rendering logic.
 
 ---
 
-### Pitfall 7: Wizard Progress Indicator Shows Steps That Don't Apply to All Paths
+### Pitfall 7: The "Refined Prompt" Returned by the Interview Agent Is Not Machine-Parseable
 
 **What goes wrong:**
-A step indicator (e.g., "Step 2 of 5") is displayed at the top. If the user has already been through an AI interview, the "Interview" step is effectively done — but the indicator still counts it as a step. If the user skips the interview (clicks "Skip" or the feature is disabled), the total step count changes. The indicator is off-by-one or shows completed steps as upcoming.
+The interview agent returns a result that includes the refined prompt embedded in narrative text: "Based on your answers, here is the refined prompt: *[prompt]*. Good luck with your dashboard!" The frontend needs to extract the refined prompt cleanly to populate the approval card's editable textarea. Regex parsing of agent narrative text is brittle — any variation in the agent's phrasing breaks extraction.
 
 **Why it happens:**
-Step indicators are typically computed as `steps.length` where `steps` is a static array. Conditional steps (interview required vs. optional) are not factored into the total.
+Without a structured output contract, Claude returns human-readable narrative by default. The frontend must then parse this narrative to extract the actual refined prompt.
 
 **How to avoid:**
-Compute the active step list dynamically from wizard state: `const activeSteps = BASE_STEPS.filter(step => !step.condition || step.condition(wizardDraft))`. Use `activeSteps.length` for the total and `activeSteps.findIndex` for the current position. Each step definition carries an optional `condition` function that determines if it applies.
+The interview agent must return the refined prompt in a structured format. Two options:
+
+Option A (recommended): Instruct the agent to call a `ReturnRefinedPrompt` tool at the end of the interview. The tool input is `{ "refined_prompt": "..." }`. The gateway captures this tool call from the `stream-json` output and writes a custom SSE event `{ type: "refined_prompt", prompt: "..." }`. The frontend listens for this event type.
+
+Option B: Instruct the agent to emit a clearly delimited marker in its final text output: `REFINED_PROMPT_START\n[prompt]\nREFINED_PROMPT_END`. The frontend parses between the markers. This is fragile but requires zero gateway changes.
+
+Option A is more work but eliminates the parsing problem entirely. The gateway's `_route_stream_json_line` function already handles custom tool names — add `ReturnRefinedPrompt` to the routing logic alongside `AskUserQuestion`.
 
 **Warning signs:**
-- "Step 3 of 5" displayed when only 4 steps are logically active for the current path
-- "Skip interview" reduces total step count but the indicator does not update
-- Users report feeling lost about how many steps remain
+- Approval card shows the full agent narrative instead of just the refined prompt
+- Approval card textarea is empty because the regex failed to extract
+- Agent occasionally includes extra sentences after the marker and the regex includes them
 
 **Phase to address:**
-Phase 1 (Wizard scaffold) — define the step configuration structure with optional condition predicates.
-
----
-
-### Pitfall 8: App Creation via "Inline New App" Skips the app.conf Scaffold
-
-**What goes wrong:**
-The inline "Create new app" flow in the App selector step creates an entry in the `appList` in Zustand and passes `--app NewAppName` to the build agent. The build agent runs, generates the dashboard, and the deploy step fails because the Splunk app does not exist on the filesystem. Or the app exists as an empty directory without `app.conf` and `default.meta`, making it invisible in Splunk UI (`is_visible = true` is required).
-
-**Why it happens:**
-"Creating an app" in the UI just means adding a name to a dropdown. The actual Splunk app scaffolding (`app.conf`, `default.meta`, `metadata/default.meta`) must be done separately — either before or after the build.
-
-**How to avoid:**
-When the user creates a new app name in the wizard, immediately call `POST /ui/run` with `dash:studio:setup` (or a dedicated `sys:apps:setup` command) before the build starts. This runs the app scaffold script on the server. Only after the scaffold completes should the wizard advance to the build step. Display a brief "Creating app..." loading state during this.
-
-Alternatively, document clearly in the wizard that "new app" names must already be scaffolded (i.e., restrict inline creation to the name and defer actual creation to a post-wizard step). This is simpler but degrades UX.
-
-Do not allow the build to proceed with an unscaffolded app name.
-
-**Warning signs:**
-- `--app` argument passes a name that is not present in the `apps/` directory
-- Validator step shows "Cannot determine app" or deploy step returns 404 from Splunk REST
-
-**Phase to address:**
-Phase 1 (App selector step) — define whether "new app" triggers scaffolding inline or defers it.
+Phase 1 (interview agent definition + gateway routing) — define the structured output contract before any frontend work.
 
 ---
 
@@ -199,11 +196,11 @@ Phase 1 (App selector step) — define whether "new app" triggers scaffolding in
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| Store wizard state in local `useState` per step | Simpler initial implementation | Back navigation loses data; state is not inspectable in Zustand DevTools | Never — always hoist to wizard root |
-| Use `Select` instead of `Combobox` for app with inline-create | Matches existing form components | Input focus/keyboard conflicts are unfixable without replacing the component | Never if inline create is a requirement |
-| Skip `React.memo` on `MiniDashPreview` | No extra code | Input lag on low-end hardware when 13 thumbnails are mounted simultaneously | Only if theme picker is shown after the description field, not alongside it |
-| Reuse the same session for interview + build | Avoids adding a new session lifecycle | Indistinguishable paused states; pipeline DAG shows wrong status during interview | Never — separate sessions prevents a class of race conditions |
-| Validate prompt quality only on the server | Simpler client code | Round-trip latency before user gets quality feedback; wasted Claude API calls | Only in prototype, not production |
+| Reuse `workflowStore.phase` for interview state | No new state to manage | `startSession()` for build clobbers interview state; overlay disappears mid-review | Never — separate state is required |
+| Parse refined prompt with regex from agent narrative | No gateway changes needed | Brittle; breaks on any phrasing variation; requires re-testing after every agent prompt edit | Only in a throwaway prototype |
+| Skip `POST /ui/cancel` on overlay unmount | Less code | Abandoned interview subprocesses block subsequent builds with HTTP 409 | Never — the cleanup useEffect is 5 lines |
+| 60-second watchdog to clean up abandoned interview sessions | Zero frontend changes | 60-second gap where the user gets 409 if they try to start the build | Only if the interview session is designed to be short-lived (<5s) |
+| Inline SVG via `<img src>` pointing to gateway URL | Simpler than a JSX component | Blocked by Splunk Web CSP in production; works in dev, fails silently in prod | Never — inline JSX SVG is the only safe approach |
 
 ---
 
@@ -211,11 +208,11 @@ Phase 1 (App selector step) — define whether "new app" triggers scaffolding in
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| SSE + two-session flow (interview then build) | Forget to close the interview `EventSource` before opening the build one | Update `sessionId` in Zustand atomically; `useSSEStream`'s `useEffect` cleanup handles `es.close()` automatically when the dep changes |
-| Zustand wizard state + form controlled inputs | Mix Zustand reads with uncontrolled inputs (`defaultValue`) | All wizard fields must be fully controlled: `value={store.field}` + `onChange={store.setField}` |
-| shadcn/ui `Select` + Radix Popover | Open the Combobox popover while the wizard's scroll container is overflow-hidden | Radix portals content to `document.body` by default; avoid `overflow: hidden` on ancestor elements that would clip the portal |
-| Gateway `/ui/run` command validation | New `dash:studio:interview` command not registered in the gateway's command catalog at startup | Ensure introspection cache includes any new `.claude/commands/*.md` files before running |
-| Theme thumbnails in wizard vs. standalone Themes page | Copy the thumbnail rendering without the `React.memo` fix | Extract `MiniDashPreview` memoization at the component level, not the call site |
+| Two SSE sessions in sequence | Hold `sessionId` in local state so cleanup doesn't fire on Zustand update | Store only the build `sessionId` in `workflowStore`; hold interview `sessionId` in component state; `useSSEStream` for interview is a separate hook instance |
+| Gateway `WorkflowSessionManager` single-session lock | Fire `POST /ui/run` (build) immediately on interview `complete` event | Add 250ms delay or explicit session-clear endpoint before starting the build session |
+| SVG illustration + Splunk Web CSP | Reference illustration via `<img src="/static/app/...">` | Export the SVG as a React component (inline JSX); zero network requests, zero CSP issues |
+| `ReturnRefinedPrompt` tool + gateway routing | Forget to add the tool name to `_route_stream_json_line` handling | Add it explicitly alongside `AskUserQuestion` in `session.py` |
+| Interview agent `AskUserQuestion` tool use | Session enters `PAUSED_FOR_QUESTION` state; existing Q&A gate in `session.py` blocks the subprocess readline loop as designed — this is correct behavior for the interview phase | No change needed to gateway Q&A mechanics; interview questions flow through the same `inject_answer` endpoint |
 
 ---
 
@@ -223,10 +220,10 @@ Phase 1 (App selector step) — define whether "new app" triggers scaffolding in
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| 13 un-memoized `MiniDashPreview` renders on every keystroke | Input lag in description textarea; React DevTools shows 13 re-renders per character | `React.memo` on `MiniDashPreview` | Noticeable at 8+ thumbnails, severe at 13+ on embedded Splunk Web |
-| Synchronous theme JSON loading on wizard mount | Wizard appears to hang for 200-500ms on first open | Themes are already loaded into Zustand at app boot via `GET /ui/themes`; wizard reads from store, never re-fetches | Only if wizard triggers its own `GET /ui/themes` fetch instead of reading store |
-| CSS scroll-snap + 13 full-size ThemeCards in wizard | Scroll performance degrades; cards outside viewport still layout/paint | Use `content-visibility: auto` on off-screen cards, or virtualize with a fixed-window approach | Noticeable inside Splunk Web's constrained iframe viewport |
-| Interview agent sending one question per round-trip | User waits 2-5s between each question; wizard feels slow | Batch all questions into a single `AskUserQuestion` call; agent prompt must instruct this explicitly | Every interview with a verbose description |
+| Interview subprocess starts before user has reviewed the form | Claude tokens consumed; user may cancel immediately after; cost waste | Gate `POST /ui/run` (interview) behind the "Review with Ninja" button click — never auto-start | Every premature mount of the interview overlay |
+| SVG illustration re-renders inside Framer Motion AnimatePresence | Hero illustration flickers on every phase transition in the overlay | Extract `NinjaHero` outside AnimatePresence scope; animate only the surrounding layout | Visible at 60fps Framer Motion spring animations |
+| Interview SSE stream left open after overlay close | Gateway receives no `cancel` call; subprocess runs 60s; HEC gets spurious `error` event at timeout | `useEffect` cleanup calls `POST /ui/cancel` | Every abandoned interview session |
+| `useSSEStream` for interview shares `onEvent` callback reference with build stream | `handleSSEEvent` in `useWorkflowSSE` updates `workflowStore.steps` from interview events | Interview hook must use a separate, interview-specific event handler that updates local state only | Every interview SSE event during the interview phase |
 
 ---
 
@@ -234,23 +231,24 @@ Phase 1 (App selector step) — define whether "new app" triggers scaffolding in
 
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
-| No "skip interview" option | Users who know exactly what they want are forced through a question flow they don't need | "Skip" button on the Interview step that submits the raw description directly to the build |
-| "Build Dashboard" button active before a theme is selected | User completes the build and gets an unthemed dashboard, then has to re-run | Either require theme selection (block progress) or explicitly label "No theme" as a valid choice with a warning |
-| Wizard closes/resets when the browser tab is backgrounded | SSE heartbeat keeps the session alive, but if the wizard component unmounts (navigation away), state is lost | Save wizard draft to `sessionStorage` on each step change; restore on mount |
-| Inline "create new app" accepts any string including spaces and special characters | Build fails because `--app "My App Name"` is not a valid Splunk app name | Validate app name format immediately on input: lowercase, alphanumeric + underscores only, no spaces |
-| Step indicator does not show which step is "interview" vs. "configure" | Users don't know if they're configuring the wizard or talking to an AI | Label each step explicitly in the indicator (not just "Step 2 of 5") |
+| No escape from the interview — "X" button absent | User feels trapped; only way out is browser back | Always show an "X" in the overlay; confirm with "Cancel interview?" dialog; clean up the session on dismiss |
+| Interview overlay appears over a blurred form but the blur doesn't reset after "Back" | User returns to the form view but the background stays blurred | `blur-sm brightness-50` class is applied only when `pageState === 'running'`; confirm that dismissing the interview resets `pageState` to `'form'` |
+| Approval card shows raw agent narrative, not just the refined prompt | User is confused about what the AI produced | Structured output contract (`ReturnRefinedPrompt` tool or delimiter) is mandatory |
+| "Build Dashboard" on the approval card doesn't clearly indicate a second network call will happen | User clicks "Build" and sees a spinner — no indication what's happening | Show explicit loading text: "Sending to Builder..." during the 250ms delay + `/ui/run` call |
+| Interview asks the same questions as the form (app, theme, layout) | User answered these in the form; being asked again feels broken | The interview agent prompt must receive the already-selected `app`, `theme`, and `layout` in its context; do not ask about fields already filled |
 
 ---
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Wizard Back navigation:** Returning to an earlier step shows the previously entered values — verify by filling step 3, clicking Back twice, then going Forward to step 3 again.
-- [ ] **Inline App Create:** A new app name created in the wizard actually exists as a scaffolded Splunk app (with `app.conf`) before the build agent runs — verify by deploying to a freshly named app.
-- [ ] **Interview → Build transition:** Closing the interview SSE session and opening the build SSE session results in exactly one active `EventSource` in the browser — verify via Network tab.
-- [ ] **Theme thumbnails:** Typing in the description textarea causes zero `MiniDashPreview` re-renders — verify via React DevTools Profiler with theme picker visible.
-- [ ] **Interview batching:** The interview agent sends all clarifying questions in a single `AskUserQuestion` call — verify by inspecting the SSE event stream (one `question` event, multiple items in `questions` array).
-- [ ] **App name validation:** Entering "My Dashboard App" (spaces) in the inline-create field shows a validation error immediately — verify before the user can advance to the next step.
-- [ ] **Conditional step count:** Clicking "Skip interview" updates the step indicator total immediately — verify that the indicator shows "Step 3 of 4" not "Step 3 of 5" after skipping.
+- [ ] **Interview session cleanup:** Close the interview overlay mid-interview, then immediately click "Create Dashboard" — the build starts without a 409 error.
+- [ ] **Single EventSource:** After interview completes and build starts, the browser Network tab shows exactly one open `/ui/stream/` connection.
+- [ ] **Batch questions:** The interview agent fires exactly one `question` SSE event (with up to 4 items in the array) — not multiple sequential `question` events.
+- [ ] **Structured refined prompt:** The approval card's textarea shows only the refined prompt text — not agent narrative around it.
+- [ ] **SVG illustration in built app:** The Ninja hero illustration renders in the Splunk Web production build (not just Vite dev server) — verify in browser at `http://splunk:8000/app/Splunk_Ninja/control_plane`.
+- [ ] **Interview state isolation:** After the interview overlay transitions to "build running", the approval card does not flash or disappear — the build's `startSession()` call does not affect the interview overlay's local state.
+- [ ] **No 409 race condition:** Run the interview 10 times in rapid succession (fast completions) — zero 409 errors when transitioning to build.
+- [ ] **Form fields not re-asked:** The interview agent never asks "which app?" or "which theme?" when those fields were already selected in the wizard.
 
 ---
 
@@ -258,11 +256,12 @@ Phase 1 (App selector step) — define whether "new app" triggers scaffolding in
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| Wizard state in local `useState` — Back loses data | HIGH (component refactor) | Extract all step state into a `WizardDraft` object; lift to wizard root; pass as controlled props to all step components |
-| `Select` instead of `Combobox` for app-with-create | HIGH (full component replacement) | Replace `Select` + embedded input with shadcn/ui `Combobox` pattern; reuse existing `Command` component already in the shadcn suite |
-| Interview + build sharing one session | MEDIUM (new session lifecycle + gateway endpoint) | Add `dash:studio:interview` as a distinct command; update wizard to call `/ui/run` twice sequentially |
-| Un-memoized `MiniDashPreview` causing lag | LOW (one-line fix) | Add `export const MiniDashPreview = React.memo(function MiniDashPreview(...) { ... })` |
-| App creation without scaffold | MEDIUM (new gateway call before build) | Insert scaffold step between "Confirm app name" and "Start build"; call existing `sys:apps:setup` command |
+| Two concurrent EventSource connections | LOW | Ensure `useSSEStream` for interview is instantiated with interview-specific `sessionId`; build `sessionId` only goes to `workflowStore`; one hook instance per session |
+| Subprocess left alive after overlay close | LOW | Add 5-line cleanup `useEffect` to interview overlay; test by checking `ps` after close |
+| Single-session lock 409 on fast transitions | LOW | Add 250ms `setTimeout` in the interview→build transition handler |
+| Structured refined prompt not parsed | MEDIUM | Implement `ReturnRefinedPrompt` tool in gateway `_route_stream_json_line`; add `refined_prompt` SSE event type to frontend SSE type union |
+| SVG loads via `<img>` and breaks in Splunk Web | LOW | Convert to inline JSX component; copy SVG markup into a `.tsx` file; remove the `<img>` |
+| Interview state clobbered by `workflowStore.startSession()` | MEDIUM | Move all interview phase state to local component state or a dedicated `interviewStore`; audit all `useWorkflowStore()` calls in the overlay |
 
 ---
 
@@ -270,26 +269,26 @@ Phase 1 (App selector step) — define whether "new app" triggers scaffolding in
 
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| Wizard state loss on Back navigation | Phase 1 (Wizard scaffold) | Navigate forward and backward through all steps; all fields retain values |
-| AI interview starts on empty prompt | Phase 2 (Interview step) | "Start Interview" button disabled with fewer than 20 characters in description |
-| Interview + build session confusion | Phase 2 (Interview step) | Only one `EventSource` active at any time; pipeline DAG does not update during interview |
-| Select + inline-create keyboard conflict | Phase 1 (App selector step) | Typing in Combobox input does not close the dropdown; ArrowDown navigates list not text cursor |
-| Theme thumbnail re-render lag | Phase 1 (Theme picker step) | React Profiler shows 0 `MiniDashPreview` re-renders on description keystroke |
-| SSE session stale reference after interview→build | Phase 3 (Interview→Build transition) | Network tab shows old EventSource closed before new one opens |
-| Conditional step indicator miscounting | Phase 1 (Wizard scaffold) | Step count updates correctly when interview is skipped |
-| New app not scaffolded before build | Phase 1 (App selector step) | Deploy to new app name succeeds; app visible in Splunk UI |
+| Dual EventSource on interview→build transition | Phase 1 (session lifecycle design) | Network tab shows one active stream at all times |
+| Subprocess left alive on overlay close | Phase 1 (interview overlay component) | POST `/ui/cancel` fires on unmount; `get_active_session()` returns None immediately after |
+| 409 race on fast interview→build sequence | Phase 1 (gateway) + Phase 2 (frontend transition) | 10 rapid interview→build cycles, zero 409 errors |
+| SVG illustration blocked by Splunk CSP | Phase 2 (illustration asset) | Illustration renders in production Splunk Web build |
+| Agent asks questions one at a time | Phase 1 (agent prompt definition) | SSE stream contains exactly one `question` event per interview |
+| Interview state clobbered by build `startSession()` | Phase 2 (interview overlay state design) | Approval card stable after build begins |
+| Unstructured refined prompt return | Phase 1 (agent prompt + gateway routing) | Approval card textarea contains only the prompt, no narrative |
 
 ---
 
 ## Sources
 
-- React 19 docs — controlled components, `useMemo`, `React.memo` patterns
-- Radix UI docs — `Select` primitive limitations re: nested interactive elements
-- shadcn/ui `Combobox` examples — `Command` + `Popover` for search-and-create patterns
-- Existing codebase: `QuestionForm.tsx` (multi-question batch pattern), `useSSEStream.ts` (EventSource lifecycle), `workflowStore.ts` (sticky selection pattern FRM-22), `router.py` (session validation, WorkflowStatus enum)
-- Existing codebase: `CLAUDE.md` — "Never use custom token handlers in defaults" / `|s$` in where clause — analogous lesson: never mix Radix primitives with embedded interactive children
-- `.planning/PROJECT.md` — Known tech debt: TH-08 (dynamic form field generation deferred), FRM-22 (sticky selections pattern established)
+- Live codebase: `agent-gateway/src/ui/session.py` — `WorkflowSessionManager._lock`, `get_active_session()`, `_run_agent_task`, 60s watchdog, `_cleanup()`, `PAUSED_FOR_QUESTION` state gate
+- Live codebase: `agent-gateway/src/ui/router.py` — `/ui/stream/{session_id}` replay buffer, `/ui/cancel/{session_id}` SIGTERM, 409 conflict handling
+- Live codebase: `apps_source/Splunk_Ninja/ui-src/src/hooks/useSSEStream.ts` — EventSource lifecycle, `useEffect` dependency on `sessionId`
+- Live codebase: `apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` — existing overlay pattern (blur + absolute positioned div), `selectedCommand` in local state pattern, abort handler
+- Live codebase: `apps_source/Splunk_Ninja/ui-src/src/stores/workflowStore.ts` — `startSession()` reset behavior, single-session state model
+- Live codebase: `apps_source/Splunk_Ninja/appserver/template/control_plane.html` — full-page Mako template (not iframe); CSP applies at Splunk Web page level
+- Existing PITFALLS.md (v1.4) — Pitfall 3: interview + build session confusion (Option A recommendation: separate sessions), Pitfall 6: stale SSE reference after session transition
 
 ---
-*Pitfalls research for: v1.4 Dashboard Create Wizard — AI interview, multi-step form, inline app create, theme thumbnail grid*
-*Researched: 2026-04-13*
+*Pitfalls research for: v1.5 Ninja AI Interview overlay — pre-build interview, two-session SSE lifecycle, SVG illustration, gateway subprocess, state handoff to build pipeline*
+*Researched: 2026-04-14*

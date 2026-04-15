@@ -1,177 +1,169 @@
 # Stack Research
 
-**Domain:** Multi-step wizard UI with AI interview flow — React app embedded in Splunk
+**Domain:** AI Interview Overlay — pre-build prompt refinement for a React + FastAPI Splunk dashboard tool
 **Researched:** 2026-04-13
 **Confidence:** HIGH
 
 ---
 
-## Context: Existing Stack (Do Not Change)
+## Context: What Already Exists
 
-This is a subsequent milestone on a working app. The following are already in production and must not be replaced or duplicated:
-
-| Technology | Version | Status |
-|------------|---------|--------|
-| React | 19.2.5 | Production |
-| Vite | 8.0.8 | Production |
-| TypeScript | 5.9.3 | Production |
-| Tailwind CSS | 4.2.2 | Production |
-| framer-motion | 12.38.0 | Production |
-| Zustand | 5.0.12 | Production |
-| @base-ui/react | 1.3.0 | Production — upgrade to 1.4.0 this milestone |
-| react-router-dom | 6.30.3 | Production |
-| lucide-react | 1.8.0 | Production |
-| clsx / tailwind-merge | in use | Production |
-| shadcn/ui components | copied into src/components/ui/ | Production |
-
-**The only net-new addition this milestone requires is `@stepperize/react`.** Everything else — combobox with creatable option, theme thumbnail grid, step transition animations, and the agent interview Q&A — is built from primitives already installed.
+The project is a mature React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + Framer Motion 12 + shadcn/ui + Zustand app. The gateway is FastAPI with a running Anthropic SDK 0.86.0 installation. The existing overlay pattern (blur form → floating overlay) is proven in `DashboardsView.tsx`. This research answers only the delta: what additional stack is needed for (1) a ninja hero illustration, (2) a conversational interview overlay with structured cards, and (3) a lightweight Claude prompt-refinement agent endpoint.
 
 ---
 
-## New Libraries to Add
+## Recommended Stack
 
-### Required
+### Core Technologies — Zero New Dependencies
 
-| Library | Version | Purpose | Why |
-|---------|---------|---------|-----|
-| `@stepperize/react` | ^6.1.0 | Wizard step state machine | Headless (<1kB gzipped), type-safe `defineStepper` API. Handles step navigation, back/forward, `onBeforeTransition` validation hooks. UI-agnostic — you supply all rendering. Integrates cleanly with existing Zustand store for cross-step data. Last published 2026-04-07. |
+All three feature areas can be built with the existing stack. No new `npm install` or `pip install` required.
 
-### Optional (Add Only If Per-Step Validation Complexity Grows)
+| Technology | Version (installed) | Purpose | Why |
+|------------|---------------------|---------|-----|
+| Framer Motion | 12.38.0 | Overlay entrance animation, card stagger, question reveal | Already used for pipeline overlay (`DashboardsView.tsx`) — same pattern applies |
+| Tailwind CSS v4 | 4.2.2 | Layout, spacing, glass panel classes | `glass-panel`, `glass-modal` already defined in `glass.css` — overlay uses those |
+| shadcn/ui | 4.2.0 | Card, Button, Textarea, Label, Separator | All used in `QuestionForm.tsx` and `CreateWizard.tsx` — no new primitives needed |
+| Zustand | 5.0.12 | Interview state (phase, questions, refined prompt) | Pattern matches `workflowStore` — add local state or a small store slice |
+| Anthropic SDK | 0.86.0 (Python) | Direct `messages.create` call for the interview agent | Already installed in gateway; avoids subprocess overhead for a fast Q&A call |
+| FastAPI | 0.100+ | `/ui/interview` endpoint | Existing `ui_router` in `src/ui/router.py` — add one route |
 
-| Library | Version | Purpose | When to Add |
-|---------|---------|---------|-------------|
-| `zod` | ^3.x | Schema validation per step | Only if 3+ steps develop repeated validation logic beyond `disabled` button checks |
-| `react-hook-form` | ^7.x | Form field state per step | Pair with zod. Only if steps require complex cross-field validation |
-| `@hookform/resolvers` | ^3.x | Bridge between RHF and zod | Required only if both zod and RHF are added |
+### Supporting Libraries — No New Installs
 
-**Recommendation: skip all three for v1.4.** The wizard has 5 steps, each with 1–2 fields. The existing `disabled` CTA button pattern (used in `QuestionForm` and `CreateForm`) handles validation adequately. Add RHF/zod only if build phase reveals repeated per-step validation boilerplate.
+| Library | Version | Purpose | Notes |
+|---------|---------|---------|-------|
+| Lucide React | 1.8.0 | `Sparkles`, `MessageSquare`, `CheckCircle`, `Edit3` icons for the overlay chrome | Already installed; no new icon set |
+| `clsx` + `tailwind-merge` | 2.1.1 / 3.5.0 | Conditional class composition in overlay cards | Already used everywhere |
 
 ---
 
-## No New Libraries Needed For These Features
+## SVG Ninja Hero Illustration
 
-### Combobox With Inline "Type to Create" App Selector
+### Decision: Inline SVG component via Vite `?react` import — not an asset file tag, not CSS art
 
-**Use `@base-ui/react` Combobox (already installed, upgrade to 1.4.0).**
+**Why inline SVG wins:**
 
-`@base-ui/react` shipped 1.4.0 on 2026-04-13. The Combobox component has received heavy investment across recent releases:
-- 1.1.0: `placeholder` prop, loop focus
-- 1.2.0: `useFilteredItems` hook for Combobox and Autocomplete
-- 1.3.0: `Combobox.Label` parts, improved filtering
-- 1.4.0: stability fixes, OTPField preview
+- Tailwind classes (`className`) can be applied to individual `<path>` elements for theme-aware coloring — e.g., `text-primary fill-current` for the sword, `text-muted-foreground fill-current` for the robe. A static `<img src="ninja.svg">` renders isolated from the page's CSS cascade; the SVG's colors cannot be driven by CSS custom properties.
+- Vite 4+ has a built-in `?react` SVG transform that compiles the file to a React component with zero configuration. No plugin installation needed. This is confirmed behavior for Vite 4 through v8 (installed: v8.0.8).
+- CSS art (`border-radius` shapes, `::before`/`::after` pseudo-elements) produces brittle, unmaintainable code for a character illustration with a sword/mask. Reject entirely.
+- A raw JSX `<svg>` drawn inline in component code is fine for simple icons but hard to iterate on — a designer cannot open and edit a JSX file. The `.svg` file approach separates the asset from the component.
 
-The creatable pattern is documented and supported: render a `Dialog` (also from `@base-ui/react`) inside `Combobox.Empty`. When the user types a name that matches no existing app, the empty state renders a "Create this app" button that opens a Dialog to confirm creation. On confirm, the new app name is added to the local list and selected.
+**Implementation pattern:**
 
 ```tsx
-<Combobox.Root items={appList} onValueChange={onAppSelect}>
-  <Combobox.Input />
-  <Combobox.Popup>
-    <Combobox.List>
-      {appList.map(app => <Combobox.Item key={app} value={app}>{app}</Combobox.Item>)}
-      <Combobox.Empty>
-        <button onClick={openCreateDialog}>Create "{inputValue}"</button>
-      </Combobox.Empty>
-    </Combobox.List>
-  </Combobox.Popup>
-</Combobox.Root>
+// File: src/assets/ninja-hero.svg
+// (SVG uses currentColor for strokes/fills so Tailwind color utilities work)
+
+// Import as React component — Vite built-in, no vite-plugin-svgr needed
+import NinjaHero from '@/assets/ninja-hero.svg?react'
+
+// Usage in NinjaInterviewOverlay.tsx
+<div className="text-primary">
+  <NinjaHero
+    className="w-[120px] h-[120px] shrink-0"
+    aria-hidden="true"
+  />
+</div>
 ```
 
-The project already pins `^1.3.0` — upgrade to `^1.4.0` resolves to the latest stable release.
-
-**Do not add:** `react-select` (60KB+, fights Tailwind v4 CSS variables), `cmdk` direct (already an indirect dep via shadcn Command; cmdk v1.x has known breaking combobox issues per GitHub issue #3605), headless-ui Combobox (another library for something @base-ui already does).
-
-### Theme Thumbnail Grid Picker
-
-**Build with existing `MiniDashPreview` + CSS Grid + framer-motion.**
-
-`MiniDashPreview` already renders an accurate miniature dashboard using actual `ThemeData` colors. A thumbnail grid is a CSS Grid wrapper with `grid-cols-2` or `grid-cols-3` over multiple `MiniDashPreview` instances, plus a selected-ring highlight.
-
-Keyboard accessibility: `role="radiogroup"` on the grid container, `role="radio"` + `aria-checked` on each thumbnail, arrow key navigation via `onKeyDown`. This satisfies WCAG 2.1 AA without a library.
-
-Selected-ring animation: wrap the ring `<span>` in `<motion.span layoutId="theme-selection-ring">` — framer-motion layout animations automatically interpolate position when the selected theme changes.
-
-**No image or gallery library needed.** Library-based thumbnail pickers cannot render theme-specific dashboard previews — they show placeholder images. Custom renders are required here, making a library actively unhelpful.
-
-### Step Transition Animations
-
-**Use existing framer-motion `AnimatePresence` + `motion.div` keyed by step index.**
-
-The canonical wizard step transition pattern:
-
-```tsx
-<AnimatePresence mode="wait">
-  <motion.div
-    key={currentStep}
-    initial={{ opacity: 0, x: 20 }}
-    animate={{ opacity: 1, x: 0 }}
-    exit={{ opacity: 0, x: -20 }}
-    transition={{ duration: 0.18 }}
-  >
-    {renderStepContent(currentStep)}
-  </motion.div>
-</AnimatePresence>
-```
-
-`mode="wait"` (the updated name for `exitBeforeEnter`) ensures the exiting step completes before the entering step appears. This eliminates flicker and is well-supported in framer-motion 12.
-
-The step progress indicator (numbered dots or breadcrumb) uses `layoutId="active-step"` on the active indicator span — framer-motion interpolates its position across steps automatically.
-
-**framer-motion import note:** Continue importing from `'framer-motion'`, not `'motion/react'`. The package was renamed upstream but `framer-motion` v12 remains maintained and the project-level CLAUDE.md explicitly notes this convention. Migration is not needed this milestone.
-
-### Step Progress Indicator
-
-**Build with Tailwind + framer-motion `layoutId` on the active indicator.**
-
-Five numbered circles (`1–5`) in a flex row. The selected circle gets a `<motion.span layoutId="active-indicator">` overlay that moves across items as the step changes. This is the same pattern used in shadcn's official form-wizard block and requires no additional dependency.
-
-### Agent Interview Q&A Flow
-
-**Use existing `QuestionForm` + `useWorkflowSSE` without modification.**
-
-The agent interview phase is architecturally identical to the existing `paused` workflow phase:
-1. Gateway emits a `question` SSE event with a `QuestionPayload`
-2. `useWorkflowStore.setQuestion()` stores it and transitions `phase` to `'paused'`
-3. The UI renders `QuestionForm` — which already handles button-option cards, multi-select checkboxes, free-text textarea, and the theme carousel picker
-4. User answers; frontend POSTs to `/ui/answer/{session_id}`
-5. Gateway resumes the Claude subprocess
-
-For the wizard, the "Interview" step shows the wizard container but switches its body to render the active `QuestionForm` when `phase === 'paused'`. No new component. No new hook. No new gateway endpoint.
-
-**The key decision:** does the wizard launch a separate "interview" session before the build, or does the existing `dash:studio:create` command handle interview natively via its own `AskUserQuestion` calls?
-
-Both are valid. The simpler path: `dash:studio:create` already pauses to ask clarifying questions before building. The wizard's "Interview" step is the visual framing of the `paused` phase — not a separate session. This requires zero gateway changes.
-
-**Do not add:** `assistant-ui`, `@ai-sdk/react`, or any streaming chat library. These assume token-by-token text streaming (GPT-style). The interview flow uses structured JSON SSE events with typed `QuestionPayload` objects. The data model is incompatible, and `QuestionForm` already handles the exact shape.
+The SVG must use `currentColor` for all strokes and fills that should respond to theme colors. Wrap the component in a parent with a Tailwind color class to set `currentColor` context.
 
 ---
 
-## Recommended Installation
+## Conversational Interview Overlay
 
-```bash
-# In apps_source/Splunk_Ninja/ui-src/
+### Decision: New `NinjaInterviewOverlay` component using the same overlay pattern as `DashboardsView`'s running overlay
 
-# New library
-npm install @stepperize/react
+The existing overlay pattern is: blur the form with `blur-sm brightness-50 pointer-events-none select-none`, then float an `absolute inset-0 z-20` div on top with a Framer Motion fade+slide entrance. Apply exactly that pattern.
 
-# Upgrade existing (^1.3.0 resolves to 1.4.0 automatically — verify after install)
-npm install @base-ui/react@^1.4.0
+**Page state machine extension in `DashboardsView`:**
+
+The current state machine is `'grid' | 'form' | 'running'`. Add `'interview'` between `'form'` and `'running'`:
+
+```
+grid → form → interview → running
+               ↑
+          interview overlay floats on the blurred CreateWizard form
+          "Build Dashboard" button on the approval card transitions to 'running'
 ```
 
-No gateway pip changes needed for v1.4.
+**Interview state — use local `useState` in the overlay component, not a Zustand store:**
+
+Interview state is ephemeral (scoped to one overlay instance, no cross-component reads needed, does not persist across navigation). Local state is sufficient and avoids coupling the global store to a transient UI phase.
+
+```typescript
+type InterviewPhase =
+  | 'idle'       // POST not yet fired
+  | 'loading'    // POST /ui/interview in-flight, show spinner
+  | 'questions'  // show understanding card + targeted questions
+  | 'refined'    // show refined prompt approval card
+  | 'error'      // fetch failed, show retry
+
+interface InterviewQuestion {
+  header: string
+  question: string
+  options: string[]   // empty array = free-text answer
+}
+```
+
+**Animation — Framer Motion, zero new APIs:**
+
+- Overlay entrance: `motion.div` with `initial={{ opacity: 0, y: 20 }}`, `animate={{ opacity: 1, y: 0 }}` — identical to the existing `running-overlay` in `DashboardsView.tsx`
+- Question card stagger: wrap each card in `motion.div` with `transition={{ delay: index * 0.06 }}`
+- Refined prompt card reveal: separate `AnimatePresence` keyed on `phase === 'refined'`
+
+No new Framer Motion APIs. Import from `'framer-motion'` (not `'framer-motion/react'`) — per the known pitfall documented in CLAUDE.md.
+
+**UI primitives — all already installed:**
+
+The structured cards use `glass-panel` CSS class + shadcn `Button`, `Textarea`, `Label`. The ninja illustration sits in the overlay header row alongside the "Ninja Review" heading. Question cards use the same `glass-panel rounded-md p-[8px]` button pattern from `QuestionForm.tsx` for single-select options.
 
 ---
 
-## Alternatives Considered
+## Gateway Interview Endpoint
 
-| Recommended | Alternative | Why Not |
-|-------------|-------------|---------|
-| `@stepperize/react` for wizard nav | Custom step reducer in Zustand | Stepperize is <1kB, ships typed navigation primitives and `onBeforeTransition` hooks. Writing this manually adds ~120 lines and requires independent testing. No bundle cost tradeoff. |
-| `@stepperize/react` | `react-form-stepper` | Not updated since 2022. Opinionated about MUI-style UI. Cannot work with glass design system. |
-| `@base-ui/react` Combobox for app selector | `react-select` CreatableSelect | react-select is 60KB+ gzipped. Has its own styling system that fights Tailwind v4 CSS variable tokens. Known accessibility regressions in recent versions. |
-| `@base-ui/react` Combobox | shadcn `Command` + `cmdk` | cmdk v1.x broke the shadcn combobox example (GitHub issue #3605). `@base-ui/react` Combobox is actively maintained and already installed. |
-| Custom CSS Grid thumbnail picker | Any image gallery library | Libraries render image files. `MiniDashPreview` renders live theme colors. No library can replicate this. |
-| `AnimatePresence` for step transitions | CSS transitions only | framer-motion is already bundled (no cost). CSS-only cannot animate exit (requires mount/unmount lifecycle control). `AnimatePresence` is purpose-built for this. |
-| Existing `QuestionForm` for interview | `assistant-ui` chat library | Data model mismatch: chat libraries expect streamed text tokens, not structured `QuestionPayload` JSON. `QuestionForm` handles button options, multi-select, and carousel out of the box. |
+### Decision: Direct `AsyncAnthropic.messages.create` call — NOT a `claude` CLI subprocess
+
+The existing build pipeline uses `asyncio.create_subprocess_exec("claude", ...)` with `--output-format stream-json` because it needs tool use, multi-turn agent loops, and slash command routing. The interview agent needs none of that.
+
+**Why direct SDK:**
+
+- Subprocess startup is 1-3 seconds (process spawn + Claude CLI initialization). For an interview that should feel immediate, this is unacceptable.
+- The call is single-turn: system prompt + user prompt → structured JSON. No tool loop, no multi-step agent, no slash command.
+- `anthropic.AsyncAnthropic` is already installed (0.86.0) and used by `src/agents/data_quality.py` and other ML module agents. The pattern is established.
+- `--dangerously-skip-permissions` (required for subprocess) is inappropriate for a lightweight structured call.
+
+**Model selection:** `claude-3-5-haiku-20241022` — fastest, cheapest, fully capable of structured JSON extraction from a prompt description. Do not use Sonnet or Opus; the task does not warrant it.
+
+**Endpoint design:**
+
+```python
+# Add to src/ui/router.py
+
+class InterviewRequest(BaseModel):
+    prompt: str           # raw user prompt
+    app: str | None = None
+    theme: str | None = None
+    layout: str | None = None  # "grid" | "absolute"
+
+class InterviewQuestion(BaseModel):
+    header: str
+    question: str
+    options: list[str] = []  # empty = free-text
+
+class InterviewResponse(BaseModel):
+    understanding: str
+    questions: list[InterviewQuestion]  # 1-3 targeted questions
+    preliminary_prompt: str             # draft refined prompt for user to edit
+
+@ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
+async def run_interview(body: InterviewRequest, request: Request) -> InterviewResponse:
+    client: AsyncAnthropic = request.app.state.anthropic_client
+    # ... call messages.create with haiku, parse JSON, return InterviewResponse
+```
+
+The `AsyncAnthropic` client is initialized once in the FastAPI `lifespan` and stored in `app.state.anthropic_client` — same pattern as `SplunkClient` and `HECWriter`. No per-request client construction.
+
+**JSON extraction strategy:** Instruct Claude in the system prompt to return a JSON object matching the schema. Parse the response text with `json.loads` and validate with `InterviewResponse.model_validate`. Wrap in try/except to handle malformed JSON; return a 500 with a clear message if parsing fails. Do not use `response_format` strict mode — it is not universally available across model versions and the system-prompt approach is already the established pattern in this codebase's ML agents.
 
 ---
 
@@ -179,65 +171,68 @@ No gateway pip changes needed for v1.4.
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| `react-select` | 60KB gzipped; owns its style layer; `CreatableSelect` TypeScript types are poorly maintained; fights CSS variables | `@base-ui/react` Combobox with custom `Empty` + Dialog |
-| `cmdk` (direct install) | Already indirect dep via shadcn. v1.x has breaking combobox issues. Two combobox primitives in one app creates maintenance confusion. | `@base-ui/react` Combobox |
-| `react-hook-form` + `zod` (upfront) | 5-step wizard with 1–2 fields per step does not need a form library. Adds ~40KB and validation boilerplate where `disabled` buttons suffice. | Add only if repeated per-step validation logic emerges |
-| `assistant-ui` or `@ai-sdk/react` | Assumes GPT-style token streaming. Incompatible with the existing structured SSE + `QuestionPayload` data model. Adds 80KB+ for a use case already handled. | Existing `QuestionForm` + `useWorkflowSSE` |
-| Three.js or WebGL for thumbnails | CSP policy in Splunk Web restricts certain WebGL contexts. `MiniDashPreview` is CSS-only and proven. | CSS Grid + `MiniDashPreview` |
-| A second state management library | Zustand is already in use and adequate for wizard step data. | Add a `wizardData` slice to existing Zustand store |
-| `immer` | Not needed. Existing store mutations use simple object spread. | Direct spread in Zustand `set()` |
+| `vite-plugin-svgr` | Not needed — Vite 4+ has a built-in `?react` SVG transform; adding the plugin creates redundant config and a plugin dependency | Vite's built-in `import NinjaHero from '@/assets/ninja-hero.svg?react'` |
+| `react-markdown` or any MD renderer | The refined prompt is plain text; no Markdown needed in the overlay | Plain `<p>` with `whitespace-pre-wrap` |
+| WebSocket for the interview | This is request/response (not streaming); REST POST + `fetch` is correct | `fetch()` POST to `/ui/interview` with loading state |
+| SSE for the interview | Same reason as WebSocket — single synchronous call; show a spinner while awaiting | `fetch()` with `useState` loading |
+| Lottie / Rive / Three.js for the ninja | Heavy runtimes for a static hero illustration | Inline SVG via `?react` import |
+| A new Zustand store for interview state | Interview state is ephemeral; scoped to one overlay instance; no cross-component reads | `useState` inside `NinjaInterviewOverlay` |
+| `react-query` / TanStack Query | Overkill for one `fetch()` call; existing codebase uses plain `fetch` with `try/catch` | Plain `fetch` matching the existing pattern in `DashboardsView.tsx` |
+| Pydantic `response_format` strict JSON mode | Not uniformly available; system-prompt JSON instruction + `model_validate` is the established pattern here | System prompt with JSON schema + `InterviewResponse.model_validate` |
+| `anthropic.Anthropic` (sync client) | Gateway is fully async; sync client blocks the event loop | `anthropic.AsyncAnthropic` |
 
 ---
 
-## Zustand Store Changes (No New Library)
+## Alternatives Considered
 
-The wizard needs one new slice in `workflowStore.ts` to hold in-progress selections across steps:
+| Recommended | Alternative | When to Use Alternative |
+|-------------|-------------|-------------------------|
+| Inline SVG via `?react` import | Static `<img src="ninja.svg">` | If colors are fixed and never need to respond to CSS custom properties or Tailwind utilities |
+| Inline SVG via `?react` import | CSS art | Only for the simplest geometric logos — never for character illustrations |
+| Direct `AsyncAnthropic.messages.create` | `claude` CLI subprocess | Only when the feature needs tool use, multi-turn agent loops, or slash command routing — the build pipeline needs all of these; the interview does not |
+| `useState` local state in overlay | New `interviewStore` Zustand slice | If interview state needed to persist across navigation or be read by multiple components |
+| `claude-3-5-haiku-20241022` | `claude-sonnet-4-5` | If the interview needed complex multi-step reasoning or tool use — unnecessary for structured JSON extraction from a prompt |
 
-```typescript
-// Wizard selections — persist across forward/back navigation
-wizardData: {
-  app: string | null
-  theme: string | null
-  layout: 'grid' | 'absolute' | null
-  prompt: string
-} | null
-setWizardData: (data: Partial<WizardData>) => void
-clearWizardData: () => void
+---
+
+## Version Compatibility
+
+| Package | Version | Notes |
+|---------|---------|-------|
+| `framer-motion` | 12.38.0 | Import from `'framer-motion'`, NOT `'framer-motion/react'` — documented pitfall in CLAUDE.md; applies to the interview overlay |
+| `anthropic` (Python) | 0.86.0 | `AsyncAnthropic` is available; `await client.messages.create(model=..., max_tokens=..., system=..., messages=[...])` works |
+| Vite | 8.0.8 | Built-in `?react` SVG transform does not require `vite-plugin-svgr` |
+| Python | 3.11 (gateway) | `async/await` throughout; no `asyncio.timeout` (Python 3.11 added it but use `asyncio.wait_for` for 3.9 compat — documented in gateway memory) |
+
+---
+
+## Installation
+
+No new dependencies required.
+
+```bash
+# Frontend — package.json unchanged
+# Verify SVG ?react transform works (no plugin needed):
+# Just use: import NinjaHero from '@/assets/ninja-hero.svg?react'
+
+# Gateway — pyproject.toml unchanged
+# Verify AsyncAnthropic is available:
+python3 -c "from anthropic import AsyncAnthropic; print('ok')"
 ```
-
-On wizard completion, `buildFinalArgs()` reads `wizardData` and assembles the same CLI args string that `CreateForm.handleRun()` currently produces. All downstream infrastructure — gateway `RunRequest`, SSE stream, `QuestionForm`, `PipelineDAG` — is unchanged.
-
----
-
-## Version Compatibility Notes
-
-| Package | Compatible With | Notes |
-|---------|-----------------|-------|
-| `@base-ui/react@^1.4.0` | React 19 | Fully compatible. 1.4.0 released 2026-04-13. |
-| `@stepperize/react@^6.1.0` | React 19, TypeScript 5.x | Headless — no peer dep conflicts. Published 2026-04-07. |
-| `framer-motion@^12.38.0` | React 19 concurrent rendering | v12 explicitly supports React 19. Keep importing from `'framer-motion'` not `'motion/react'` — migration not needed. |
-| Tailwind CSS v4 | No config file | Uses `@theme inline { }` block in `index.css`. Do not create `tailwind.config.js`. |
-| shadcn components | Copied source in `src/components/ui/` | Not runtime imports. `npx shadcn add` copies source. Check existing list before running. |
 
 ---
 
 ## Sources
 
-- Direct inspection: `/opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/package.json` — all installed versions confirmed (HIGH)
-- Direct inspection: `src/components/ui/` directory — existing shadcn components confirmed (HIGH)
-- Direct inspection: `src/components/dashboard/forms/CreateForm.tsx` — current form pattern confirmed (HIGH)
-- Direct inspection: `src/components/workflow/QuestionForm.tsx` — Q&A architecture confirmed (HIGH)
-- Direct inspection: `src/components/themes/MiniDashPreview.tsx` — ThemeData rendering confirmed (HIGH)
-- Direct inspection: `src/stores/workflowStore.ts` — store shape and phase model confirmed (HIGH)
-- Direct inspection: `agent-gateway/src/ui/router.py` + `session.py` — SSE + answer endpoint architecture confirmed (HIGH)
-- `@base-ui/react` releases page (base-ui.com/react/overview/releases) — v1.4.0 confirmed, Combobox changelog confirmed (HIGH)
-- `@base-ui/react` Combobox docs (base-ui.com/react/components/combobox) — creatable pattern confirmed (HIGH)
-- `@stepperize/react` npm + docs (stepperize.vercel.app/docs/react) — v6.1.0, API confirmed (HIGH)
-- GitHub issue shadcn-ui/ui#3605 — cmdk v1.x combobox breakage confirmed (MEDIUM)
-- motion.dev AnimatePresence docs — `mode="wait"` pattern confirmed (HIGH)
-- `.planning/PROJECT.md` — v1.4 milestone scope confirmed (HIGH)
+- Vite official docs (built-in SVG `?react` transform) — HIGH confidence, applies v4 through v8
+- Framer Motion 12 changelog — `AnimatePresence`, variant patterns — HIGH confidence (v12.38.0 installed)
+- Anthropic Python SDK changelog — `AsyncAnthropic.messages.create` available since 0.5+; confirmed at 0.86.0
+- Project: `apps_source/Splunk_Ninja/ui-src/src/components/workflow/QuestionForm.tsx` — existing Q&A card pattern to reuse
+- Project: `apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` — existing overlay pattern to extend
+- Project: `agent-gateway/src/ui/session.py` — subprocess approach (used for build pipeline, not interview)
+- Project: `agent-gateway/src/agents/data_quality.py` — established `AsyncAnthropic` SDK usage pattern
+- Project: `apps_source/Splunk_Ninja/ui-src/package.json` — confirmed installed versions
 
 ---
-
-*Stack research for: Splunk Ninja UI — v1.4 Dashboard Create Wizard*
+*Stack research for: Ninja AI Interview Overlay (v1.5 milestone)*
 *Researched: 2026-04-13*
