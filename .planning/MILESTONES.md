@@ -1,5 +1,31 @@
 # Milestones
 
+## v1.5 Ninja AI Interview (Shipped: 2026-04-15)
+
+**Phases completed:** 13 phases, 21 plans, 18 tasks
+
+**Key accomplishments:**
+
+- One-liner:
+- workflowStore.ts additions:
+- One-liner:
+- Gateway /ui/context extended with dashboards glob, workflowStore wired end-to-end, and DashboardFilePicker grouped-dropdown component built ready for 6 smart forms
+- All 8 per-command smart form components built with command-specific fields, glass styling, and SmartFormProps contract — ready for dispatch table wiring in Plan 03
+- Static dispatch table in forms/index.ts wires all 8 dash:studio smart forms into DashboardsView, replacing the generic ARGUMENTS textarea with command-specific interfaces.
+- One-liner:
+- One-liner:
+- KV Store schema fixed (splunk_user added to fields_list) and gateway URL auto-detected from window.location.hostname, so settings survive page reloads and the URL field is never blank
+- One-liner:
+- One-liner:
+- AppCombobox
+- One-liner:
+- One-liner:
+- One-liner:
+- One-liner:
+- One-liner:
+
+---
+
 ## v1.4 Dashboard Create Wizard (Shipped: 2026-04-14)
 
 **Phases completed:** 10 phases, 18 plans, 14 tasks
