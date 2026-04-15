@@ -273,7 +273,10 @@ Plans:
   2. The system prompt for each agent run contains the full text of the corresponding `.claude/agents/*.md` file — the self-learning loop is preserved without any subprocess CLI context loading
   3. When an agent asks a clarifying question, the `canUseTool` callback pauses execution and the Q&A flow completes via the existing `POST /ui/answer` endpoint — the agent resumes with the user's answer without process restart
   4. MCP tool calls (Splunk queries, metadata lookups) succeed during SDK-driven runs — the same tools available to CLI subprocess runs are available to the SDK session
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 23-01-PLAN.md — Install SDK, rewrite _run_agent_task with query(), agent markdown loading, MCP wiring, _route_sdk_message
+- [ ] 23-02-PLAN.md — canUseTool Q&A gate with asyncio.Future, PreToolUse dummy hook, inject_answer rewrite, AnswerRequest update
 
 ### Phase 24: Multi-Stage Pipeline + Cancellation
 **Goal**: The full six-stage dashboard pipeline (Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy) runs as sequential SDK `client.query()` calls within a single session context, with per-stage timeouts and clean interrupt+drain cancellation
@@ -333,7 +336,7 @@ Plans:
 | 20. Gateway Interview Endpoint | v1.5 | 1/1 | Complete | 2026-04-15 |
 | 21. Interview Overlay UI | v1.5 | 2/2 | Complete | 2026-04-15 |
 | 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete | 2026-04-15 |
-| 23. SDK Foundation + Q&A Plumbing | v2.0 | 0/0 | Not started | - |
+| 23. SDK Foundation + Q&A Plumbing | v2.0 | 0/2 | In progress | - |
 | 24. Multi-Stage Pipeline + Cancellation | v2.0 | 0/0 | Not started | - |
 | 25. Structured Events + Frontend | v2.0 | 0/0 | Not started | - |
 | 26. Cleanup + Validation | v2.0 | 0/0 | Not started | - |
