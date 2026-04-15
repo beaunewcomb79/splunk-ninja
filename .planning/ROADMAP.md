@@ -8,7 +8,8 @@
 - ✅ **v1.3 Bug Fixes & UX Polish** — Phases 14-16 (shipped 2026-04-14)
 - ✅ **v1.4 Dashboard Create Wizard** — Phases 17-19 (shipped 2026-04-14)
 - ✅ **v1.5 Ninja AI Interview** — Phases 20-22 (shipped 2026-04-15)
-- 🚧 **v2.0 Agent SDK Migration** — Phases 23-26 (in progress)
+- ✅ **v2.0 Agent SDK Migration** — Phases 23-26 (shipped 2026-04-15)
+- 🚧 **v2.1 Agent SDK Integration + Message Quality** — Phases 27-29 (in progress)
 
 ## Phases
 
@@ -70,14 +71,23 @@
 
 </details>
 
-### v2.0 Agent SDK Migration (In Progress)
+<details>
+<summary>✅ v2.0 Agent SDK Migration (Phases 23-26) — SHIPPED 2026-04-15</summary>
 
-**Milestone Goal:** Replace the Claude CLI subprocess architecture with the Anthropic Agent SDK. Python execution layer with typed tools, markdown agent files as system prompts (self-learning preserved), structured pipeline events for accurate DAG animation, and eliminated subprocess overhead.
+- [x] Phase 23: SDK Foundation + Q&A Plumbing (2/2 plans) — completed 2026-04-15
+- [x] Phase 24: Multi-Stage Pipeline + Cancellation (1/1 plans) — completed 2026-04-15
+- [x] Phase 25: Structured Events + Frontend (2/2 plans) — completed 2026-04-15
+- [x] Phase 26: Cleanup + Validation (0/0 plans) — completed 2026-04-15
 
-- [x] **Phase 23: SDK Foundation + Q&A Plumbing** - Rewrite `_run_agent_task` using ClaudeSDKClient, wire MCP servers from `.mcp.json`, load agent markdown as system prompts, implement `canUseTool` Q&A gate with `PreToolUse` hook (completed 2026-04-15)
-- [x] **Phase 24: Multi-Stage Pipeline + Cancellation** - Six sequential pipeline stages via `client.query()`, per-stage `asyncio.wait_for` timeouts, interrupt+drain cancellation replacing `process.terminate()` (completed 2026-04-15)
-- [x] **Phase 25: Structured Events + Frontend** - Emit `agent_start`/`agent_complete`/`tool_start`/`tool_end` SSE events, update React SSE handlers, drive PipelineDAG from real events, show tool detail in ChatBubble, add durations to AuditLog, update QuestionForm answer format (completed 2026-04-15)
-- [x] **Phase 26: Cleanup + Validation** - Update deprecated model IDs, remove dead subprocess code, end-to-end validation (completed 2026-04-15)
+</details>
+
+### v2.1 Agent SDK Integration + Message Quality (In Progress)
+
+**Milestone Goal:** Complete the Agent SDK migration with Python 3.11, format all tool messages as human-readable text server-side, and fix the interview overlay dismissal. Users see clean, readable tool activity in chat bubbles — no raw JSON exposed.
+
+- [ ] **Phase 27: Agent SDK Rewrite** - Rewrite session.py with claude-agent-sdk, Python 3.11, canUseTool Q&A, MCP wiring
+- [ ] **Phase 28: Server-Side Message Formatting** - _format_tool_message(), formatted SSE events, chat bubbles show human-readable text
+- [ ] **Phase 29: Interview Fix** - Interview overlay dismisses on Build click, pageState transitions correctly
 
 ## Phase Details
 
@@ -315,6 +325,39 @@ Plans:
   3. A complete `dash:studio:create` run from the browser UI produces a validated dashboard JSON file, all six pipeline stages turn green in the DAG, and no errors appear in the gateway log
 **Plans**: TBD
 
+### Phase 27: Agent SDK Rewrite
+**Goal**: `session.py` is rewritten to use `claude-agent-sdk` with Python 3.11, agent markdown files loaded as system prompts, MCP servers wired from `.mcp.json`, and the Q&A mechanism uses the `canUseTool` callback instead of stdin injection
+**Depends on**: Phase 26
+**Requirements**: SDK-20, SDK-21, SDK-22, SDK-23, SDK-24
+**Success Criteria** (what must be TRUE):
+  1. Running a workflow invokes `claude-agent-sdk` ClaudeSDKClient — no `subprocess.Popen` or `subprocess.run` calls remain in `session.py` for agent execution
+  2. Each agent's `.claude/agents/*.md` file is read via `read_text()` and passed as the system prompt — agent capability descriptions and anti-patterns are preserved in every run
+  3. MCP tools (Splunk queries, file I/O, Bash) succeed during SDK-driven runs, wired from the same `.mcp.json` configuration the CLI used
+  4. When an agent asks a clarifying question, execution pauses via `canUseTool`, the Q&A completes through `POST /ui/answer`, and the agent resumes — no process restart or stub injection required
+  5. The gateway process starts with `python3.11` — the startup script or `Dockerfile` references `python3.11` explicitly
+**Plans**: TBD
+
+### Phase 28: Server-Side Message Formatting
+**Goal**: All tool call activity is formatted into human-readable text on the server before being sent to the browser — chat bubbles show file paths, truncated commands, subagent names, and SPL queries; users never see raw JSON tool input
+**Depends on**: Phase 27
+**Requirements**: MSG-01, MSG-02, MSG-03
+**Success Criteria** (what must be TRUE):
+  1. A `_format_tool_message()` function in `session.py` produces a readable single-line description for every tool call type: Read/Write show the file path, Bash shows the first 80 characters of the command, Agent shows the subagent name, Splunk MCP shows the SPL query
+  2. `tool_use` SSE events include a `message` field containing the formatted string alongside the existing `tool` and `input` fields
+  3. Chat bubbles in the browser display the formatted `message` text — no raw JSON object or `tool_input` key-value dump is visible to users during any workflow run
+**Plans**: TBD
+
+### Phase 29: Interview Fix
+**Goal**: The interview overlay dismisses correctly when the user clicks "Build Dashboard", transitioning `pageState` from `'interviewing'` to `'running'` so the workflow pipeline starts without leaving a stale overlay on screen
+**Depends on**: Nothing (independent bug fix)
+**Requirements**: INT-20
+**Success Criteria** (what must be TRUE):
+  1. Clicking "Build Dashboard" inside the interview overlay causes the overlay to disappear and the pipeline runner to appear — the user is not left looking at a frozen interview card
+  2. The `pageState` in `DashboardsView` transitions from `'interviewing'` to `'running'` on Build click — inspecting React DevTools confirms no intermediate stuck state
+  3. "Skip Interview" and "Build Dashboard" both reach the running state — neither path leaves the overlay visible after the workflow has started
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -341,7 +384,10 @@ Plans:
 | 20. Gateway Interview Endpoint | v1.5 | 1/1 | Complete | 2026-04-15 |
 | 21. Interview Overlay UI | v1.5 | 2/2 | Complete | 2026-04-15 |
 | 22. Ninja Hero Illustration | v1.5 | 0/0 | Complete | 2026-04-15 |
-| 23. SDK Foundation + Q&A Plumbing | v2.0 | 2/2 | Complete    | 2026-04-15 |
-| 24. Multi-Stage Pipeline + Cancellation | v2.0 | 1/1 | Complete    | 2026-04-15 |
-| 25. Structured Events + Frontend | v2.0 | 2/2 | Complete    | 2026-04-15 |
-| 26. Cleanup + Validation | v2.0 | 0/0 | Complete    | 2026-04-15 |
+| 23. SDK Foundation + Q&A Plumbing | v2.0 | 2/2 | Complete | 2026-04-15 |
+| 24. Multi-Stage Pipeline + Cancellation | v2.0 | 1/1 | Complete | 2026-04-15 |
+| 25. Structured Events + Frontend | v2.0 | 2/2 | Complete | 2026-04-15 |
+| 26. Cleanup + Validation | v2.0 | 0/0 | Complete | 2026-04-15 |
+| 27. Agent SDK Rewrite | v2.1 | 0/0 | Not started | - |
+| 28. Server-Side Message Formatting | v2.1 | 0/0 | Not started | - |
+| 29. Interview Fix | v2.1 | 0/0 | Not started | - |
