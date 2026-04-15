@@ -87,6 +87,76 @@ def load_commands(
     return results
 
 
+def load_agent_body(agents_root: str, agent_name: str) -> str:
+    """Extract the markdown body (after frontmatter) from an agent definition file.
+
+    Reads ``{agents_root}/{agent_name}.md``, strips the YAML frontmatter block
+    (between leading ``---`` markers), and returns the body text.  This body
+    becomes the ``system_prompt`` string passed to the Agent SDK.
+
+    Preserves the self-learning loop: when ``/fix-studio-dashboard`` updates an
+    agent markdown file, the next ``load_agent_body()`` call picks up the change
+    automatically because it reads fresh from disk each time.
+
+    Args:
+        agents_root: Path to the ``.claude/agents`` directory.
+        agent_name:  Stem of the agent file (e.g. ``"dashboard-builder"``
+                     for ``dashboard-builder.md``).
+
+    Returns:
+        Markdown body string (after frontmatter).  Falls back to the full file
+        content when no frontmatter delimiters are found.
+
+    Raises:
+        FileNotFoundError: If the agent file does not exist.
+    """
+    path = pathlib.Path(agents_root) / f"{agent_name}.md"
+    content = path.read_text(encoding="utf-8")
+    match = re.match(r"^---\n(.*?)\n---\n?(.*)", content, re.DOTALL)
+    if match:
+        return match.group(2).strip()
+    return content
+
+
+def load_agent_frontmatter(agents_root: str, agent_name: str) -> dict:
+    """Extract and parse the YAML frontmatter from an agent definition file.
+
+    Reads ``{agents_root}/{agent_name}.md`` and parses the YAML frontmatter
+    block between the leading ``---`` markers into a flat key/value dict.
+    Uses the same simple ``str.partition(":")`` parser as ``load_agents()``
+    (no nested YAML support needed).
+
+    Useful for extracting the ``tools:`` list and ``model:`` field when
+    building ``AgentDefinition`` objects for the Agent SDK ``agents=`` dict.
+
+    Args:
+        agents_root: Path to the ``.claude/agents`` directory.
+        agent_name:  Stem of the agent file (e.g. ``"dashboard-builder"``).
+
+    Returns:
+        Dict of parsed frontmatter key/value strings.  Empty dict if the file
+        has no frontmatter block.
+
+    Raises:
+        FileNotFoundError: If the agent file does not exist.
+    """
+    path = pathlib.Path(agents_root) / f"{agent_name}.md"
+    content = path.read_text(encoding="utf-8")
+    fm_match = re.match(r"^---\n(.*?)\n---", content, re.DOTALL)
+    if not fm_match:
+        return {}
+    frontmatter_text = fm_match.group(1)
+    parsed: dict[str, str] = {}
+    for line in frontmatter_text.splitlines():
+        if ":" in line:
+            key, _, value = line.partition(":")
+            key = key.strip()
+            value = value.strip()
+            if key and value:
+                parsed[key] = value
+    return parsed
+
+
 def load_agents(agents_root: str) -> list[dict]:
     """Parse agent markdown YAML frontmatter and return structured metadata.
 

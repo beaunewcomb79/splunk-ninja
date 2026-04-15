@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import pathlib
 import re
 import time
 import uuid
@@ -65,6 +66,104 @@ SCRIPT_TO_STEP: dict[str, str] = {
 
 # Regex to extract dashboard file paths from agent result text
 _FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
+
+
+# ── SDK loader helpers ───────────────────────────────────────────────────────
+
+def _load_agent_system_prompt(project_root: str, command: str) -> str:
+    """Load the command markdown file as the orchestrator system prompt.
+
+    Maps a command name like ``"dash:studio:create"`` to the corresponding
+    command file ``.claude/commands/dash/studio/create.md`` under
+    ``project_root`` and returns its full content.
+
+    Command files contain the orchestration instructions that tell the top-level
+    Claude instance which subagents to invoke in order.  The full content is
+    used (no frontmatter stripping) because command files do not have YAML
+    frontmatter.
+
+    Args:
+        project_root: Absolute path to the project root.
+        command:      Slash-command name, e.g. ``"dash:studio:create"``.
+
+    Returns:
+        Full text of the command markdown file.
+
+    Raises:
+        FileNotFoundError: If the command file does not exist.
+    """
+    # Convert "dash:studio:create" → ".claude/commands/dash/studio/create.md"
+    rel_path = pathlib.Path(".claude", "commands", *command.split(":")).with_suffix(".md")
+    return pathlib.Path(project_root, rel_path).read_text(encoding="utf-8")
+
+
+def _load_mcp_config(project_root: str) -> dict:
+    """Read MCP server configuration from ``.mcp.json`` at the project root.
+
+    Returns the ``mcpServers`` dict from ``.mcp.json``.  Returns an empty dict
+    if the file is missing (graceful degradation — agent runs without MCP tools).
+
+    Args:
+        project_root: Absolute path to the project root.
+
+    Returns:
+        Dict of MCP server name → server config (matching the ``.mcp.json`` schema).
+    """
+    mcp_path = pathlib.Path(project_root) / ".mcp.json"
+    if not mcp_path.exists():
+        logger.warning("No .mcp.json found at %s — MCP servers unavailable", project_root)
+        return {}
+    try:
+        data = json.loads(mcp_path.read_text(encoding="utf-8"))
+        return data.get("mcpServers", {})
+    except Exception as exc:
+        logger.warning("Failed to parse .mcp.json: %s — MCP servers unavailable", exc)
+        return {}
+
+
+def _build_sdk_options(project_root: str, command: str, session: "SessionInfo") -> dict:
+    """Construct keyword arguments for ``claude_agent_sdk.query()``.
+
+    Loads the orchestrator system prompt from the command markdown file, wires
+    MCP servers from ``.mcp.json``, and sets the permission mode and tool list.
+
+    Args:
+        project_root: Absolute path to the project root.
+        command:      Slash-command name, e.g. ``"dash:studio:create"``.
+        session:      The active SessionInfo (reserved for future use by
+                      ``can_use_tool`` callback wiring in Plan 02).
+
+    Returns:
+        Dict suitable for unpacking as ``ClaudeAgentOptions(**options)``.
+    """
+    try:
+        system_prompt = _load_agent_system_prompt(project_root, command)
+    except FileNotFoundError:
+        logger.warning("Command file not found for %s — using empty system prompt", command)
+        system_prompt = ""
+
+    mcp_servers = _load_mcp_config(project_root)
+
+    return {
+        "system_prompt": system_prompt,
+        "cwd": project_root,
+        "permission_mode": "bypassPermissions",
+        "setting_sources": ["project"],
+        "allowed_tools": [
+            "Bash",
+            "Read",
+            "Write",
+            "Edit",
+            "Glob",
+            "Grep",
+            "WebFetch",
+            "Agent",
+            "AskUserQuestion",
+            "mcp__splunk__*",
+            "mcp__splunk-remote__*",
+        ],
+        "mcp_servers": mcp_servers,
+    }
 
 
 # ── Enums ────────────────────────────────────────────────────────────────────
