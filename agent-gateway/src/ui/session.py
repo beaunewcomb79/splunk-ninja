@@ -385,8 +385,8 @@ async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -
     session.event_buffer.append(event)
     await session.event_queue.put(event)
 
-    # D-33: Dual-write to HEC alongside SSE queue
-    if _hec_writer is not None:
+    # D-33: Dual-write to HEC alongside SSE queue (VERB-01: configurable)
+    if _hec_writer is not None and get_settings().gateway.hec_verbose:
         now = datetime.now(timezone.utc)
         duration_ms = int((now - session.started_at).total_seconds() * 1000)
         hec_event = {
@@ -634,8 +634,8 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
             "duration_ms": duration_ms,
         }
 
-        # HEC dual-write LLM usage
-        if _hec_writer is not None:
+        # HEC dual-write LLM usage (VERB-01: configurable)
+        if _hec_writer is not None and get_settings().gateway.hec_verbose:
             llm_event = {
                 "event": {
                     "session_id": session.session_id,

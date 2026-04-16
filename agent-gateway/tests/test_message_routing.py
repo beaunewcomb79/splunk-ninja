@@ -225,7 +225,10 @@ def mock_hec_writer():
     writer = AsyncMock()
     writer.send_event = AsyncMock()
     writer._post = AsyncMock()
-    with patch.object(session_module, "_hec_writer", writer):
+    mock_settings = MagicMock()
+    mock_settings.gateway.hec_verbose = True  # Allow D-33 dual-writes in tests
+    with patch.object(session_module, "_hec_writer", writer), \
+         patch("src.ui.session.get_settings", return_value=mock_settings):
         yield writer
 
 
