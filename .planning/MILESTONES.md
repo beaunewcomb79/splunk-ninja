@@ -1,5 +1,51 @@
 # Milestones
 
+## v2.2 Dashboard Builds & Lifecycle (Shipped: 2026-04-16)
+
+**Phases completed:** 25 phases, 44 plans, 39 tasks
+
+**Key accomplishments:**
+
+- One-liner:
+- AppShell.tsx
+- Commit:
+- One-liner:
+- Sidebar.tsx
+- Glass card command grid with animated fly-out to contextual form: three new React components (CommandCard, CommandGrid, CommandForm) wired into DashboardsView's state machine with full grid-to-form-to-running flow and gateway /ui/run integration
+- ChatBubble.tsx
+- One-liner:
+- One-liner:
+- One-liner:
+- One-liner:
+- Absolute-layout Modern Slate re-theme of the Splunk Ninja activity dashboard — three-tier neumorphic depth with teal accent KPI row, transparent chart surfaces, and rangeValue error rate coloring
+- One-liner:
+- workflowStore.ts additions:
+- One-liner:
+- Gateway /ui/context extended with dashboards glob, workflowStore wired end-to-end, and DashboardFilePicker grouped-dropdown component built ready for 6 smart forms
+- All 8 per-command smart form components built with command-specific fields, glass styling, and SmartFormProps contract — ready for dispatch table wiring in Plan 03
+- Static dispatch table in forms/index.ts wires all 8 dash:studio smart forms into DashboardsView, replacing the generic ARGUMENTS textarea with command-specific interfaces.
+- One-liner:
+- One-liner:
+- KV Store schema fixed (splunk_user added to fields_list) and gateway URL auto-detected from window.location.hostname, so settings survive page reloads and the URL field is never blank
+- One-liner:
+- One-liner:
+- AppCombobox
+- One-liner:
+- One-liner:
+- One-liner:
+- One-liner:
+- One-liner:
+- `agent-gateway/pyproject.toml`
+- `agent-gateway/src/ui/session.py`
+- ClaudeSDKClient lifecycle (SDK-06):
+- React frontend wired to four new gateway SSE event types — agent_start/agent_complete drive PipelineDAG transitions, tool_start populates ChatBubble with file/command detail, tool_end shows duration badges in AuditLog, and QuestionForm sends answers as a typed dict
+- One-liner:
+- "View in Splunk" link added to OutputCard using parseDashboardPath(), plus auto-save of BuildRecord to gateway /ui/builds on SSE complete event
+- BuildsSection component with gateway fetch, filter bar (project/theme/date), and sortable table showing dashboard build history on the Dashboards page
+- 1. [Rule 1 - Bug] Fixed duplicate identifier TS error in useWorkflowSSE
+
+---
+
 ## v2.0 Agent SDK Migration (Shipped: 2026-04-15)
 
 **Phases completed:** 16 phases, 26 plans, 25 tasks
