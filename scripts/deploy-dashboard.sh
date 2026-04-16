@@ -37,8 +37,8 @@ if [[ $# -lt 2 ]]; then
     echo "       $0 <dashboard.json> --auto [dark|light]"
     echo ""
     echo "Examples:"
-    echo "  $0 apps/Splunk_Ninja/dashboards/my-dash.json my-dash liquidglass"
-    echo "  $0 apps/Splunk_Ninja/dashboards/my-dash--liquidglass--v1.json --auto"
+    echo "  $0 projects/Splunk_Ninja/dashboards/my-dash.json my-dash liquidglass"
+    echo "  $0 projects/Splunk_Ninja/dashboards/my-dash--liquidglass--v1.json --auto"
     exit 1
 fi
 
@@ -51,7 +51,7 @@ SPLUNK_PORT="${SPLUNK_PORT:-8089}"
 SPLUNK_USER="${SPLUNK_USER:-admin}"
 SPLUNK_APP="${SPLUNK_APP:-Splunk_Ninja}"
 
-# Derive app lookups dir from JSON file path (apps/<app>/dashboards/<name>.json)
+# Derive app lookups dir from JSON file path (projects/<app>/dashboards/<name>.json)
 JSON_DIR=$(dirname "$JSON_FILE")
 APP_DIR=$(dirname "$JSON_DIR")
 LOOKUPS_SRC="${APP_DIR}/lookups"

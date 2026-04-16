@@ -8,7 +8,7 @@ theme drift detection, and colorblind safety simulation.
 
 Usage:
   python3 scripts/design-analyzer.py --screenshot /tmp/dashboard.png
-  python3 scripts/design-analyzer.py --theme themes/ocean-glass.json --dashboard apps/X/dashboards/Y.json
+  python3 scripts/design-analyzer.py --theme themes/ocean-glass.json --dashboard projects/X/dashboards/Y.json
   python3 scripts/design-analyzer.py --screenshot /tmp/dash.png --dom-data /tmp/dom.json --theme themes/X.json
 
 All arguments optional — runs whichever analyses have data for.

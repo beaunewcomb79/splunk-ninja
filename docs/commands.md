@@ -78,8 +78,8 @@ Build a Dashboard Studio dashboard from a text description.
 Modify an existing dashboard — add panels, change queries, swap themes, fix inputs.
 
 ```
-/dash:studio:update apps/Operations/dashboards/splunk-usage-stats-v3.json
-/dash:studio:update --plan apps/Operations/plans/update_splunk-usage-stats_2026-03-24.md
+/dash:studio:update projects/Operations/dashboards/splunk-usage-stats-v3.json
+/dash:studio:update --plan projects/Operations/plans/update_splunk-usage-stats_2026-03-24.md
 ```
 
 Supports loading a saved update plan or running an interactive session. Saves the update plan for reproducibility.
@@ -89,7 +89,7 @@ Supports loading a saved update plan or running an interactive session. Saves th
 Restructure data sources for efficiency without changing what the dashboard displays.
 
 ```
-/dash:studio:optimize apps/search/dashboards/splunk-health-monitor.json
+/dash:studio:optimize projects/search/dashboards/splunk-health-monitor.json
 ```
 
 ### `/dash:studio:theme`
@@ -107,8 +107,8 @@ Browse, apply, or create color themes.
 Run structural validation, optionally testing against the live Splunk REST API.
 
 ```
-/dash:studio:validate apps/search/dashboards/my-dashboard.json
-/dash:studio:validate apps/search/dashboards/my-dashboard.json --live
+/dash:studio:validate projects/search/dashboards/my-dashboard.json
+/dash:studio:validate projects/search/dashboards/my-dashboard.json --live
 ```
 
 ### `/dash:studio:fix`
@@ -116,7 +116,7 @@ Run structural validation, optionally testing against the live Splunk REST API.
 Diagnose and fix dashboard issues. Entry point for the self-learning feedback loop.
 
 ```
-/dash:studio:fix All panels show "Error in where command" in apps/search/dashboards/my-dashboard.json
+/dash:studio:fix All panels show "Error in where command" in projects/search/dashboards/my-dashboard.json
 /dash:studio:fix the pie chart on the Searches tab is empty
 ```
 
@@ -134,7 +134,7 @@ Diagnose and fix dashboard issues. Entry point for the self-learning feedback lo
 Deploy with a validation gate — the dashboard must pass validation before it reaches Splunk.
 
 ```
-/dash:studio:deploy apps/search/dashboards/splunk-health-monitor.json
+/dash:studio:deploy projects/search/dashboards/splunk-health-monitor.json
 ```
 
 Supports REST API deployment, filesystem copy + reload, and creating new Splunk apps on the fly.

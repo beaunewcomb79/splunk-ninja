@@ -6,9 +6,9 @@ stopping as soon as load time exceeds the target. Recommends the widest window
 that stays under the target — typically only 2–4 real search jobs.
 
 Usage:
-    python3 scripts/benchmark-dashboard.py apps/Operations/dashboards/my_dash.json
-    python3 scripts/benchmark-dashboard.py apps/Operations/dashboards/my_dash.json --target 3
-    python3 scripts/benchmark-dashboard.py apps/Operations/dashboards/my_dash.json --update
+    python3 scripts/benchmark-dashboard.py projects/Operations/dashboards/my_dash.json
+    python3 scripts/benchmark-dashboard.py projects/Operations/dashboards/my_dash.json --target 3
+    python3 scripts/benchmark-dashboard.py projects/Operations/dashboards/my_dash.json --update
 
 Environment variables (credentials):
     SPLUNK_USER or SPLUNK_USERNAME  (default: admin)
@@ -176,12 +176,18 @@ def load_credentials():
 # ---------------------------------------------------------------------------
 
 def infer_app(filepath):
-    """Infer Splunk app name from path pattern apps/<app>/dashboards/."""
+    """Infer Splunk app name from path pattern projects/<app>/dashboards/."""
     parts = filepath.replace("\\", "/").split("/")
     try:
-        apps_idx = parts.index("apps")
-        return parts[apps_idx + 1]
-    except (ValueError, IndexError):
+        idx = parts.index("projects")
+    except ValueError:
+        try:
+            idx = parts.index("apps")  # backward compat
+        except ValueError:
+            return "search"
+    try:
+        return parts[idx + 1]
+    except IndexError:
         return "search"
 
 
@@ -661,9 +667,9 @@ Progression (narrowest → widest, stops when target is exceeded):
   {' '.join(DEFAULT_WINDOWS)}
 
 Examples:
-  python3 scripts/benchmark-dashboard.py apps/Operations/dashboards/my_dash.json
-  python3 scripts/benchmark-dashboard.py apps/Operations/dashboards/my_dash.json --target 3
-  python3 scripts/benchmark-dashboard.py apps/Operations/dashboards/my_dash.json --update
+  python3 scripts/benchmark-dashboard.py projects/Operations/dashboards/my_dash.json
+  python3 scripts/benchmark-dashboard.py projects/Operations/dashboards/my_dash.json --target 3
+  python3 scripts/benchmark-dashboard.py projects/Operations/dashboards/my_dash.json --update
         """,
     )
     parser.add_argument("dashboard", help="Path to dashboard JSON file")
@@ -690,7 +696,7 @@ Examples:
     parser.add_argument(
         "--app",
         default=None,
-        help="Splunk app context (overrides path inference from apps/<app>/dashboards/)",
+        help="Splunk app context (overrides path inference from projects/<app>/dashboards/)",
     )
     return parser.parse_args()
 

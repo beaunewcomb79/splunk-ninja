@@ -38,9 +38,9 @@ apps_pkg/
 instance/
 
 # Splunk local artifacts (deployed copies live on the Splunk server, not in git)
-# The source-of-truth files are in apps/*/dashboards/*.json and *.xml
+# The source-of-truth files are in projects/*/dashboards/*.json and *.xml
 
-# Exclude all apps/ except Splunk_Ninja
-apps/*
-!apps/Splunk_Ninja/
-!apps/Splunk_Ninja/**
+# Exclude all projects/ except Splunk_Ninja
+projects/*
+!projects/Splunk_Ninja/
+!projects/Splunk_Ninja/**

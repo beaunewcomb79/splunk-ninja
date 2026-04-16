@@ -73,7 +73,7 @@ If `--fix`: remove them and report:
 ```
 
 **Do NOT touch:**
-- `apps/` dashboard files
+- `projects/` dashboard files
 - `themes/` JSON files
 - Any file tracked by git
 
