@@ -8,6 +8,7 @@ import { useThemeList } from '@/hooks/useThemeList'
 import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { CommandGrid } from '@/components/dashboard/CommandGrid'
+import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { getCommandForm } from '@/components/dashboard/forms'
 import { LogPanel } from '@/components/dashboard/LogPanel'
 import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
@@ -419,6 +420,11 @@ export function DashboardsView() {
           )
         })()}
       </AnimatePresence>
+
+      {/* Builds section — visible only in grid state (BLD-07) */}
+      {pageState === 'grid' && gwStatus === 'connected' && gatewayUrl && (
+        <BuildsSection gatewayUrl={gatewayUrl} authToken={authToken} />
+      )}
     </div>
   )
 }
