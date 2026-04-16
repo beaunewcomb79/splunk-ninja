@@ -183,12 +183,26 @@ async def lifespan(app: FastAPI):
                             check=True, capture_output=True, timeout=5,
                         )
                         subprocess.run(
-                            ["sudo", "chown", "splunk:splunk", f"{splunk_lookups}/{csv_file.name}"],
+                            ["sudo", "chown", "root:splunk", f"{splunk_lookups}/{csv_file.name}"],
                             capture_output=True, timeout=5,
                         )
                         csv_count += 1
                     except Exception:
                         logger.debug("Lookup deploy failed for %s — skipping", csv_file.name)
+
+            # Fix permissions on REST-deployed views (created as root:root 600, need root:splunk 644)
+            views_dir = "/opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views"
+            try:
+                subprocess.run(
+                    ["sudo", "chmod", "-R", "a+r", views_dir],
+                    capture_output=True, timeout=5,
+                )
+                subprocess.run(
+                    ["sudo", "chown", "-R", "root:splunk", views_dir],
+                    capture_output=True, timeout=5,
+                )
+            except Exception:
+                logger.debug("View permission fix failed — dashboards may not load in browser")
 
             # Reload views + lookups
             await client.post(f"{views_url}/_reload", auth=auth, timeout=10.0)
