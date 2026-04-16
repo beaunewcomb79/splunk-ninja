@@ -291,7 +291,10 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. The interview overlay displays a ninja hero illustration in its upper-left region — the illustration is visible on first render with no loading state or broken image placeholder
   2. Inspecting the deployed page source shows the SVG content inline in the React component tree — no `<img src>` or external URL references exist for the illustration
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 37-01-PLAN.md — Bash subprocess filtering (hide python3 -c, bash -c, curl from chat bubbles)
+- [ ] 37-02-PLAN.md — SDK SubagentStart/SubagentStop hooks + frontend terminal cleanup
 **UI hint**: yes
 
 ### Phase 23: SDK Foundation + Q&A Plumbing
