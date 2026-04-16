@@ -458,7 +458,11 @@ Plans:
   3. "View in Splunk" opens the dashboard at `/en-US/app/Splunk_Ninja/<name>` in the same tab — the URL contains the `/en-US/` prefix and the link is never broken for freshly built dashboards
   4. The full prompt text (not truncated) is stored in the KV Store build record and is visible in the build detail popup
   5. On Dashboards page load, any built dashboard not yet deployed to Splunk_Ninja is automatically pushed — "View in Splunk" links in the builds list are always valid without manual deploy steps
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 35-01-PLAN.md — Gateway auto-deploy, upsert fix, sync endpoint, BuildRecord final_prompt
+- [ ] 35-02-PLAN.md — Frontend state fixes: workflowStore, useWorkflowSSE, BuildsSection re-fetch
+- [ ] 35-03-PLAN.md — BuildStatsCard UI, BuildDetailPopup prompt, page-load sync wiring
 **UI hint**: yes
 
 ### Phase 36: Animated Construction Preview
