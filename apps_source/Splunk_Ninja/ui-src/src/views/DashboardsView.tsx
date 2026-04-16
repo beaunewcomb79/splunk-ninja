@@ -300,7 +300,7 @@ export function DashboardsView() {
             exit="exit"
           >
             <CommandGrid
-              commands={commands}
+              commands={commands.filter((c) => c.name !== 'dash:studio:theme:create')}
               onSelect={(cmd) => {
                 setSelectedCommand(cmd)
                 setPageState('form')
