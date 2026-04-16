@@ -4,7 +4,7 @@ Review a deployed Splunk Dashboard Studio dashboard visually: $ARGUMENTS
 
 Extract from the arguments:
 - **Dashboard** (required): Path to a dashboard JSON file, or a deployed dashboard name
-- **--app** (optional): Splunk app context (auto-detected from file path if not specified)
+- **--project** (optional): Splunk app context (auto-detected from file path if not specified)
 - **--deploy** (optional): Deploy/redeploy the dashboard before reviewing
 - **--depth** (optional): `quick`, `standard` (default), or `deep`
 - **--external** (optional): Force external API review even at standard depth
@@ -13,7 +13,7 @@ If no dashboard is provided, ask which dashboard to review. Look in `projects/*/
 
 Examples:
 - `/dash:studio:review projects/Splunk_Ninja/dashboards/splunk-usage-stats--modern-slate--v1.json`
-- `/dash:studio:review splunk-usage-stats --app Splunk_Ninja`
+- `/dash:studio:review splunk-usage-stats --project Splunk_Ninja`
 - `/dash:studio:review projects/Ops/dashboards/my-dash.json --depth deep --deploy`
 
 ## Step 1: Resolve Dashboard
