@@ -65,20 +65,26 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Ninja hero SVG illustration — v1.5
 - ✓ Gateway interview endpoint with AsyncAnthropic direct call — v1.5
 
+- ✓ Agent SDK integration with Python 3.11 + server-side message formatting — v2.1
+- ✓ Interview overlay dismissal fix — v2.1
+
 ### Active
 
-- [ ] Complete Agent SDK integration with Python 3.11 (session.py rewrite)
-- [ ] Server-side human-readable tool message formatting
-- [ ] Fix interview overlay dismissal after Build click
+- [ ] Dashboard builds tracked in KV Store with hash-based IDs
+- [ ] Builds section on Dashboards page with filtering/sorting
+- [ ] Build detail popup with View/Update/Fix/Publish buttons
+- [ ] Dashboard link shown to user on build completion
 
-## Current Milestone: v2.1 Agent SDK Integration + Message Quality
+## Current Milestone: v2.2 Dashboard Builds & Lifecycle
 
-**Goal:** Complete the Agent SDK migration with Python 3.11, format all tool messages as human-readable text server-side, and fix the interview overlay dismissal.
+**Goal:** Track every dashboard built through Splunk Ninja with metadata, show a Builds section on the Dashboards page, and provide a lifecycle popup.
 
 **Target features:**
-- Agent SDK replaces CLI subprocess for all agent execution
-- Markdown agent files loaded as system prompts by Python
-- Typed Python tools (file I/O, Bash, Splunk query, MCP bridge)
+- Gateway passes dashboard filename through SSE complete event
+- Dashboard files saved to Splunk_Ninja app (read/write by all)
+- KV Store ninja_dashboard_builds collection with hash ID, name, version, theme, timestamp, project
+- Builds section below command grid — filterable/sortable list
+- Build detail popup with Ninja hero + metadata + View/Update/Fix/Publish buttons
 - Structured lifecycle events: tool_start, tool_end, agent_start, agent_complete
 - Pipeline DAG driven by real events, not keyword heuristics
 - Real-time tool-level progress visible to user

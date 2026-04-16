@@ -1,9 +1,9 @@
 ---
 gsd_state_version: 1.0
-milestone: v2.1
-milestone_name: Agent SDK Integration + Message Quality
-status: roadmap-ready
-stopped_at: Roadmap written for v2.1 — next action is /gsd-plan-phase 27
+milestone: v2.2
+milestone_name: Dashboard Builds & Lifecycle
+status: defining-requirements
+stopped_at: Milestone v2.2 started
 last_updated: "2026-04-15T08:26:29.208Z"
 last_activity: 2026-04-15
 progress:
