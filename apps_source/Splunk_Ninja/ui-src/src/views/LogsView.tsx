@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { getRunHistory } from '@/lib/splunk'
-import type { RunHistoryRecord } from '@/lib/splunk'
+import type { RunHistoryRecord, BuildRecord } from '@/lib/splunk'
 import { LogPanel } from '@/components/dashboard/LogPanel'
 import { useWorkflowStore } from '@/stores/workflowStore'
+import { useGatewayStore } from '@/stores/gatewayStore'
 
 interface DaySummary {
   totalRuns: number
@@ -31,15 +32,44 @@ function computeSummary(records: RunHistoryRecord[]): DaySummary {
   return { totalRuns: total, errorRate, avgDurationS }
 }
 
+interface UsageStats {
+  totalBuilds: number
+  totalInputTokens: number
+  totalOutputTokens: number
+  totalCostUsd: number
+  avgDurationS: string
+}
+
+function computeUsageStats(builds: BuildRecord[]): UsageStats {
+  const totalBuilds = builds.length
+  const totalInputTokens = builds.reduce((sum, b) => sum + (b.input_tokens ?? 0), 0)
+  const totalOutputTokens = builds.reduce((sum, b) => sum + (b.output_tokens ?? 0), 0)
+  const totalCostUsd = builds.reduce((sum, b) => sum + (b.cost_usd ?? 0), 0)
+  const durations = builds.filter((b) => b.duration_ms).map((b) => b.duration_ms!)
+  const avgDurationS = durations.length > 0
+    ? (durations.reduce((a, b) => a + b, 0) / durations.length / 1000).toFixed(1)
+    : '--'
+  return { totalBuilds, totalInputTokens, totalOutputTokens, totalCostUsd, avgDurationS }
+}
+
 export function LogsView() {
   const phase = useWorkflowStore((s) => s.phase)
   const hasAgentLogs = useWorkflowStore((s) => Object.keys(s.agentLogs).length > 0)
   const hasLogLines = useWorkflowStore((s) => s.logLines.length > 0)
   const hasLogs = hasAgentLogs || hasLogLines
+  const { gatewayUrl, authToken, status: gwStatus } = useGatewayStore()
 
   const [summary, setSummary] = useState<DaySummary>({
     totalRuns: 0,
     errorRate: '0.0',
+    avgDurationS: '--',
+  })
+
+  const [usageStats, setUsageStats] = useState<UsageStats>({
+    totalBuilds: 0,
+    totalInputTokens: 0,
+    totalOutputTokens: 0,
+    totalCostUsd: 0,
     avgDurationS: '--',
   })
 
@@ -58,6 +88,17 @@ export function LogsView() {
     return () => clearInterval(interval)
   }, [])
 
+  // Fetch build records for token usage stats
+  useEffect(() => {
+    if (!gatewayUrl || gwStatus !== 'connected') return
+    fetch(`${gatewayUrl}/ui/builds`, {
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+    })
+      .then((res) => res.ok ? res.json() : [])
+      .then((builds: BuildRecord[]) => setUsageStats(computeUsageStats(builds)))
+      .catch(() => {})
+  }, [gatewayUrl, authToken, gwStatus])
+
   const dashboardUrl = '/app/Splunk_Ninja/ninja-activity--modern-slate--v1'
 
   return (
@@ -75,6 +116,73 @@ export function LogsView() {
         <div>
           <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">Agent Log</h2>
           <LogPanel dimmed={phase === 'paused'} />
+        </div>
+      )}
+
+      {/* Your Token Usage */}
+      {usageStats.totalBuilds > 0 && (
+        <div>
+          <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">Your Token Usage</h2>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-[12px]">
+            <Card className="glass-panel border-border">
+              <CardHeader className="pb-[4px]">
+                <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                  Builds
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[24px] font-semibold text-foreground">{usageStats.totalBuilds}</p>
+              </CardContent>
+            </Card>
+            <Card className="glass-panel border-border">
+              <CardHeader className="pb-[4px]">
+                <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                  Input Tokens
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[24px] font-semibold text-foreground">
+                  {usageStats.totalInputTokens > 1000 ? `${(usageStats.totalInputTokens / 1000).toFixed(1)}k` : usageStats.totalInputTokens}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="glass-panel border-border">
+              <CardHeader className="pb-[4px]">
+                <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                  Output Tokens
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[24px] font-semibold text-foreground">
+                  {usageStats.totalOutputTokens > 1000 ? `${(usageStats.totalOutputTokens / 1000).toFixed(1)}k` : usageStats.totalOutputTokens}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="glass-panel border-border">
+              <CardHeader className="pb-[4px]">
+                <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                  Total Cost
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[24px] font-semibold text-foreground">
+                  ${usageStats.totalCostUsd.toFixed(2)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="glass-panel border-border">
+              <CardHeader className="pb-[4px]">
+                <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                  Avg Duration
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-[24px] font-semibold text-foreground">
+                  {usageStats.avgDurationS === '--' ? '--' : `${usageStats.avgDurationS}s`}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       )}
 

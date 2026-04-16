@@ -101,6 +101,11 @@ class BuildRecord(BaseModel):
     prompt_summary: str = ""  # first 200 chars of user prompt
     file_path: str            # e.g., "apps/Splunk_Ninja/dashboards/my-dash--ocean-glass--v1--a3f8b2c1.json"
     splunk_app_target: str    # e.g., "Splunk_Ninja"
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_usd: float | None = None
+    duration_ms: int | None = None
+    model: str | None = None
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────

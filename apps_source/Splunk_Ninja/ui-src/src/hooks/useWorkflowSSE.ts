@@ -245,6 +245,7 @@ export function useWorkflowSSE(
             const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
+              const usage = (event as unknown as Record<string, unknown>).usage as Record<string, unknown> | undefined
               saveBuildRecord(
                 {
                   hash_id: parsed.hash || parsed.viewName.slice(0, 8),
@@ -256,6 +257,11 @@ export function useWorkflowSSE(
                   prompt_summary: argumentInput.slice(0, 200),
                   file_path: jsonFile,
                   splunk_app_target: parsed.app,
+                  input_tokens: (usage?.input_tokens as number) ?? undefined,
+                  output_tokens: (usage?.output_tokens as number) ?? undefined,
+                  cost_usd: (usage?.cost_usd as number) ?? undefined,
+                  duration_ms: (usage?.duration_ms as number) ?? undefined,
+                  model: (usage?.model as string) ?? undefined,
                 },
                 gatewayUrl,
                 authToken,

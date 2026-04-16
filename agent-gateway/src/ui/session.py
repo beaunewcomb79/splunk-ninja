@@ -422,20 +422,47 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                 )
 
     elif isinstance(message, ResultMessage):
-        # HEC LLM usage metrics
+        # Extract LLM usage metrics
         usage = message.usage or {}
-        if usage and _hec_writer is not None:
-            now = datetime.now(timezone.utc)
-            duration_ms = int((now - session.started_at).total_seconds() * 1000)
+        now = datetime.now(timezone.utc)
+        duration_ms = message.duration_ms or int((now - session.started_at).total_seconds() * 1000)
+
+        # Resolve model name from model_usage dict
+        model_name = "unknown"
+        if message.model_usage and isinstance(message.model_usage, dict):
+            # model_usage may be {"model_name": {...}} or {"model": "name"}
+            for key, val in message.model_usage.items():
+                if isinstance(val, dict) and "input_tokens" in val:
+                    model_name = key  # The key IS the model name
+                    break
+                elif key == "model" and isinstance(val, str):
+                    model_name = val
+                    break
+
+        input_tokens = usage.get("input_tokens", 0)
+        output_tokens = usage.get("output_tokens", 0)
+        cost_usd = message.total_cost_usd or 0
+
+        # Store usage on session for the complete event
+        session._usage = {
+            "model": model_name,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "cost_usd": round(cost_usd, 4),
+            "duration_ms": duration_ms,
+        }
+
+        # HEC dual-write LLM usage
+        if _hec_writer is not None:
             llm_event = {
                 "event": {
                     "session_id": session.session_id,
                     "agent_name": session.command,
                     "event_type": "llm_usage",
-                    "model": message.model_usage.get("model", "unknown") if message.model_usage else "unknown",
-                    "input_tokens": usage.get("input_tokens", 0),
-                    "output_tokens": usage.get("output_tokens", 0),
-                    "cost_usd": message.total_cost_usd or 0,
+                    "model": model_name,
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                    "cost_usd": cost_usd,
                     "latency_ms": duration_ms,
                     "splunk_user": session.splunk_user,
                     "timestamp": now.isoformat(),
@@ -460,7 +487,12 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
             await _enqueue_event(
                 session,
                 "complete",
-                {"output_files": session.output_files, "result": result_text, "step": session.current_step},
+                {
+                    "output_files": session.output_files,
+                    "result": result_text,
+                    "step": session.current_step,
+                    "usage": getattr(session, '_usage', None),
+                },
             )
 
     # UserMessage and StreamEvent are silently skipped — they are internal SDK traffic

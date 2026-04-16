@@ -130,6 +130,11 @@ export interface BuildRecord {
   prompt_summary: string
   file_path: string
   splunk_app_target: string
+  input_tokens?: number
+  output_tokens?: number
+  cost_usd?: number
+  duration_ms?: number
+  model?: string
 }
 
 /**
