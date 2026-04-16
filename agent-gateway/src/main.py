@@ -36,7 +36,7 @@ from src.splunk.hec import HECWriter
 from src.splunk.hec_logging import HECLoggingHandler
 from src.splunk.models import AlertPayload
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("ninja.main")
 
 
 # ------------------------------------------------------------------
@@ -58,6 +58,17 @@ async def lifespan(app: FastAPI):
     hec_handler = HECLoggingHandler(settings.splunk)
     hec_handler.setLevel(logging.INFO)
     logging.getLogger().addHandler(hec_handler)
+
+    # GW-01: Attach HEC handler to ninja.* logger hierarchy so all
+    # gateway modules (ninja.main, ninja.router, ninja.ui.*) propagate to HEC
+    ninja_logger = logging.getLogger("ninja")
+    ninja_logger.setLevel(logging.DEBUG)
+    ninja_logger.addHandler(hec_handler)
+
+    # GW-02: Wire Claude Agent SDK Python logger to HEC
+    sdk_logger = logging.getLogger("claude_agent_sdk")
+    sdk_logger.setLevel(logging.DEBUG)
+    sdk_logger.addHandler(hec_handler)
 
     logger.info("Starting Ninja ML Agent Gateway")
 

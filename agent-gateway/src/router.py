@@ -19,7 +19,7 @@ from typing import Any
 from src.agents.base import BaseModule
 from src.splunk.models import AlertPayload, ModuleResult
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("ninja.router")
 
 
 @dataclass

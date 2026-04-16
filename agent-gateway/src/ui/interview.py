@@ -18,10 +18,13 @@ Usage::
 from __future__ import annotations
 
 import json
+import logging
 
 from anthropic import AsyncAnthropic
 from fastapi import HTTPException
 from pydantic import BaseModel, model_validator
+
+logger = logging.getLogger("ninja.ui.interview")
 
 
 # ── System prompt ────────────────────────────────────────────────────────────
