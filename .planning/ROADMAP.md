@@ -118,7 +118,7 @@
 **Milestone Goal:** Full observability of agent execution — structured hook/message/lifecycle events to HEC, configurable verbosity for SSE dual-write, all gateway Python components logging to Splunk, and sub-agent activity surfaced in the UI.
 
 - [x] **Phase 38: SDK Hook Callbacks** - All 9 hook callbacks write structured events to HEC with per-tool and per-step timing (completed 2026-04-16)
-- [ ] **Phase 39: Message Routing Expansion** - ThinkingBlock, ToolResultBlock, Task*, RateLimitEvent, enhanced ResultMessage all logged to HEC
+- [x] **Phase 39: Message Routing Expansion** - ThinkingBlock, ToolResultBlock, Task*, RateLimitEvent, enhanced ResultMessage all logged to HEC (completed 2026-04-16)
 - [ ] **Phase 40: Session Lifecycle + Gateway Logging** - Session start/end bookends, context usage snapshots, HECLoggingHandler wired to all gateway modules and SDK logger
 - [ ] **Phase 41: Verbosity Control** - SSE-to-HEC dual-write becomes configurable (off by default), only structured telemetry events reach HEC when verbose is off
 - [ ] **Phase 42: UI Sub-Agent Progress** - TaskProgressMessage surfaced as SSE events, chat bubbles show sub-agent activity during silent build periods
@@ -148,9 +148,9 @@ Plans:
   3. TaskStartedMessage, TaskProgressMessage, and TaskNotificationMessage each produce events with their respective task metadata (task_id, description, token counts, status) — sub-agent spawn/progress/completion events are queryable
   4. RateLimitEvent produces events with `status`, `utilization`, and `resets_at` fields — rate limit state changes are visible in Splunk rather than silently swallowed
   5. The ResultMessage event now includes `num_turns`, `stop_reason`, `total_cost_usd`, and `duration_api_ms` alongside existing token and cost fields — a single Splunk search can answer "how much did this build cost and how many turns did it take"
-**Plans:** 1 plan
+**Plans:** 1/1 plans complete
 Plans:
-- [ ] 39-01-PLAN.md — Add _hec_write_message helper, expand _route_sdk_message for all message types, enhance ResultMessage
+- [x] 39-01-PLAN.md — Add _hec_write_message helper, expand _route_sdk_message for all message types, enhance ResultMessage
 
 ### Phase 40: Session Lifecycle + Gateway Logging
 **Goal**: Session-level bookend events and context usage snapshots provide end-to-end session telemetry, and all gateway Python modules route their log output through HECLoggingHandler so every component is observable in Splunk
@@ -226,7 +226,7 @@ Plans:
 | 36. Animated Construction Preview | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 37. Agent Communication Upgrade | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete    | 2026-04-16 |
-| 39. Message Routing Expansion | v3.0 | 0/1 | Not started | - |
+| 39. Message Routing Expansion | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 0/0 | Not started | - |
 | 41. Verbosity Control | v3.0 | 0/0 | Not started | - |
 | 42. UI Sub-Agent Progress | v3.0 | 0/0 | Not started | - |
