@@ -670,6 +670,71 @@ def _make_can_use_tool(session: SessionInfo):
     return can_use_tool
 
 
+# ── SDK hook factory (COM-02) ────────────────────────────────────────────────
+
+def _make_hooks(session: SessionInfo) -> dict:
+    """Create SDK hook callbacks bound to a specific session (COM-02).
+
+    Returns a hooks dict for ClaudeAgentOptions.hooks with:
+    - SubagentStart: emits agent_start SSE event when a sub-agent spawns
+    - SubagentStop: emits agent_complete SSE event when a sub-agent finishes
+    - PreToolUse: empty placeholder (preserved for future use)
+
+    Hooks are supplementary to keyword heuristics in _route_sdk_message.
+    SubagentStop may not fire on abnormal exit — frontend terminal cleanup
+    handles that case.
+    """
+
+    async def on_subagent_start(input_data, tool_use_id, context):
+        agent_type = input_data.get("agent_type", "unknown")
+        agent_id = input_data.get("agent_id", "")
+        # Map agent_type to pipeline step name
+        step = SUBAGENT_TO_STEP.get(agent_type)
+        # Case-insensitive fallback
+        if not step:
+            for key, val in SUBAGENT_TO_STEP.items():
+                if key.lower() == agent_type.lower():
+                    step = val
+                    break
+        if step:
+            session.current_step = step
+        logger.info(
+            "Session %s: SubagentStart hook — agent_type=%s, step=%s",
+            session.session_id, agent_type, step or "unmapped",
+        )
+        await _enqueue_event(session, "agent_start", {
+            "step": step or agent_type,
+            "agent": agent_type,
+        })
+        return {}
+
+    async def on_subagent_stop(input_data, tool_use_id, context):
+        agent_type = input_data.get("agent_type", "unknown")
+        agent_id = input_data.get("agent_id", "")
+        step = SUBAGENT_TO_STEP.get(agent_type)
+        if not step:
+            for key, val in SUBAGENT_TO_STEP.items():
+                if key.lower() == agent_type.lower():
+                    step = val
+                    break
+        logger.info(
+            "Session %s: SubagentStop hook — agent_type=%s, step=%s",
+            session.session_id, agent_type, step or "unmapped",
+        )
+        await _enqueue_event(session, "agent_complete", {
+            "step": step or agent_type,
+            "agent": agent_type,
+            "is_error": False,
+        })
+        return {}
+
+    return {
+        "SubagentStart": [HookMatcher(matcher=None, hooks=[on_subagent_start])],
+        "SubagentStop": [HookMatcher(matcher=None, hooks=[on_subagent_stop])],
+        "PreToolUse": [HookMatcher(matcher=None, hooks=[])],
+    }
+
+
 # ── Agent task ────────────────────────────────────────────────────────────────
 
 async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
@@ -687,6 +752,7 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
     system_prompt = _resolve_system_prompt(session.command, project_root)
 
     can_use_tool_cb = _make_can_use_tool(session)
+    hooks = _make_hooks(session)
 
     options = ClaudeAgentOptions(
         system_prompt=system_prompt if system_prompt else None,
@@ -694,7 +760,7 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
         permission_mode="bypassPermissions",
         cwd=project_root,
         can_use_tool=can_use_tool_cb,
-        hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[])]},
+        hooks=hooks,
     )
 
     try:
