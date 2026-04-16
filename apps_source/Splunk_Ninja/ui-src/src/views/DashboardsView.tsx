@@ -10,7 +10,7 @@ import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { CommandGrid } from '@/components/dashboard/CommandGrid'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { getCommandForm } from '@/components/dashboard/forms'
-import { LogPanel } from '@/components/dashboard/LogPanel'
+// LogPanel moved to LogsView — agent log is on the Logs page now
 import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
 import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
@@ -385,9 +385,6 @@ export function DashboardsView() {
                   {currentQuestion && (
                     <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
                   )}
-
-                  {/* Agent Log panel */}
-                  <LogPanel dimmed={phase === 'paused'} />
 
                   {/* Abort button */}
                   {(phase === 'running' || phase === 'paused') && (

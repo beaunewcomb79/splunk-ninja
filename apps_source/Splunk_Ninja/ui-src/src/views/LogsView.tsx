@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { getRunHistory } from '@/lib/splunk'
 import type { RunHistoryRecord } from '@/lib/splunk'
+import { LogPanel } from '@/components/dashboard/LogPanel'
+import { useWorkflowStore } from '@/stores/workflowStore'
 
 interface DaySummary {
   totalRuns: number
@@ -30,6 +32,11 @@ function computeSummary(records: RunHistoryRecord[]): DaySummary {
 }
 
 export function LogsView() {
+  const phase = useWorkflowStore((s) => s.phase)
+  const hasAgentLogs = useWorkflowStore((s) => Object.keys(s.agentLogs).length > 0)
+  const hasLogLines = useWorkflowStore((s) => s.logLines.length > 0)
+  const hasLogs = hasAgentLogs || hasLogLines
+
   const [summary, setSummary] = useState<DaySummary>({
     totalRuns: 0,
     errorRate: '0.0',
@@ -42,7 +49,6 @@ export function LogsView() {
       .catch(() => {})
   }, [])
 
-  // Refresh every 30 seconds
   useEffect(() => {
     const interval = setInterval(() => {
       getRunHistory()
@@ -52,58 +58,69 @@ export function LogsView() {
     return () => clearInterval(interval)
   }, [])
 
-  const dashboardUrl = '/app/Splunk_Ninja/ninja-activity--default--v1'
+  const dashboardUrl = '/app/Splunk_Ninja/ninja-activity--modern-slate--v1'
 
   return (
     <div className="flex flex-col gap-[24px] pt-[8px]">
       {/* Header */}
       <div>
-        <h1 className="text-[18px] font-semibold text-foreground">Activity</h1>
+        <h1 className="text-[18px] font-semibold text-foreground">Activity & Logs</h1>
         <p className="text-[14px] text-muted-foreground mt-[4px]">
-          Today's workflow execution summary.
+          Agent activity log and workflow execution summary.
         </p>
       </div>
 
+      {/* Agent Log — from current/last workflow */}
+      {hasLogs && (
+        <div>
+          <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">Agent Log</h2>
+          <LogPanel dimmed={phase === 'paused'} />
+        </div>
+      )}
+
       {/* Summary Cards */}
-      <div className="grid grid-cols-3 gap-[16px]">
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[8px]">
-            <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
-              Total Runs
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[28px] font-semibold text-foreground">
-              {summary.totalRuns}
-            </p>
-          </CardContent>
-        </Card>
+      <div>
+        <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">Today's Summary</h2>
+        <div className="grid grid-cols-3 gap-[16px]">
+          <Card className="glass-panel border-border">
+            <CardHeader className="pb-[8px]">
+              <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
+                Total Runs
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-[28px] font-semibold text-foreground">
+                {summary.totalRuns}
+              </p>
+            </CardContent>
+          </Card>
 
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[8px]">
-            <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
-              Error Rate
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[28px] font-semibold text-foreground">
-              {summary.errorRate}%
-            </p>
-          </CardContent>
-        </Card>
+          <Card className="glass-panel border-border">
+            <CardHeader className="pb-[8px]">
+              <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
+                Error Rate
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-[28px] font-semibold text-foreground">
+                {summary.errorRate}%
+              </p>
+            </CardContent>
+          </Card>
 
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[8px]">
-            <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
-              Avg Duration
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[28px] font-semibold text-foreground">
-              {summary.avgDurationS === '--' ? '--' : `${summary.avgDurationS}s`}
-            </p>
-          </CardContent>
-        </Card>
+          <Card className="glass-panel border-border">
+            <CardHeader className="pb-[8px]">
+              <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
+                Avg Duration
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-[28px] font-semibold text-foreground">
+                {summary.avgDurationS === '--' ? '--' : `${summary.avgDurationS}s`}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       {/* Dashboard Link */}
