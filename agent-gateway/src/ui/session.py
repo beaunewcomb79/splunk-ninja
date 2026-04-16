@@ -90,7 +90,7 @@ SCRIPT_TO_STEP: dict[str, str] = {
 
 # Regex to extract dashboard file paths from agent result text
 # Matches both old format (name--theme--v1.json) and new hash format (name--theme--v1--a3f8b2c1.json)
-_FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
+_FILE_PATH_RE = re.compile(r"projects/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
 
 
 def _generate_build_hash(dashboard_name: str, theme: str, timestamp: float) -> str:

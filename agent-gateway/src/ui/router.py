@@ -84,7 +84,7 @@ class AnswerRequest(BaseModel):
 class DeployRequest(BaseModel):
     """Body for POST /ui/deploy — deploy a dashboard to Splunk."""
 
-    json_file: str       # path to dashboard JSON file, e.g. "apps/Splunk_Ninja/dashboards/foo.json"
+    json_file: str       # path to dashboard JSON file, e.g. "projects/Splunk_Ninja/dashboards/foo.json"
     app: str             # Splunk app name, e.g. "Splunk_Ninja"
     dashboard_name: str  # view name for Splunk REST
 
@@ -99,7 +99,7 @@ class BuildRecord(BaseModel):
     timestamp: str            # ISO 8601 string
     project: str = ""         # workspace/project name
     prompt_summary: str = ""  # first 200 chars of user prompt
-    file_path: str            # e.g., "apps/Splunk_Ninja/dashboards/my-dash--ocean-glass--v1--a3f8b2c1.json"
+    file_path: str            # e.g., "projects/Splunk_Ninja/dashboards/my-dash--ocean-glass--v1--a3f8b2c1.json"
     splunk_app_target: str    # e.g., "Splunk_Ninja"
     input_tokens: int | None = None
     output_tokens: int | None = None
@@ -186,7 +186,7 @@ async def list_themes(request: Request) -> list[dict]:
 async def get_context(request: Request) -> dict:
     """Return contextual data for command forms (authenticated).
 
-    Scans the project's apps/ directory for Splunk app names and optionally
+    Scans the project's projects/ directory for Splunk app names and optionally
     reads instance/indexes.md for cached index names. Returns empty arrays
     when data is unavailable — the frontend omits dropdowns accordingly (DB-05).
     """
@@ -196,13 +196,13 @@ async def get_context(request: Request) -> dict:
     manager: WorkflowSessionManager = request.app.state.session_manager
     project_root = pathlib.Path(manager._project_root)
 
-    # Discover app names from apps/ directory (subdirectories with dashboards/)
-    apps: list[str] = []
-    apps_dir = project_root / "apps"
-    if apps_dir.is_dir():
-        for child in sorted(apps_dir.iterdir()):
+    # Discover project names from projects/ directory (subdirectories with dashboards/)
+    projects: list[str] = []
+    projects_dir = project_root / "projects"
+    if projects_dir.is_dir():
+        for child in sorted(projects_dir.iterdir()):
             if child.is_dir() and (child / "dashboards").is_dir():
-                apps.append(child.name)
+                projects.append(child.name)
 
     # Discover index names from instance/indexes.md cache (gitignored, may not exist)
     indexes: list[str] = []
@@ -221,16 +221,16 @@ async def get_context(request: Request) -> dict:
         except OSError:
             pass
 
-    # Discover dashboard JSON files from apps/*/dashboards/ directories
+    # Discover dashboard JSON files from projects/*/dashboards/ directories
     dashboards: list[str] = []
-    if apps_dir.is_dir():
-        for app_child in sorted(apps_dir.iterdir()):
-            dash_dir = app_child / "dashboards"
+    if projects_dir.is_dir():
+        for proj_child in sorted(projects_dir.iterdir()):
+            dash_dir = proj_child / "dashboards"
             if dash_dir.is_dir():
                 for json_file in sorted(dash_dir.glob("*.json")):
-                    dashboards.append(f"apps/{app_child.name}/dashboards/{json_file.name}")
+                    dashboards.append(f"projects/{proj_child.name}/dashboards/{json_file.name}")
 
-    return {"apps": apps, "indexes": indexes, "dashboards": dashboards}
+    return {"projects": projects, "indexes": indexes, "dashboards": dashboards}
 
 
 @ui_router.post("/run", dependencies=[Depends(_verify_ui_token)])
@@ -388,7 +388,7 @@ async def deploy_dashboard(body: DeployRequest, request: Request) -> dict:
     to avoid env var name mismatch issues (Pitfall 7).
 
     Path traversal protection (T-02-09): validates json_file starts with
-    "apps/" and ends with ".json" before resolving to an absolute path.
+    "projects/" and ends with ".json" before resolving to an absolute path.
 
     Raises:
         400: If json_file path fails security validation.
@@ -399,10 +399,10 @@ async def deploy_dashboard(body: DeployRequest, request: Request) -> dict:
 
     # T-02-09: Validate path to prevent path traversal
     json_path = body.json_file
-    if not json_path.startswith("apps/") or not json_path.endswith(".json"):
+    if not json_path.startswith("projects/") or not json_path.endswith(".json"):
         raise HTTPException(
             status_code=400,
-            detail="json_file must start with 'apps/' and end with '.json' "
+            detail="json_file must start with 'projects/' and end with '.json' "
                    "(path traversal rejected)",
         )
 
