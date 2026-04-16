@@ -37,6 +37,8 @@ from claude_agent_sdk import (
     TextBlock, ToolUseBlock, ToolResultBlock, ThinkingBlock,
     PermissionResultAllow, PermissionResultDeny,
     HookMatcher, ToolPermissionContext,
+    SystemMessage, TaskStartedMessage, TaskProgressMessage,
+    TaskNotificationMessage, RateLimitEvent,
 )
 
 from src.config import get_settings
@@ -86,6 +88,39 @@ def _hec_write_hook(session: SessionInfo, hook_name: str, payload: dict) -> None
             await _hec_writer.send_event(event, sourcetype="ninja:agent:hook")
         except Exception:
             logger.debug("HEC hook write failed for %s -- continuing", hook_name)
+
+    asyncio.create_task(_send())
+
+
+def _hec_write_message(session: SessionInfo, message_type: str, payload: dict) -> None:
+    """Fire-and-forget HEC write for message telemetry events. Non-blocking.
+
+    Uses asyncio.create_task() so HEC latency never blocks SSE delivery.
+    Silently no-ops if HEC writer is not configured.
+
+    Args:
+        session:      The active SessionInfo for this run.
+        message_type: Message event name (e.g. "thinking", "tool_result", "rate_limit").
+        payload:      Message-specific fields merged into the HEC event.
+    """
+    if _hec_writer is None:
+        return
+    event = {
+        "session_id": session.session_id,
+        "agent_name": session.command,
+        "step_name": session.current_step or "unknown",
+        "splunk_user": session.splunk_user,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "duration_ms": int((time.time() - session.started_at.timestamp()) * 1000),
+        "message_type": message_type,
+        **payload,
+    }
+
+    async def _send():
+        try:
+            await _hec_writer.send_event(event, sourcetype="ninja:agent:message")
+        except Exception:
+            logger.debug("HEC message write failed for %s -- continuing", message_type)
 
     asyncio.create_task(_send())
 
@@ -551,6 +586,23 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
                     },
                 )
 
+            elif isinstance(block, ThinkingBlock):
+                # MSG-01: Log extended reasoning to HEC (previously discarded)
+                _hec_write_message(session, "thinking", {
+                    "thinking_preview": block.thinking[:500],
+                    "thinking_length": len(block.thinking),
+                })
+
+            elif isinstance(block, ToolResultBlock):
+                # MSG-02: Log tool results flowing back to Claude (previously discarded)
+                content_str = str(block.content) if block.content is not None else ""
+                _hec_write_message(session, "tool_result", {
+                    "tool_use_id": block.tool_use_id,
+                    "result_preview": content_str[:500],
+                    "result_size": len(content_str),
+                    "is_error": bool(block.is_error),
+                })
+
     elif isinstance(message, ResultMessage):
         # Extract LLM usage metrics
         usage = message.usage or {}
@@ -605,6 +657,21 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
             except Exception:
                 logger.debug("HEC LLM metric write failed — continuing")
 
+        # MSG-05: Enhanced result telemetry to ninja:agent:message
+        _hec_write_message(session, "result", {
+            "is_error": message.is_error,
+            "num_turns": message.num_turns,
+            "stop_reason": message.stop_reason,
+            "total_cost_usd": message.total_cost_usd or 0,
+            "duration_ms": duration_ms,
+            "duration_api_ms": getattr(message, "duration_api_ms", 0) or 0,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "model": model_name,
+            "permission_denials": message.permission_denials or [],
+            "errors": message.errors or [],
+        })
+
         if message.is_error:
             error_msg = message.result or "Unknown error"
             session.status = WorkflowStatus.ERROR
@@ -636,7 +703,78 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
                 },
             )
 
-    # UserMessage and StreamEvent are silently skipped — they are internal SDK traffic
+    # MSG-03: Task messages — check subclasses BEFORE SystemMessage catch-all
+    elif isinstance(message, TaskStartedMessage):
+        # Sub-agent spawn event
+        _hec_write_message(session, "task_started", {
+            "task_id": message.task_id,
+            "description": message.description,
+            "task_type": message.task_type,
+            "tool_use_id": message.tool_use_id,
+        })
+
+    elif isinstance(message, TaskProgressMessage):
+        # Sub-agent heartbeat — HEC + SSE for Phase 42 UI
+        usage = message.usage or {}
+        _hec_write_message(session, "task_progress", {
+            "task_id": message.task_id,
+            "description": message.description,
+            "last_tool_name": message.last_tool_name,
+            "input_tokens": usage.get("total_tokens", 0) if isinstance(usage, dict) else getattr(usage, "total_tokens", 0),
+            "tool_uses": usage.get("tool_uses", 0) if isinstance(usage, dict) else getattr(usage, "tool_uses", 0),
+            "duration_ms_task": usage.get("duration_ms", 0) if isinstance(usage, dict) else getattr(usage, "duration_ms", 0),
+        })
+        # SSE emission so UI can show sub-agent activity (Phase 42 consumes this)
+        await _enqueue_event(session, "subagent_progress", {
+            "step": session.current_step,
+            "last_tool_name": message.last_tool_name or "unknown",
+            "description": message.description,
+            "task_id": message.task_id,
+        })
+
+    elif isinstance(message, TaskNotificationMessage):
+        # Sub-agent completion/failure
+        usage = message.usage or {}
+        _hec_write_message(session, "task_notification", {
+            "task_id": message.task_id,
+            "task_status": message.status,
+            "task_summary": message.summary,
+            "output_file": message.output_file,
+            "input_tokens": usage.get("total_tokens", 0) if isinstance(usage, dict) else getattr(usage, "total_tokens", 0),
+            "tool_uses": usage.get("tool_uses", 0) if isinstance(usage, dict) else getattr(usage, "tool_uses", 0),
+        })
+
+    elif isinstance(message, SystemMessage):
+        # Catch-all for unrecognized SystemMessage subtypes (future-proof)
+        _hec_write_message(session, "system_%s" % message.subtype, {
+            "data": str(message.data)[:500],
+        })
+
+    elif isinstance(message, RateLimitEvent):
+        # MSG-04: Rate limit state changes
+        info = message.rate_limit_info
+        _hec_write_message(session, "rate_limit", {
+            "status": info.status,
+            "utilization": info.utilization,
+            "resets_at": info.resets_at,
+            "rate_limit_type": info.rate_limit_type,
+            "overage_status": info.overage_status,
+        })
+
+    elif isinstance(message, UserMessage):
+        # MSG-02: UserMessage carries ToolResultBlock content flowing back to Claude
+        if hasattr(message, "content") and message.content:
+            for block in message.content:
+                if isinstance(block, ToolResultBlock):
+                    content_str = str(block.content) if block.content is not None else ""
+                    _hec_write_message(session, "tool_result", {
+                        "tool_use_id": block.tool_use_id,
+                        "result_preview": content_str[:500],
+                        "result_size": len(content_str),
+                        "is_error": bool(block.is_error),
+                    })
+
+    # StreamEvent is silently skipped — low-level transport events
 
 
 # ── canUseTool factory ────────────────────────────────────────────────────────

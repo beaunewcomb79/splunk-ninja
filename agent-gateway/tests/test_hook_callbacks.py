@@ -32,6 +32,8 @@ for _name in [
     "TextBlock", "ToolUseBlock", "ToolResultBlock", "ThinkingBlock",
     "PermissionResultAllow", "PermissionResultDeny",
     "ToolPermissionContext",
+    "SystemMessage", "TaskStartedMessage", "TaskProgressMessage",
+    "TaskNotificationMessage", "RateLimitEvent",
 ]:
     setattr(_sdk_mock, _name, MagicMock)
 
