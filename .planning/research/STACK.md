@@ -1,23 +1,14 @@
 # Stack Research
 
-**Domain:** Anthropic Agent SDK Migration — replacing Claude CLI subprocess in Python FastAPI gateway
-**Researched:** 2026-04-13
-**Confidence:** HIGH — verified against installed package (anthropic==0.86.0) and live official docs
+**Domain:** v2.3 — Animated construction preview, dashboard sync to Splunk SH, Agent SDK progress hooks, apps→projects rename
+**Researched:** 2026-04-14
+**Confidence:** HIGH — verified against installed claude-agent-sdk 0.1.59, live codebase, and Splunk 9.4 REST docs
 
 ---
 
-## Critical Clarification: Two Distinct Agent SDKs
+## Summary
 
-Anthropic ships two separate SDK surfaces. Understanding the difference is the entire decision:
-
-| SDK | pip package | Underneath | Best For |
-|-----|------------|------------|----------|
-| **Client SDK — Tool Runner** | `anthropic` (already installed 0.86.0) | Direct REST API to `api.anthropic.com` | Custom tool definitions, SSE-level event access, async Python tools |
-| **Agent SDK** | `claude-agent-sdk` (separate install) | Wraps Claude Code CLI as subprocess | Reusing built-in Read/Write/Bash/Glob tools without implementing them |
-
-**Recommendation for this project: Client SDK Tool Runner** (`client.beta.messages.tool_runner`) via the existing `anthropic==0.86.0` package.
-
-The Agent SDK (`claude-agent-sdk`) still spawns a CLI subprocess internally — it replaces `subprocess("claude")` with a Python API over the same subprocess. It does NOT eliminate subprocess overhead. It also gives less granular event access (harder to forward individual streaming events to SSE). The Client SDK Tool Runner is a true Python-native async API loop and is already available without installing anything new.
+No new npm packages are required. Every capability needed for v2.3 is already available in the installed versions of Framer Motion 12, Tailwind CSS v4 + tw-animate-css, and the claude-agent-sdk 0.1.59. The only new Python surface is hooking into `HookEvent` callbacks already supported by the SDK.
 
 ---
 
@@ -25,309 +16,366 @@ The Agent SDK (`claude-agent-sdk`) still spawns a CLI subprocess internally — 
 
 ### Core Technologies
 
-| Technology | Version | Purpose | Why Recommended |
+All already installed — no new dependencies.
+
+| Technology | Version | Purpose | Why This Version |
 |------------|---------|---------|-----------------|
-| `anthropic` | 0.86.0 (installed) | Client SDK with beta Tool Runner + streaming | Already installed; `beta_async_tool` decorator, `client.beta.messages.tool_runner(stream=True)`, and `BetaAsyncStreamingToolRunner` all confirmed present in 0.86.0 via direct inspection |
-| `anthropic.beta_async_tool` | (part of 0.86.0) | Decorator to convert async Python functions into typed tool schemas | Inspects type hints and docstring Args sections automatically — no manual JSON schema dict; `@beta_async_tool` is the async variant; `@beta_tool` for sync |
-| `client.beta.messages.tool_runner(stream=True)` | (part of 0.86.0) | Agentic loop: executes tools, manages conversation state | Returns `BetaAsyncStreamingToolRunner` — an async iterable where each turn yields a `BetaAsyncMessageStream`; eliminates the manual `while stop_reason == "tool_use"` loop |
-| FastAPI + Uvicorn | 0.100+ / 0.23+ (existing) | ASGI gateway framework | No change required |
-| `pathlib.Path.read_text()` | stdlib | Load agent markdown files as system prompts | Plain file read — no SDK magic needed; the file content becomes the `system=` string |
-| `asyncio` | stdlib | Task management, queue-based SSE dispatch | Existing `session.py` architecture stays intact; replace `asyncio.create_subprocess_exec` block with runner |
+| `framer-motion` | 12.38.0 (installed) | Staggered panel reveal, skeleton shimmer, blur-in animation | `stagger()` function + `staggerChildren` in variants covers all animation needs; `AnimatePresence` handles mount/unmount sequences |
+| `tailwindcss` + `tw-animate-css` | 4.2.2 / 1.4.0 (installed) | `animate-pulse` for skeleton shimmer base, custom `@keyframes` for sweep shimmer | Tailwind's `animate-pulse` + a custom `@keyframes shimmer` sweep (already pattern-proven in `index.css`) |
+| `claude-agent-sdk` | 0.1.59 (installed, Python 3.11) | `HookEvent` callbacks — `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop` for structured progress events | All hook types confirmed present in `types.py`; `HookCallback` signature is `(HookInput, str | None, HookContext) -> Awaitable[HookJSONOutput]` |
+| `httpx` | 0.25+ (installed in gateway) | PUT/POST to Splunk REST `data/ui/views` for dashboard sync | Async client already used for all other Splunk REST calls in `router.py` |
 
 ### Supporting Libraries
 
 | Library | Version | Purpose | When to Use |
 |---------|---------|---------|-------------|
-| `anthropic[mcp]` | 0.86.0 (optional) | MCP integration helpers (`async_mcp_tool`) for in-process MCP client connections | Install when connecting to Splunk MCP via the helper API; requires `pip install mcp` separately; Python 3.10+ (gateway is 3.11 — compatible) |
-| `claude-agent-sdk` | latest (not installed) | Alternative — Claude Code as a library with built-in Read/Write/Bash/Glob | Only if you want to reuse built-in file/shell tools without implementing them as Python functions. Not recommended here — subprocess overhead remains, less SSE control |
+| `tw-animate-css` | 1.4.0 (installed) | Ready-made `animate-pulse` and `animate-spin` utility classes | Use `animate-pulse` as the base for skeleton shimmer blocks |
+| Tailwind CSS `@keyframes` (custom) | n/a | Linear gradient sweep shimmer overlay (the "moving shine" effect) | Add to `index.css` alongside existing `@keyframes node-pulse` and `health-pulse` |
 
 ### Development Tools
 
-| Tool | Purpose | Notes |
-|------|---------|-------|
-| `ANTHROPIC_LOG=debug` | Full stack traces when tools throw exceptions | SDK routes to Python `logging` module — integrates with existing `logging.basicConfig` in gateway |
-| `pytest-asyncio` | Test async tool functions and runner loops | Already in `pyproject.toml` as dev dependency |
+No changes to dev tooling.
 
 ---
 
-## Key API Patterns (Verified Against anthropic 0.86.0)
+## Pattern Specifications
 
-### 1. Tool Definition with `@beta_async_tool`
+### 1. Animated Dashboard Construction Preview
 
-```python
-from anthropic import beta_async_tool
-from pathlib import Path
-import asyncio
+**Goal:** During a build run, show a blurred mock-dashboard skeleton in the PipelineDAG section. Panels "appear one by one" as agents complete, progressively filling in from a blurred placeholder state.
 
-@beta_async_tool
-async def read_file(path: str) -> str:
-    """Read a file from the project directory.
+**Pattern: Framer Motion `staggerChildren` + `variants`**
 
-    Args:
-        path: Absolute or project-relative file path to read.
-    """
-    return Path(path).read_text(encoding="utf-8")
+The parent container uses `staggerChildren` in its transition; each child panel uses `initial/animate/exit` variants. The entire structure is built out of the existing `MiniDashPreview` component or a dedicated `SkeletonPanel` component.
 
+```tsx
+// Parent: orchestrates stagger
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.12,
+      delayChildren: 0.05,
+    },
+  },
+}
 
-@beta_async_tool
-async def run_bash(command: str, description: str = "") -> str:
-    """Execute a shell command in the project root.
+// Each panel: slides up + fades in
+const panelVariants = {
+  hidden: { opacity: 0, y: 16, filter: 'blur(8px)' },
+  visible: {
+    opacity: 1,
+    y: 0,
+    filter: 'blur(0px)',
+    transition: { duration: 0.35, ease: 'easeOut' },
+  },
+}
 
-    Args:
-        command: The bash command to run.
-        description: Human-readable label for SSE progress events.
-    """
-    proc = await asyncio.create_subprocess_shell(
-        command,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-        cwd=project_root,
-    )
-    stdout, _ = await proc.communicate()
-    return stdout.decode("utf-8", errors="replace")
-
-
-@beta_async_tool
-async def splunk_query(spl: str, earliest: str = "-15m", latest: str = "now") -> str:
-    """Run a Splunk SPL search and return results as JSON.
-
-    Args:
-        spl: The SPL search string.
-        earliest: Earliest time bound (default -15m).
-        latest: Latest time bound (default now).
-    """
-    results = await splunk_client.run_query(spl, earliest=earliest, latest=latest)
-    return json.dumps(results)
+// Usage
+<motion.div variants={containerVariants} initial="hidden" animate="visible">
+  {panels.map((panel) => (
+    <motion.div key={panel.id} variants={panelVariants}>
+      {panel.isReady ? <PanelContent /> : <SkeletonPanel />}
+    </motion.div>
+  ))}
+</motion.div>
 ```
 
-The decorator inspects type hints (`str`, `int`, etc.) and the docstring Args section to generate a JSON schema. No manual `input_schema` dict needed.
+**Note on `filter: blur()` in Framer Motion:** Framer Motion animates `filter` as a CSS string. In React inline styles, pass it as `{ filter: 'blur(8px)' }`. Framer handles the interpolation. This is confirmed working in Framer Motion 12.x (the `filter` property animates via direct CSS string interpolation, not via a special API).
 
-### 2. System Prompt from Markdown File
+**Pattern: Skeleton shimmer (no new library)**
 
-```python
-from pathlib import Path
+Use Tailwind `animate-pulse` as the structural pulse, plus a custom `@keyframes shimmer` sweep for the "moving shine" visual. Both go in `index.css` alongside existing keyframes:
 
-def load_system_prompt(agent_name: str, project_root: str) -> str:
-    """Load agent markdown file as system prompt.
+```css
+/* In index.css — add alongside existing @keyframes */
+@keyframes shimmer-sweep {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
 
-    Preserves the self-learning loop: when /fix-studio-dashboard updates
-    the markdown files, the next run picks up the changes automatically.
-    """
-    agents_dir = Path(project_root) / ".claude" / "agents"
-    path = agents_dir / f"{agent_name}.md"
-    return path.read_text(encoding="utf-8")
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: oklch(0.20 0.015 220);  /* --muted */
+}
 
-# Usage:
-system_prompt = load_system_prompt("dashboard-builder", project_root)
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    oklch(1 0 0 / 6%) 50%,
+    transparent 100%
+  );
+  animation: shimmer-sweep 1.6s ease-in-out infinite;
+}
 ```
 
-No SDK magic — plain file read. The markdown content becomes the `system=` string. This preserves the existing self-learning loop (the `/fix` command updates agent markdown files; next run picks up the changes).
+Apply as `className="skeleton-shimmer rounded"` on placeholder divs inside the construction preview. No new npm package needed — `react-loading-skeleton` would add ~10KB for functionality already achievable with 15 lines of CSS.
 
-### 3. Async Tool Runner with Streaming (Core Replacement for subprocess)
+**SkeletonPanel component structure:**
 
-```python
-from anthropic import AsyncAnthropic
-
-client = AsyncAnthropic(api_key=settings.anthropic.api_key)
-
-system_prompt = load_system_prompt("dashboard-builder", project_root)
-
-runner = client.beta.messages.tool_runner(
-    model="claude-opus-4-6",
-    max_tokens=8096,
-    system=system_prompt,
-    tools=[read_file, run_bash, splunk_query, write_file],
-    messages=[{"role": "user", "content": user_prompt}],
-    stream=True,  # returns BetaAsyncStreamingToolRunner
-)
-
-# runner is an async iterable of BetaAsyncMessageStream (one per tool loop turn)
-async for message_stream in runner:
-    # message_stream is a BetaAsyncMessageStream for this turn
-    async for event in message_stream:
-        # Forward raw streaming events to SSE queue
-        await _process_streaming_event(event, session)
-    # get accumulated message for turn-level introspection
-    message = await message_stream.get_final_message()
-
-# Get final accumulated message after all turns:
-final_message = runner.until_done()
+```tsx
+// SkeletonPanel.tsx — mirrors MiniDashPreview structure but with shimmer blocks
+function SkeletonPanel() {
+  return (
+    <div className="rounded-lg p-3" style={{ background: 'var(--color-card)' }}>
+      {/* KPI row */}
+      <div className="flex gap-2 mb-2">
+        <div className="skeleton-shimmer rounded h-10 flex-1" />
+        <div className="skeleton-shimmer rounded h-10 flex-1" />
+      </div>
+      {/* Chart placeholder */}
+      <div className="skeleton-shimmer rounded h-16 mb-2" />
+      {/* Table placeholder */}
+      <div className="skeleton-shimmer rounded h-8" />
+    </div>
+  )
+}
 ```
 
-### 4. Structured Lifecycle Events from Streaming
+The blurred dashboard mockup that "fills in" is implemented by conditionally rendering `<SkeletonPanel>` vs `<MiniDashPreview theme={...}>` per-panel, then using `AnimatePresence` with a cross-fade:
 
-This replaces the current regex-based keyword heuristics in `_route_stream_json_line`:
-
-```python
-from anthropic.types.beta import (
-    BetaRawContentBlockStartEvent,
-    BetaRawContentBlockDeltaEvent,
-    BetaRawMessageStartEvent,
-    BetaRawMessageStopEvent,
-)
-
-async def _process_streaming_event(event, session: SessionInfo) -> None:
-    if not hasattr(event, "type"):
-        return
-
-    if event.type == "content_block_start":
-        block = event.content_block
-        if block.type == "tool_use":
-            # Real structured tool_start — no keyword guessing
-            step = _tool_name_to_step(block.name)
-            if step:
-                session.current_step = step
-            await _enqueue_event(session, "tool_start", {
-                "tool": block.name,
-                "tool_use_id": block.id,
-                "step": session.current_step,
-            })
-        elif block.type == "text":
-            pass  # text deltas come via content_block_delta
-
-    elif event.type == "content_block_delta":
-        delta = event.delta
-        if delta.type == "text_delta":
-            await _enqueue_event(session, "progress", {
-                "message": delta.text,
-                "step": session.current_step,
-            })
-        elif delta.type == "input_json_delta":
-            # Tool input is being streamed — optional: forward for live tool previews
-            pass
-
-    elif event.type == "message_stop":
-        # Turn complete — check stop_reason on final message
-        pass
-```
-
-### 5. MCP Server Integration
-
-The Client SDK's `tool_runner` accepts **URL-type** MCP servers only (HTTP/SSE endpoints). The existing `.mcp.json` uses `npx mcp-remote` as a stdio proxy to Splunk REST. Two options:
-
-**Option A — Pre-launch mcp-remote proxy, connect via URL:**
-```python
-from anthropic.types.beta import BetaRequestMCPServerURLDefinitionParam
-
-mcp_servers = [
-    BetaRequestMCPServerURLDefinitionParam(
-        name="splunk",
-        type="url",
-        url="http://localhost:3100/sse",   # pre-launched mcp-remote HTTP endpoint
-        authorization_token=None,          # proxy handles auth
-    )
-]
-
-runner = client.beta.messages.tool_runner(
-    model="claude-opus-4-6",
-    max_tokens=8096,
-    system=system_prompt,
-    tools=[read_file, run_bash],           # local Python tools
-    mcp_servers=mcp_servers,              # MCP tools (server-side)
-    messages=[{"role": "user", "content": prompt}],
-    stream=True,
-)
-```
-
-**Option B — Implement Splunk queries directly as `@beta_async_tool` functions (recommended):**
-Skip MCP entirely for Splunk access. The gateway already has `SplunkClient` — wrap its methods as tools directly:
-
-```python
-@beta_async_tool
-async def splunk_run_query(spl: str, earliest: str = "-15m") -> str:
-    """Run a Splunk SPL query and return JSON results.
-
-    Args:
-        spl: The SPL search to execute.
-        earliest: Earliest time bound in Splunk time format.
-    """
-    results = await splunk_client.run_query(spl, earliest=earliest)
-    return json.dumps(results, indent=2)
-```
-
-Option B is simpler (no proxy process to manage), faster (no serialization overhead), and uses the existing `SplunkClient` that's already authenticated and wired into the gateway.
-
-### 6. Cancel / Abort Pattern
-
-```python
-# In SessionInfo, replace asyncio.subprocess.Process with a runner reference:
-@dataclass
-class SessionInfo:
-    ...
-    runner: Any | None = None  # BetaAsyncStreamingToolRunner
-    _runner_task: asyncio.Task | None = None
-
-# In cancel_session:
-async def cancel_session(session_id: str) -> None:
-    session = self.get_session(session_id)
-    if session and session._runner_task:
-        session._runner_task.cancel()
-        try:
-            await session._runner_task
-        except asyncio.CancelledError:
-            pass
-    session.status = WorkflowStatus.CANCELLED
-    await _enqueue_event(session, "error", {"message": "cancelled"})
-```
-
-### 7. Model Configuration
-
-Update `settings.anthropic.model` from legacy values to current IDs:
-
-```python
-# In config.py — replace whatever is current:
-class AnthropicConfig(BaseSettings):
-    api_key: str = Field(..., env="ANTHROPIC_API_KEY")
-    model: str = Field(default="claude-opus-4-6", env="ANTHROPIC_MODEL")
-    #                          ^^^^^^^^^^^^^^^^^ was likely claude-3-5-sonnet-20241022
+```tsx
+<AnimatePresence mode="wait">
+  {agentComplete ? (
+    <motion.div
+      key="real"
+      initial={{ opacity: 0, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, filter: 'blur(0px)' }}
+      transition={{ duration: 0.4 }}
+    >
+      <MiniDashPreview theme={theme} />
+    </motion.div>
+  ) : (
+    <motion.div key="skeleton" exit={{ opacity: 0 }}>
+      <SkeletonPanel />
+    </motion.div>
+  )}
+</AnimatePresence>
 ```
 
 ---
 
-## Installation
+### 2. Dashboard Sync from Gateway to Splunk Search Head
+
+**Splunk REST API — confirmed against official docs (Splunk Enterprise 9.4, updated 2025-07-03)**
+
+| Operation | Method | URL | Body |
+|-----------|--------|-----|------|
+| Create new view | POST | `https://{host}:{port}/servicesNS/nobody/{app}/data/ui/views` | `name={viewName}&eai:data={xmlString}` |
+| Update existing view | POST | `https://{host}:{port}/servicesNS/nobody/{app}/data/ui/views/{viewName}` | `eai:data={xmlString}` (no name param) |
+| Read existing view | GET | `https://{host}:{port}/servicesNS/nobody/{app}/data/ui/views/{viewName}` | — |
+| Check view exists | GET | same as Read, check status 200 vs 404 | — |
+
+**Idempotent upsert pattern (already used in `/ui/deploy`):**
+
+The gateway's existing `deploy_dashboard` endpoint does a POST to the `/data/ui/views` collection endpoint with `name` + `eai:data`. This creates if not exists, but **returns 409 if the view already exists under that name**. For sync-on-load (not explicit deploy), the correct pattern is:
+
+```python
+# Upsert: try update first, create on 404
+async def sync_dashboard_to_splunk(
+    app: str,
+    view_name: str,
+    xml_content: str,
+    settings: Settings,
+) -> str:
+    """Upsert a dashboard view. PUT to existing, POST to create."""
+    base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+    auth = (settings.splunk.username, settings.splunk.password)
+
+    async with httpx.AsyncClient(verify=False) as client:
+        # Attempt update first (POST to named resource)
+        update_url = f"{base}/servicesNS/nobody/{app}/data/ui/views/{view_name}"
+        resp = await client.post(
+            update_url,
+            auth=auth,
+            data={"eai:data": xml_content},
+            timeout=30.0,
+        )
+        if resp.status_code in (200, 201):
+            return "updated"
+
+        # 404 means it doesn't exist yet — create it
+        if resp.status_code == 404:
+            create_url = f"{base}/servicesNS/nobody/{app}/data/ui/views"
+            resp = await client.post(
+                create_url,
+                auth=auth,
+                data={"name": view_name, "eai:data": xml_content},
+                timeout=30.0,
+            )
+            if resp.status_code in (200, 201):
+                return "created"
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Splunk sync failed: {resp.status_code} {resp.text[:300]}",
+        )
+```
+
+**Dashboard list fetch (for sync-on-load):**
+
+To sync dashboard files from the gateway filesystem to Splunk on UI page load, the gateway needs a new `GET /ui/dashboards/sync` endpoint (or extend the existing `/ui/context`). The flow:
+1. Scan `apps/*/dashboards/*.xml` on gateway filesystem
+2. For each XML, call upsert above
+3. Return list of synced view names
+
+This is entirely server-side and uses no new libraries.
+
+**Auth note:** The existing `httpx.AsyncClient(verify=False)` pattern for `localhost` is already established. For remote SH targets, `verify=True` with a certificate path is needed — add `SPLUNK_VERIFY_SSL` env var (defaults False for backwards compat).
+
+---
+
+### 3. Agent SDK Progress Hooks
+
+**Available hooks in claude-agent-sdk 0.1.59 (confirmed from `types.py`):**
+
+| Hook Event | When It Fires | Key Input Fields | Use For |
+|------------|--------------|------------------|---------|
+| `PreToolUse` | Before any tool call | `tool_name`, `tool_input`, `tool_use_id`, `agent_id` | Emit `tool_start` SSE event with human-readable message |
+| `PostToolUse` | After tool completes | `tool_name`, `tool_input`, `tool_response`, `tool_use_id` | Emit `tool_end` SSE event with duration |
+| `SubagentStart` | Sub-agent spawned | `agent_id`, `agent_type` | Advance pipeline DAG to the agent's step |
+| `SubagentStop` | Sub-agent finished | `agent_id`, `agent_type`, `agent_transcript_path` | Mark pipeline step complete |
+| `Notification` | Claude sends a user-facing notification | `message`, `title`, `notification_type` | Show in chat bubble (high-signal human message) |
+
+**Hook registration in `ClaudeAgentOptions`:**
+
+```python
+from claude_agent_sdk import (
+    ClaudeAgentOptions, HookMatcher,
+    PreToolUseHookInput, PostToolUseHookInput,
+    SubagentStartHookInput, SubagentStopHookInput,
+    NotificationHookInput, HookJSONOutput,
+)
+
+def _make_hooks(session: SessionInfo) -> dict:
+    async def on_pre_tool(
+        input: PreToolUseHookInput, tool_use_id: str | None, ctx
+    ) -> HookJSONOutput:
+        msg = _format_tool_message(input["tool_name"], input["tool_input"])
+        await _enqueue_event(session, "tool_start", {
+            "tool": input["tool_name"],
+            "tool_use_id": input.get("tool_use_id"),
+            "message": msg,
+            "step": session.current_step,
+            "agent_id": input.get("agent_id"),
+        })
+        return {}   # empty = allow, continue
+
+    async def on_post_tool(
+        input: PostToolUseHookInput, tool_use_id: str | None, ctx
+    ) -> HookJSONOutput:
+        await _enqueue_event(session, "tool_end", {
+            "tool": input["tool_name"],
+            "tool_use_id": input.get("tool_use_id"),
+            "step": session.current_step,
+            "agent_id": input.get("agent_id"),
+        })
+        return {}
+
+    async def on_subagent_start(
+        input: SubagentStartHookInput, tool_use_id: str | None, ctx
+    ) -> HookJSONOutput:
+        agent_type = input.get("agent_type", "")
+        step = SUBAGENT_TO_STEP.get(agent_type)
+        if step:
+            session.current_step = step
+        await _enqueue_event(session, "agent_start", {
+            "agent_type": agent_type,
+            "agent_id": input.get("agent_id"),
+            "step": session.current_step,
+        })
+        return {}
+
+    async def on_subagent_stop(
+        input: SubagentStopHookInput, tool_use_id: str | None, ctx
+    ) -> HookJSONOutput:
+        agent_type = input.get("agent_type", "")
+        step = SUBAGENT_TO_STEP.get(agent_type)
+        await _enqueue_event(session, "agent_complete", {
+            "agent_type": agent_type,
+            "agent_id": input.get("agent_id"),
+            "step": step,
+        })
+        return {}
+
+    return {
+        "PreToolUse":    [HookMatcher(matcher=None, hooks=[on_pre_tool])],
+        "PostToolUse":   [HookMatcher(matcher=None, hooks=[on_post_tool])],
+        "SubagentStart": [HookMatcher(matcher=None, hooks=[on_subagent_start])],
+        "SubagentStop":  [HookMatcher(matcher=None, hooks=[on_subagent_stop])],
+    }
+```
+
+Register via `ClaudeAgentOptions(hooks=_make_hooks(session), ...)`.
+
+**Important implementation note:** The existing `_route_sdk_message` in `session.py` already uses `AssistantMessage` + `ToolUseBlock` for tool detection. The hook-based approach fires **before and after** tool execution, not from message parsing. This means `PreToolUse`/`PostToolUse` fire even for sub-agent tool calls (the `agent_id` field identifies which sub-agent). The two approaches (message parsing + hooks) can coexist — hooks add `tool_start`/`tool_end` events while message parsing continues to emit `progress` and `tool_use` events.
+
+**HookJSONOutput:** Return `{}` (empty dict) to allow tool execution and continue. Return `{"continue_": False, "stopReason": "..."}` to block. The SDK automatically converts `continue_` to `continue` when sending to the CLI.
+
+**Subagent attribution:** The `agent_id` field in hook inputs is the only reliable way to attribute tool calls to a specific sub-agent when multiple sub-agents run in parallel. Track `agent_id → step_name` in a `session.agent_id_map: dict[str, str]` to route tool events correctly.
+
+---
+
+### 4. Renaming `apps` to `projects` Across the Codebase
+
+**Scope of the rename (from codebase analysis):**
+
+| Surface | What changes | Approach |
+|---------|-------------|----------|
+| Zustand store (`workflowStore.ts`) | `appList` → `projectList`, `selectedApp` → `selectedProject`, `setAppList` → `setProjectList`, `setSelectedApp` → `setSelectedProject` | TypeScript rename refactor in editor or manual sed |
+| Form components (10+ files) | `appList`, `selectedApp`, `--app` arg flag references | sed on `src/components/dashboard/forms/` |
+| Gateway `router.py` | `"apps/"` path prefix in `/ui/context`, `BuildRecord.project` field, validation in `/ui/deploy` | Python sed pass |
+| Gateway `/ui/context` response | `"apps"` key → `"projects"` key | One-line change |
+| `BuildRecord` model | `project: str` field (already correct name in existing code) | No change |
+| File path convention (`apps/*/dashboards/`) | Filesystem directory `apps/` → `projects/` | `git mv apps projects` |
+| CLAUDE.md references | Documentation strings | Manual update |
+| Splunk KV Store field names | `project` field in `ninja_dashboard_builds` already named correctly | No change |
+
+**Safe rename strategy:**
+
+Do NOT use `sed -i "s/apps/projects/g"` globally — this will corrupt `apps_source/`, `apps_pkg/`, Python package names (`src/ui/`, Splunk `apps` endpoints URLs), and the Splunk REST `data/ui/views` URL path. The word `apps` appears in Splunk endpoint URLs that must not change.
+
+Correct approach — surgical ripgrep + targeted sed:
 
 ```bash
-# No new packages required — anthropic 0.86.0 has all needed APIs.
-# Update pyproject.toml version floor:
-# Change: "anthropic>=0.40" → "anthropic>=0.86"
+# Step 1: Rename filesystem directory (git-tracked)
+git mv /opt/projects/splunk-ninja/apps /opt/projects/splunk-ninja/projects
 
-# OPTIONAL: MCP helpers (not required for Option B above)
-pip install "anthropic[mcp]"   # also installs 'mcp' package; Python 3.10+ only
+# Step 2: Update Python gateway path references
+# Only change string literals that reference the apps/ directory
+sed -i "s|\"apps/\"|\"projects/\"|g" \
+  /opt/projects/splunk-ninja/agent-gateway/src/ui/router.py
+sed -i "s|json_path.startswith(\"apps/\")|json_path.startswith(\"projects/\")|g" \
+  /opt/projects/splunk-ninja/agent-gateway/src/ui/router.py
 
-# NOT recommended (subprocess overhead remains):
-# pip install claude-agent-sdk
+# Step 3: Update Zustand store field names
+# Only rename the state fields, not string literals that reference directory paths
+sed -i "s/appList/projectList/g; s/setAppList/setProjectList/g; \
+        s/selectedApp/selectedProject/g; s/setSelectedApp/setSelectedProject/g" \
+  /opt/projects/splunk-ninja/apps_source/Splunk_Ninja/ui-src/src/stores/workflowStore.ts
+
+# Step 4: Update gateway /ui/context response key
+sed -i 's/{"apps": apps/{"projects": projects/g' \
+  /opt/projects/splunk-ninja/agent-gateway/src/ui/router.py
+
+# Step 5: Update UI form components (--app flag in arg strings → --project)
+# Targeted: only change user-facing argument labels, not Splunk app names
 ```
 
-Update `pyproject.toml`:
-```toml
-dependencies = [
-    "anthropic>=0.86",  # was >=0.40; tool_runner confirmed present in 0.86.0
-    ...
-]
-```
+**Safest approach for the UI rename is TypeScript-aware tooling (IDE rename refactor) for store field names, not sed.** The `--app` argument flag passed to CLI commands should also change to `--project` in the CLI command string, but this must be coordinated with the command markdown files in `.claude/commands/`.
 
----
-
-## Current Model IDs (Verified April 2026)
-
-| Model API ID | Use Case | Context | Cost |
-|--------------|----------|---------|------|
-| `claude-opus-4-6` | Complex agentic tasks, dashboard building (recommended default) | 1M tokens | $5 / $25 per MTok in/out |
-| `claude-sonnet-4-6` | Balance of speed and intelligence, per-agent use | 1M tokens | $3 / $15 per MTok in/out |
-| `claude-haiku-4-5-20251001` | Fast lightweight tasks (interview endpoint) | 200k tokens | $1 / $5 per MTok in/out |
-
-All three support tool use, streaming, and extended thinking. The old IDs (`claude-3-5-sonnet-20241022`, `claude-3-opus-20240229`) are deprecated — `claude-3-haiku-20240307` retires April 19, 2026.
-
----
-
-## Alternatives Considered
-
-| Recommended | Alternative | When to Use Alternative |
-|-------------|-------------|-------------------------|
-| `@beta_async_tool` + `tool_runner` (Client SDK) | `claude-agent-sdk` `query()` (Agent SDK) | Only if you want built-in Read/Write/Bash/Glob without implementing them. Subprocess overhead remains; less SSE control. |
-| `tool_runner(stream=True)` | Manual tool loop (`while stop_reason == "tool_use"`) | When you need human-in-the-loop approval gates mid-turn (the runner does not support pausing mid-turn for user input without custom wrapper) |
-| Implement Splunk queries as `@beta_async_tool` functions (Option B) | URL-based MCP via `mcp_servers=` (Option A) | Option A when you want to reuse the exact same Splunk MCP tool signatures that the CLI agents currently use, or when the MCP server is already running and proxied |
-| `asyncio.Task.cancel()` for abort | `process.terminate()` (current) | Current approach no longer applies — no subprocess |
+**What NOT to change:**
+- `Splunk_Ninja` app name — this is a Splunk app directory, not the "apps" concept
+- `apps_source/` and `apps_pkg/` directories — these are source/build directories for Splunk apps, different concept
+- Splunk REST URL paths containing `/apps/` — these are Splunk API paths that must not change
+- `SPLUNK_APP` env var in `deploy-dashboard.sh` — refers to the Splunk app target, different concept
+- `app` field in Splunk KV Store records used as the Splunk app name (e.g., `"Splunk_Ninja"`)
 
 ---
 
@@ -335,38 +383,35 @@ All three support tool use, streaming, and extended thinking. The old IDs (`clau
 
 | Avoid | Why | Use Instead |
 |-------|-----|-------------|
-| `claude-agent-sdk` `query()` for the main workflow runner | Still spawns CLI subprocess internally — same problem as current architecture, different Python API surface | `anthropic.beta_async_tool` + `client.beta.messages.tool_runner(stream=True)` |
-| `@beta_tool` (sync decorator) | Gateway is fully async; sync tools block the uvicorn event loop | `@beta_async_tool` for all tool definitions |
-| `client.messages.create(stream=True)` (non-beta) | Not the beta namespace — does not have `tool_runner`; you'd implement the loop manually | `client.beta.messages.tool_runner(stream=True)` |
-| Deprecated model IDs (`claude-3-5-sonnet-20241022`, `claude-3-haiku-20240307`) | Deprecated as of 2025-2026; `claude-3-haiku-20240307` retires April 19, 2026 | `claude-opus-4-6`, `claude-sonnet-4-6`, `claude-haiku-4-5-20251001` |
-| Stdio-type MCP servers in Client SDK `tool_runner` | `mcp_servers=` parameter only accepts `BetaRequestMCPServerURLDefinitionParam` (type="url") — confirmed in source | Pre-launch mcp-remote as HTTP proxy (Option A) or implement tools directly in Python (Option B, recommended) |
-| `runner.until_done()` for streaming SSE | Blocks until all turns complete — defeats SSE streaming | Iterate `async for message_stream in runner:` and `async for event in message_stream:` |
+| `react-loading-skeleton` npm package | 10KB for functionality achievable with 15 lines of CSS + existing Tailwind utilities | Custom `skeleton-shimmer` CSS class in `index.css` |
+| `react-content-loader` (SVG skeleton) | SVG approach breaks glassmorphism design; mismatches existing component structure | CSS-based skeleton matching `MiniDashPreview` layout |
+| Three.js / WebGL for preview animation | Massive dependency (~500KB) for a panel stagger effect | Framer Motion variants with `filter: blur()` |
+| Global `sed -i "s/apps/projects/g"` | Corrupts Splunk endpoint URLs, `apps_source/`, Python package paths | Surgical targeted sed + TypeScript IDE rename for store fields |
+| Splunk REST `PUT` to create views | Splunk's `data/ui/views` does not accept PUT for creation | POST to collection for create, POST to named resource for update |
 
 ---
 
 ## Version Compatibility
 
-| Package | Version | Notes |
-|---------|---------|-------|
-| `anthropic` | 0.86.0 | `beta_async_tool`, `beta.messages.tool_runner`, `BetaAsyncStreamingToolRunner`, `BetaRequestMCPServerURLDefinitionParam` confirmed present via package inspection |
-| `anthropic[mcp]` | 0.86.0 | Requires `pip install mcp` (separate); Python 3.10+ — gateway is 3.11, compatible |
-| Python | 3.11 (gateway) | `asyncio.wait_for` used in existing code (memory note: `asyncio.timeout` available in 3.11 but wait_for is safe for 3.9 compat if ever needed) |
-| FastAPI | 0.100+ | No compatibility issues with anthropic beta APIs |
-| `claude-agent-sdk` | latest | Requires Python 3.10+; separate install; NOT recommended for this migration |
+| Package | Installed | Notes |
+|---------|-----------|-------|
+| `framer-motion` | 12.38.0 | `filter: blur()` animation confirmed; import from `'framer-motion'` not `'framer-motion/react'` (confirmed in project key decisions) |
+| `claude-agent-sdk` | 0.1.59 (Python 3.11) | All hook types (`PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `Notification`) confirmed present in `types.py`; `HookCallback` signature confirmed |
+| `httpx` | 0.25+ | `AsyncClient` with `data={}` for form-encoded Splunk REST calls; `verify=False` for localhost |
+| `tailwindcss` | 4.2.2 | Custom `@keyframes` in `index.css` pattern already established (`node-pulse`, `spin-ring`) |
+| `tw-animate-css` | 1.4.0 | `animate-pulse` available as utility class; use as structural base under custom shimmer |
 
 ---
 
 ## Sources
 
-- Official Anthropic docs (live, April 2026): [Tool Runner](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner) — `@beta_tool`/`@beta_async_tool` decorator, `tool_runner()` usage, streaming pattern with `stream=True`, `BetaAsyncStreamingToolRunner` iteration — HIGH confidence
-- Official Anthropic docs (live, April 2026): [Define Tools / Implement Tool Use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/implement-tool-use) — tool schema format, `input_examples`, `tool_choice` options — HIGH confidence
-- Official Anthropic docs (live, April 2026): [Models Overview](https://platform.claude.com/docs/en/about-claude/models/overview) — current model API IDs (`claude-opus-4-6`, `claude-sonnet-4-6`, `claude-haiku-4-5-20251001`) and deprecation dates — HIGH confidence
-- Official Claude Agent SDK docs (live, April 2026): [Agent SDK Overview](https://code.claude.com/docs/en/agent-sdk/overview) — `claude-agent-sdk` package details, `query()` / `ClaudeAgentOptions`, confirms subprocess internals, MCP server config for Agent SDK — HIGH confidence
-- Official Claude Agent SDK docs (live, April 2026): [Python API Reference](https://code.claude.com/docs/en/agent-sdk/python) — `ClaudeAgentOptions` fields, message types, session management — HIGH confidence
-- Direct package inspection: `anthropic==0.86.0` installed at `/home/ec2-user/.local/lib/python3.9/site-packages/anthropic/` — confirmed `beta_async_tool`, `beta.messages.tool_runner` signature, `BetaAsyncStreamingToolRunner`, `BetaAsyncToolRunner`, `BetaRequestMCPServerURLDefinitionParam` (URL-only, no stdio) — HIGH confidence
-- Project source: `agent-gateway/src/ui/session.py` — current subprocess architecture, event types, `SessionInfo` dataclass — used to define replacement patterns
+- Splunk Enterprise 9.4 REST API docs (updated 2025-07-03): https://help.splunk.com/en/splunk-enterprise/create-dashboards-and-reports/dashboard-studio/9.4/manage-dashboards/create-a-dashboard-using-rest-api-endpoints
+- Motion (Framer Motion) stagger docs: https://motion.dev/motion/stagger/
+- claude-agent-sdk 0.1.59 `types.py` — direct inspection of installed package at `/home/ec2-user/.local/lib/python3.11/site-packages/claude_agent_sdk/types.py`
+- claude-agent-sdk 0.1.59 `client.py` — direct inspection confirming `hooks` parameter and `HookEvent` union type
+- Existing `session.py` — confirmed `_format_tool_message`, `SUBAGENT_TO_STEP`, `_route_sdk_message` patterns for integration reference
+- Existing `router.py` — confirmed `httpx.AsyncClient` Splunk REST pattern + `BuildRecord` model fields
 
 ---
-
-*Stack research for: v2.0 Agent SDK Migration — replacing Claude CLI subprocess with Anthropic Client SDK Tool Runner*
-*Researched: 2026-04-13*
+*Stack research for: Splunk Ninja UI v2.3 — animated preview, dashboard sync, Agent SDK hooks, apps→projects rename*
+*Researched: 2026-04-14*

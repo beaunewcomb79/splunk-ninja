@@ -1,4 +1,264 @@
-# Domain Pitfalls
+# Pitfalls Research
+
+**Domain:** Splunk Ninja UI v2.3 — Projects, Sync, Live Preview & Polish
+**Researched:** 2026-04-13
+**Confidence:** HIGH (grounded in direct code inspection of session.py, router.py, useWorkflowSSE.ts, BuildDetailPopup.tsx, PipelineNode.tsx, splunk.ts, and .claude/commands/dash/studio/*.md)
+
+---
+
+## Critical Pitfalls
+
+### Pitfall 1: Renaming `apps/` to `projects/` — The Regex and Path Validator Are Load-Bearing
+
+**What goes wrong:**
+`session.py` line 93 contains `_FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")`. This regex extracts output file paths from the agent's final result text and populates `session.output_files`, which drives the SSE `complete` event's `output_files` payload. If the directory is renamed without updating this regex, the complete event emits `output_files: []`. The React `useWorkflowSSE.ts` handler only calls `saveBuildRecord` when `jsonFile` is found in `outputFiles` — so every build silently fails to record to the KV Store builds collection.
+
+Additionally, `router.py` line 402 hard-validates `json_file.startswith("apps/")` in the `/ui/deploy` endpoint. After the rename, all deploy requests return HTTP 400 "path traversal rejected."
+
+The `/ui/context` endpoint (router.py line 201) scans `project_root / "apps"` for app directories. After rename, this returns empty `apps` and `dashboards` lists, breaking command form dropdowns.
+
+**Why it happens:**
+The rename is a filesystem-level change but the code references are scattered across at least 8 files in 4 layers: Python gateway, shell scripts, React hooks/components, and agent instruction markdown files.
+
+**How to avoid:**
+Before the filesystem rename, run this grep across the entire repo to find every occurrence:
+`grep -r '"apps/"' --include="*.py" --include="*.ts" --include="*.tsx" --include="*.sh" --include="*.md"`.
+
+The complete list of files requiring changes:
+- `agent-gateway/src/ui/session.py` — `_FILE_PATH_RE` regex (line 93)
+- `agent-gateway/src/ui/router.py` — path validator (line 402), directory scan (lines 201, 231), docstring examples (lines 87, 102)
+- `scripts/deploy-dashboard.sh` — usage examples (lines 40-41, 54)
+- `scripts/benchmark-dashboard.py` — path inference comment and examples
+- `scripts/design-analyzer.py` — example in docstring
+- `.claude/commands/dash/studio/create.md` — all `apps/<APP_NAME>/` references (20+ occurrences)
+- `.claude/commands/dash/studio/review.md`, `deploy.md`, `update.md`, `theme.md` — path examples
+- `CLAUDE.md` — project structure section, all `apps/<app>/` references
+
+Update all of these atomically in the same commit as the filesystem rename.
+
+**Warning signs:**
+- `output_files: []` in SSE complete events after a successful build
+- HTTP 400 "path traversal rejected" from `/ui/deploy`
+- `/ui/context` returns empty `apps` and `dashboards` lists
+- KV Store builds collection stays empty after completed runs
+
+**Phase to address:** The rename phase — do not split filesystem rename and code changes across phases.
+
+---
+
+### Pitfall 2: Dashboard Sync Creates 409 Conflict for Already-Deployed Views
+
+**What goes wrong:**
+The `/ui/deploy` endpoint POSTs to `servicesNS/nobody/{app}/data/ui/views`. Splunk returns HTTP 409 when a view with that name already exists. The current endpoint (router.py lines 446-449) only accepts 200 and 201 as success — any 409 returns a 500 to the caller.
+
+If the v2.3 milestone adds "sync from gateway to search head on page load" that includes a deploy step, every sync of a previously-deployed dashboard will fail with a gateway 500.
+
+**Why it happens:**
+The Splunk views REST API uses POST to create (returns 201) but requires a PUT to the specific resource URI (`/views/{name}`) to update an existing view. The current endpoint does not implement upsert.
+
+**How to avoid:**
+Define "sync" strictly as read-only: the sync operation reads file metadata from `apps/` (or `projects/` after rename) and populates the builds list — it does NOT push to Splunk. Dashboard deployment remains an explicit user action only.
+
+If upsert is needed for the deploy endpoint specifically, implement the pattern: POST first, if 409, PUT to `/servicesNS/nobody/{app}/data/ui/views/{name}`.
+
+**Warning signs:**
+- "Splunk REST API returned 409" in gateway logs after attempting sync
+- HTTP 500 from `/ui/deploy` for any dashboard that was previously deployed
+
+**Phase to address:** Dashboard sync phase — clarify in the plan that sync = file-list awareness, not Splunk push.
+
+---
+
+### Pitfall 3: "View in Splunk" URL Always Points to `Splunk_Ninja` App Regardless of Deploy Target
+
+**What goes wrong:**
+`BuildDetailPopup.tsx` constructs the Splunk URL as `/en-US/app/${splunkApp}/${viewName}`. The `splunkApp` falls back to `pathApp` from `parseDashboardPath(build.file_path)`. That parsed app comes from the local file path `apps/Splunk_Ninja/dashboards/...`, which is always `Splunk_Ninja` regardless of where the user actually deployed the dashboard.
+
+When a user creates a dashboard targeting app `search`, the `splunk_app_target` field in the KV Store record is populated from `parsed.app` (the local file path), not from the actual deploy target. The "View in Splunk" link therefore opens `/app/Splunk_Ninja/...` and shows "Dashboard not found."
+
+**Why it happens:**
+The file save path (`apps/Splunk_Ninja/dashboards/`) and the Splunk deployment target (user-selected per-run) are decoupled. The KV Store `BuildRecord.splunk_app_target` field exists for this purpose but is populated from the wrong source.
+
+**How to avoid:**
+Pass the target Splunk app from the initial run request through to the SSE complete event. Options:
+1. Include `splunk_app` in the `RunRequest` body and store it on the `SessionInfo`.
+2. Emit it in the `complete` event payload from `_route_sdk_message`.
+3. Have the `saveBuildRecord` call in `useWorkflowSSE.ts` use the `selectedApp` from the workflow store rather than deriving it from the file path.
+
+Option 3 is the least invasive: `parsedApp` is replaced with `useWorkflowStore.getState().selectedApp || parsed.app`.
+
+**Warning signs:**
+- "View in Splunk" link goes to `Splunk_Ninja` app when user created for a different app
+- Link opens Splunk but shows "Dashboard not found in this app"
+
+**Phase to address:** The "Fix View in Splunk link" feature in the polish phase.
+
+---
+
+### Pitfall 4: Animated Construction Preview — Avoid Framer Motion `layout` on Skeleton Panels
+
+**What goes wrong:**
+The `PipelineDAG` component already renders 6 animated `motion.div` nodes with SVG rings, CSS glow filters, and `ChatBubble` components. If the animated dashboard construction preview uses Framer Motion's `layout` prop on skeleton panels (a common pattern for "appear and arrange" animations), every panel appearance triggers a full DOM layout pass. With 6 pipeline nodes + 5 connectors + N skeleton panels all animating simultaneously, the browser reflows on every frame. On the Linux VMs that typically run Splunk Enterprise, this drops below 60fps.
+
+**Why it happens:**
+`layout` prop forces Framer Motion to read `getBoundingClientRect()` on all `layout`-annotated elements each animation frame to detect position changes. This is a batched read but still requires a synchronous reflow. The existing pipeline nodes correctly use variant-based animation (`animate={status}`) without `layout`, which avoids this. Skeleton preview panels with `layout` break that contract.
+
+**How to avoid:**
+- Use CSS `@keyframes` (Tailwind's `animate-pulse` or a custom `shimmer` keyframe) for the skeleton shimmer effect.
+- Use a single `motion.div` wrapping the preview container with `initial={{ opacity: 0 }} animate={{ opacity: 1 }}` for the entrance only.
+- Do not use `AnimatePresence` with `layout` on individual skeleton panels.
+- The preview should render immediately (all panels at once) with a shimmer, not stagger-in with layout animations.
+
+**Warning signs:**
+- Chrome DevTools Performance panel shows "Layout Forced" warnings during an active build
+- ChatBubble updates cause the skeleton panels to stutter
+- Frame rate drops below 60fps when SSE events arrive rapidly
+
+**Phase to address:** Animated construction preview implementation phase.
+
+---
+
+### Pitfall 5: Agent SDK Hooks for `agent_start`/`agent_complete` Are Supplementary, Not Primary
+
+**What goes wrong:**
+The v2.3 milestone targets "Structured lifecycle events: tool_start, tool_end, agent_start, agent_complete" and "Pipeline DAG driven by real events, not keyword heuristics." The current `session.py` has `SUBAGENT_TO_STEP` keyword detection as the primary mechanism.
+
+The `ClaudeAgentOptions` in `_run_agent_task` sets `hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[])]}` — currently empty hooks. If the implementation adds SubagentStart/SubagentStop hooks expecting reliable completion events, there is a risk that abnormal agent exits (timeout, tool failure, SIGTERM) do not fire the stop hook. The pipeline DAG would then show a step stuck in "running" after the workflow completes.
+
+**Why it happens:**
+SDK lifecycle hooks are best-effort notifications. The SubagentStop hook may not fire when an agent exits via exception path (not a clean ResultMessage). The current fallback — step-transition auto-complete in `useWorkflowSSE.ts` (marking the previous running step complete when a new step starts) — handles this case but only works when a subsequent step starts.
+
+**How to avoid:**
+Keep the step-transition auto-complete logic as the primary fallback. Add hook-based events as supplementary signals. Add a terminal cleanup pass: when the `complete` SSE event fires, mark all steps that are still in "running" state as "complete" in the workflow store.
+
+The `completeSession` action in `workflowStore.ts` currently only sets `outputFiles` and `phase` — it does not clean up step states. Add a step cleanup pass there.
+
+**Warning signs:**
+- Pipeline DAG shows a step in "running" state after workflow reaches "complete" phase
+- Build records in KV Store show no completion state for some steps
+
+**Phase to address:** Agent communication upgrade phase — implement hooks as supplementary to keyword detection.
+
+---
+
+## Technical Debt Patterns
+
+| Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
+|----------|-------------------|----------------|-----------------|
+| `_FILE_PATH_RE` hardcoded to `apps/` | Simple, no SDK changes | Breaks silently on directory rename — `output_files` becomes empty | Never after v2.3 rename — must update atomically |
+| `startswith("apps/")` path validator | Simple traversal protection | Must be updated for every directory rename | Never — replace with configurable prefix or derive from project root |
+| `parseDashboardPath` derives `app` from file path | Simple parsing | Always returns `Splunk_Ninja` regardless of deploy target | Never for "View in Splunk" link — track actual deploy target separately |
+| `saveBuildRecord` fire-and-forget | Non-blocking UI | Silent data loss when KV Store unavailable; no retry or user feedback | Acceptable for analytics; not for primary build records |
+| Builds section fetches only on mount | Simple implementation | List goes stale after completing a run; user must navigate away and back | Never for v2.3 — add refetch on session complete |
+| `appList` derived from local filesystem `apps/` | No Splunk dependency | Shows filesystem apps, not what Splunk actually has installed | Acceptable for MVP; should be reconciled with live Splunk apps eventually |
+
+---
+
+## Integration Gotchas
+
+| Integration | Common Mistake | Correct Approach |
+|-------------|----------------|------------------|
+| Splunk REST views API | POST for both create and update | POST creates (returns 201); PUT updates existing at `/views/{name}` (returns 200) |
+| Splunk KV Store (gateway proxy) | Assuming always returns JSON array | Both `[]` and `{"entry": [...]}` shapes exist; router.py lines 496-502 already handle both |
+| Splunk Web URL for deployed dashboards | Using absolute `http://hostname:8000/app/...` | Use relative `/en-US/app/{app}/{view}` — browser is already on Splunk Web origin |
+| Splunk dashboard XML | Posting raw JSON instead of XML envelope | The REST endpoint requires `<dashboard version="1.1" theme="dark">...</dashboard>` wrapper |
+| `_FILE_PATH_RE` → `output_files` → `saveBuildRecord` chain | Not realizing file detection drives KV Store save | If regex fails to match, `output_files` is empty, `jsonFile` is undefined, `saveBuildRecord` never fires |
+| Directory rename | Updating Python but not `.claude/commands/*.md` agent instructions | Agents write files to the path specified in their instructions — if not updated, agents save to old path |
+
+---
+
+## Performance Traps
+
+| Trap | Symptoms | Prevention | When It Breaks |
+|------|----------|------------|----------------|
+| Framer Motion `layout` on skeleton panels alongside pipeline node animations | Frame drops, layout thrashing in DevTools | CSS-only shimmer; single entrance motion.div for container | Any time 3+ panels animate simultaneously with pipeline nodes |
+| `appendLogLine` unbounded during long builds | Memory growth; UI slowdown after 5000 lines | Already capped at 5000 — but verify `agentLogs` per-step 500-entry cap is enforced in all code paths | 30+ min builds with dense tool output |
+| `useWorkflowSSE` `handleSSEEvent` re-renders on each `steps` change | Stale closure risk if steps array mutates frequently | `steps` in dep array is intentional for auto-complete — monitor for unnecessary re-renders during rapid SSE events | When 10+ SSE events/second arrive (active Builder phase) |
+| Builds section not refreshing after run | User must navigate away to see new build | Refetch or optimistic append on session complete | After every completed run |
+
+---
+
+## Security Mistakes
+
+| Mistake | Risk | Prevention |
+|---------|------|------------|
+| Updating `startswith("apps/")` to `startswith("projects/")` without also calling `.resolve()` | Path traversal still possible with `projects/../../etc/passwd` | After rename, validate: `resolved_path = (project_root / json_path).resolve()`, assert it is under `project_root / "projects"` |
+| `cors_origins = ["*"]` in production | Cross-origin requests to gateway from any site | CLAUDE.md already flags this as needing revisit — v2.3 polish phase should not worsen this |
+
+---
+
+## UX Pitfalls
+
+| Pitfall | User Impact | Better Approach |
+|---------|-------------|-----------------|
+| Builds list stale after completing a run | User thinks build failed or wasn't recorded | Refetch `/ui/builds` when SSE `complete` fires, or append optimistically |
+| "View in Splunk" points to wrong app | Link opens 404 in Splunk_Ninja when dashboard was deployed elsewhere | Track `splunk_app_target` from run request, not file path |
+| Animated preview rendered inside blurred form layer | Preview is blurred and dimmed during the run | Preview must be inside the running overlay `motion.div` (z-20), not inside the blurred form `div` |
+| Deploy button visible after workflow that already deployed | User double-deploys; Splunk returns 409 | Replace Deploy button with "Re-deploy" after a successful run; make "View in Splunk" the primary CTA |
+
+---
+
+## "Looks Done But Isn't" Checklist
+
+- [ ] **Directory rename:** `_FILE_PATH_RE` updated — verify by running a build and checking `output_files` in SSE complete event is non-empty
+- [ ] **Directory rename:** `/ui/deploy` path validator updated — verify by POSTing `projects/Splunk_Ninja/dashboards/foo.json`, expect 200 not 400
+- [ ] **Directory rename:** `/ui/context` returns projects list, not empty — verify by calling the endpoint after gateway restart
+- [ ] **Directory rename:** All `.claude/commands/dash/studio/*.md` agent instructions updated — verify by running `/dash:studio:create` and checking agent saves to `projects/`, not `apps/`
+- [ ] **Dashboard sync:** Does not auto-deploy on page load — verify no POST calls to Splunk in network tab on page load
+- [ ] **View in Splunk:** URL uses actual deploy target app, not local file path app — verify by creating a dashboard for `search` app and checking link
+- [ ] **Animated preview:** No Framer Motion `layout` prop on skeleton panels — verify in source and DevTools Performance (no "Layout Forced")
+- [ ] **Pipeline steps:** All steps reach complete/error state at session end — verify no steps stuck in "running" after complete
+- [ ] **Builds section:** Refreshes after a completed run without navigation away — verify by running a build and watching builds list update
+
+---
+
+## Recovery Strategies
+
+| Pitfall | Recovery Cost | Recovery Steps |
+|---------|---------------|----------------|
+| Regex not updated before rename | HIGH | Builds succeed but build records empty; update regex, restart gateway, re-run test build |
+| Deploy 409 on sync | LOW | Remove any auto-deploy from sync; revert to explicit user action only |
+| View in Splunk wrong app | LOW | Update `saveBuildRecord` call to use `selectedApp` from store; update existing KV records manually |
+| Animated preview layout thrashing | MEDIUM | Replace `layout`-based animation with CSS-only shimmer; retest pipeline performance |
+| Pipeline steps stuck in running | LOW | Add step cleanup in `completeSession` action — mark non-idle, non-complete steps as complete |
+
+---
+
+## Pitfall-to-Phase Mapping
+
+| Pitfall | Prevention Phase | Verification |
+|---------|------------------|--------------|
+| `_FILE_PATH_RE` not updated | Rename phase (atomic with filesystem rename) | Build a dashboard; SSE complete event has non-empty `output_files` |
+| `/ui/deploy` path validator not updated | Rename phase (same commit) | POST `projects/` prefix to `/ui/deploy`; expect 200 not 400 |
+| Agent `.md` instructions not updated | Rename phase (same commit) | Run `/dash:studio:create`; agent saves to `projects/` directory |
+| Sync triggers deploy on load | Sync phase — define as read-only | Open Dashboards page; network tab shows no POST calls to Splunk |
+| View in Splunk wrong app | Polish/fix phase | Create for non-Ninja app; link URL matches target |
+| Animated preview layout thrashing | Preview implementation phase | DevTools Performance shows no "Layout Forced" during active build |
+| Steps stuck running at session end | Agent communication upgrade phase | All 6 nodes show terminal state after workflow finishes |
+
+---
+
+## Sources
+
+- `agent-gateway/src/ui/session.py` — `_FILE_PATH_RE` regex line 93; `SUBAGENT_TO_STEP` dict; step auto-complete logic
+- `agent-gateway/src/ui/router.py` — path validator line 402; deploy endpoint upsert gap lines 446-449; context endpoint lines 199-232
+- `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildDetailPopup.tsx` — `splunkUrl` construction from `parseDashboardPath`
+- `apps_source/Splunk_Ninja/ui-src/src/hooks/useWorkflowSSE.ts` — `saveBuildRecord` call site; `output_files` dependency chain
+- `apps_source/Splunk_Ninja/ui-src/src/components/pipeline/PipelineNode.tsx` — variant-based animation approach (no `layout`)
+- `apps_source/Splunk_Ninja/ui-src/src/stores/workflowStore.ts` — `completeSession` action; log/agentLog caps
+- `apps_source/Splunk_Ninja/ui-src/src/lib/splunk.ts` — `parseDashboardPath`; `saveBuildRecord`
+- `.claude/commands/dash/studio/create.md` — 20+ `apps/<APP_NAME>/` path references
+- `CLAUDE.md` — CORS wildcard warning; path conventions
+
+---
+*Pitfalls research for: Splunk Ninja UI v2.3 — Projects, Sync, Live Preview & Polish*
+*Researched: 2026-04-13*
+
+---
+
+---
+
+# Pitfalls Research (Prior Milestone)
 
 **Domain:** Agent SDK Migration — Claude CLI subprocess to `claude-agent-sdk` Python library in a production FastAPI gateway
 **Researched:** 2026-04-14

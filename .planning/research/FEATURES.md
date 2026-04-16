@@ -1,93 +1,193 @@
 # Feature Research
 
-**Domain:** Agent SDK Migration — real-time tool-level pipeline UX
+**Domain:** Animated Construction Preview & Build Stats Card (v2.3 milestone)
 **Researched:** 2026-04-13
-**Confidence:** HIGH (Agent SDK docs inspected directly, existing codebase fully read)
+**Confidence:** MEDIUM-HIGH (patterns from v0, Bolt.new, Lovable, AG-UI, Vercel, GitHub Actions, LogRocket UX studies)
 
 ---
 
 ## Context
 
-This research covers the **v2.0 Agent SDK Migration** milestone. The current architecture runs the
-Claude CLI as a subprocess and heuristically parses its stdout stream-json to detect pipeline
-stages. The v2.0 goal is to replace that subprocess with the Anthropic Agent SDK (`claude-agent-sdk`)
-so the gateway has first-class, typed access to every tool invocation.
+This research covers two hero features of the v2.3 milestone:
 
-**What exists in v1.5:**
+1. **Animated construction preview** — the "dashboard being built" experience during an active
+   workflow run. Currently the pipeline DAG shows agents moving through states but there is no
+   visual representation of the dashboard taking shape. The goal is to make the construction feel
+   alive, not like waiting for a progress bar.
 
-- `WorkflowSessionManager` — spawns `claude -p /command --output-format stream-json` as a
-  subprocess via `asyncio.create_subprocess_exec`
-- `_route_stream_json_line()` — parses raw stdout JSON: `assistant/text` → progress events,
-  `assistant/tool_use` → keyword-scanned for step names, `result` → complete/error
-- `PIPELINE_STEPS`, `SUBAGENT_TO_STEP`, `SCRIPT_TO_STEP` — keyword heuristic dictionaries
-  used to map CLI output to pipeline stage names
-- `format_sse()` + `_enqueue_event()` — SSE framing and dual-write to HEC
-- React: `workflowStore` with `StepState.actionText`, `AgentLogEntry` (type: progress/tool_use)
-- React: `useWorkflowSSE` — handles `progress`, `tool_use`, `question`, `heartbeat`,
-  `complete`, `error` SSE event types
-- React: `PipelineDAG` — 6-node animated DAG driven by `StepState.status` (idle/running/complete/error)
-- React: `AuditLog` — per-agent accordion showing timestamped progress/tool_use entries
+2. **Build completion stats card** — replaces the current "output file list" with a rich summary
+   of what was accomplished: panels created, queries validated, theme applied, time taken, tokens
+   used, and a direct "View in Splunk" action.
 
-**Current pain points:**
+**What exists today (v2.2):**
 
-1. **Heuristic step detection is brittle.** Stage transitions are guessed from text content
-   and tool input strings. A minor change to Claude's narration text can silently break
-   step assignment. The regex/dictionary approach works ~80% of the time.
+- Pipeline DAG: 6-node animated DAG, Framer Motion status transitions (idle/running/complete/error)
+- Chat bubbles: text extracted from SSE `progress` events shown below running agent nodes
+- Audit log: per-agent accordion with tool_use and progress entries
+- Builds section: KV Store-backed list of completed builds with detail popup
+- The pipeline DAG is the dominant visual during a run. Construction preview must coexist with it.
 
-2. **No sub-tool visibility.** Users see "Builder started" but not "Builder → Read
-   apps/Splunk_Ninja/dashboards/foo.json" or "Builder → Bash: python3 validate-dashboard.py".
-   The tool_use event carries truncated `input[:200]` but no semantic classification.
+---
 
-3. **1-3 second subprocess startup overhead per workflow.** Each `claude` CLI invocation
-   must cold-start the Node.js process, parse CLAUDE.md, and initialize MCP connections
-   before the first token arrives.
+## Study: How AI Builders Do "Building In Progress"
 
-4. **Subagent attribution is unreliable.** The stream-json format embeds subagent output
-   inside the parent's stream with loose contextual signals. `SUBAGENT_TO_STEP` maps
-   display names to pipeline stages only when the subagent name appears in tool input fields
-   named `subagent_type`, `agent_type`, `command_name`, or `name` — four guesses.
+### v0 (Vercel)
 
-5. **No thinking stream.** Extended thinking content blocks (`ThinkingBlock`) are silently
-   dropped. Users have no visibility into the agent's reasoning steps.
+v0 uses a two-column layout during generation: a chat/prompt panel on the left, a live preview
+panel on the right. The preview panel transitions through three states:
 
-**What the Agent SDK provides:**
+1. **Skeleton state** — the preview area shows the predicted layout as gray shimmer blocks.
+   Panel positions are inferred from the prompt ("a three-panel KPI row with a chart below").
+   The shimmer uses a left-to-right wave (`background-position` animation, ~1.5s loop).
 
-The `claude-agent-sdk` Python package (`pip install claude-agent-sdk`) replaces the subprocess
-with an `async for message in query(...)` iterator that emits typed Python dataclasses:
+2. **Streaming code state** — as tokens stream in, the code editor (also visible) updates in
+   real time. The preview re-renders on each meaningful chunk (not every token). React's
+   `Suspense`/streaming server components enable progressive hydration.
 
-| SDK Type | When Emitted | Key Fields |
-|----------|-------------|-----------|
-| `AssistantMessage` | Each model response turn | `content: list[ContentBlock]`, `usage`, `parent_tool_use_id` |
-| `UserMessage` | Each user/tool_result turn | `content`, `tool_use_result` |
-| `SystemMessage` | Session init + metadata | `subtype`, `data` |
-| `ResultMessage` | Workflow completion | `result`, `is_error`, `duration_ms`, `total_cost_usd`, `usage`, `session_id`, `num_turns` |
-| `TaskStartedMessage` (SystemMessage subtype) | Background task begins | `task_id`, `description`, `task_type` (`local_bash`/`local_agent`/`remote_agent`) |
-| `TaskProgressMessage` (SystemMessage subtype) | Background task tick | `task_id`, `last_tool_name`, `usage` |
-| `TaskNotificationMessage` (SystemMessage subtype) | Background task ends | `task_id`, `status` (`completed`/`failed`/`stopped`), `summary` |
+3. **Live preview state** — when a coherent renderable component is assembled, the preview
+   replaces the skeleton with the actual rendered UI. The transition is a fade (not a jump).
 
-Each `AssistantMessage.content` is a list of typed `ContentBlock` objects:
+Key insight: v0's preview feels alive because **the skeleton matches the expected output shape**.
+Generic spinners destroy this — they give no structural promise.
 
-| Block Type | Key Fields | UX Relevance |
-|-----------|-----------|-------------|
-| `TextBlock` | `text: str` | Agent narrative text → chat bubble content |
-| `ThinkingBlock` | `thinking: str`, `signature: str` | Extended thinking stream → new "Thinking..." UI state |
-| `ToolUseBlock` | `id: str`, `name: str`, `input: dict` | Tool invocation → structured tool_start event |
-| `ToolResultBlock` | `tool_use_id: str`, `content`, `is_error` | Tool result → structured tool_end event |
+### Bolt.new (StackBlitz)
 
-Hooks provide synchronous interception at key lifecycle points:
+Bolt uses a three-panel layout: chat (left), code editor (center), live preview (right).
 
-| Hook | Trigger | UX Relevance |
-|------|---------|-------------|
-| `PreToolUse` | Before each tool executes | Emit `tool_start` SSE event with full typed input |
-| `PostToolUse` | After each tool completes | Emit `tool_end` SSE event with timing + result summary |
-| `PostToolUseFailure` | Tool execution failed | Emit `tool_error` SSE event for audit log |
-| `SubagentStart` | Subagent spawned | Emit `agent_start` SSE event with exact agent name |
-| `SubagentStop` | Subagent completed | Emit `agent_complete` SSE event |
-| `Stop` | Agent execution ends | Finalize session |
-| `Notification` | Agent status message | Agent-reported status updates |
+During generation:
 
-Subagent messages carry `parent_tool_use_id` — a precise, reliable signal for which subagent
-(pipeline stage) a message belongs to. This replaces all five keyword heuristic dictionaries.
+1. **File tree animation** — as the AI writes files, they appear in the file tree one by one with
+   a subtle slide-in. The active file being written is highlighted. This creates a "watching it
+   build" feel even before the preview updates.
+
+2. **Streaming code editor** — code appears in the editor as it streams, line by line. Syntax
+   highlighting applies immediately. The cursor blinks at the insertion point.
+
+3. **Instant preview via WebContainers** — Bolt runs a real Node.js server in-browser. When the
+   generated code reaches a runnable state, the preview hot-reloads automatically. Users see
+   the app appear without a manual "run" step.
+
+Key insight: Bolt's "alive" feeling comes from **visible work at multiple simultaneous layers** —
+file tree + code + preview all moving at once. No single update carries the whole burden.
+
+### Lovable
+
+Lovable focuses on the live preview panel as the primary feedback surface. During generation:
+
+1. **Full-screen skeleton** — the preview area starts as a full skeleton matching the
+   approximate page structure. Lovable agents plan the layout before writing code.
+
+2. **Progressive component reveal** — as each React component is generated and added to the
+   project, it appears in the preview. The transition is a staggered fade-in (each component
+   appears ~150ms after the previous one settles).
+
+3. **Diff highlighting** — changes between renders are briefly highlighted in blue. This shows
+   the user exactly what was added or modified, reducing "did it change?" uncertainty.
+
+4. **Status text** — below the preview, a small status line shows the current operation:
+   "Writing Header component...", "Installing shadcn/ui...", "Running type check...".
+   This is separate from the preview so it doesn't disrupt the visual rhythm.
+
+Key insight: Lovable's approach is the most relevant to Splunk Ninja. The preview shows the
+**semantic structure being built** (component by component), not just streaming text.
+
+---
+
+## Pattern Analysis: What Makes Construction Feel Alive vs Static
+
+### The "Alive" Signals
+
+From studying v0, Bolt, Lovable, and AG-UI protocol documentation, "alive" comes from:
+
+| Signal | Why It Works | Implementation Cost |
+|--------|-------------|---------------------|
+| Structural skeleton that predicts final layout | Users recognize the shape; not a generic spinner | MEDIUM — requires knowing panel count before build |
+| Multiple simultaneous motion layers | File tree + code + preview moving together; no single bottleneck | HIGH — requires separate signal sources |
+| Progressive reveal with stagger | Each panel appearing with a small delay feels like it's materializing | LOW — pure Framer Motion staggerChildren |
+| Status text that names the current operation | "Applying ocean-glass theme" beats "Processing..." | LOW — tool_start SSE events already carry this |
+| Transition from skeleton to real content | The moment skeleton dissolves into real output is satisfying | MEDIUM — requires detecting build completion |
+| Micro-animations on new arrivals | New panels fade+slide in, not just appear | LOW — Framer Motion AnimatePresence |
+
+### The "Static" Anti-Patterns
+
+| Anti-Pattern | Why It Fails | Observed In |
+|-------------|-------------|-------------|
+| Generic progress bar with no structure | Gives no sense of what's being built | Legacy tools, most spinners |
+| Full-screen block: "Building, please wait" | Removes all context; forces user to stare at nothing | Common in early AI builders |
+| Text log dump | Every SSE event as a raw text line; cognitive overload, no visual rhythm | Naive streaming implementations |
+| Preview that only appears at the end | No "building" experience; just a long pause then done | Tools without streaming |
+| Single spinner for the whole duration | Makes 30 seconds feel like 5 minutes | Any tool that doesn't stream |
+
+---
+
+## Concrete Pattern: Dashboard Construction Preview for Splunk Ninja
+
+### The Core Idea
+
+Splunk Ninja knows its output structure before the build completes: a Dashboard Studio JSON
+file with N panels arranged in a grid or absolute layout. The Builder agent's first meaningful
+tool calls are `Read` (reading templates) and structured planning steps. By the time the
+Theme Builder runs, the panel count and panel types are known.
+
+The construction preview should exploit this: show a skeleton dashboard grid from the first
+SSE event, then progressively replace skeleton panels with real panel previews as each agent
+completes.
+
+### Phase Breakdown
+
+**Phase 1 — Blueprint (first SSE event to Builder completing)**
+- Show a skeleton grid: gray shimmering rectangles in the approximate dashboard layout
+- Top row: KPI panel skeletons (narrow, tall, 3-4 across)
+- Below: chart panel skeleton (wide) and table panel skeleton
+- The skeleton is a reasonable guess, not an exact preview — it's a promise, not a screenshot
+- Status text beneath the skeleton: "Builder agent — generating data sources..."
+
+**Phase 2 — Structure Emerges (Optimizer + Viz Tuner running)**
+- As the Builder completes, fade the skeleton panels to slightly more defined shapes
+- Skeleton panels gain header labels (panel names from the JSON, if parseable from tool events)
+- Optimizer runs: a brief "consolidating searches" status line, no visual change
+- Viz Tuner runs: sparkline and chart placeholders gain type hints (line icon, table icon)
+
+**Phase 3 — Color Applied (Theme Builder running)**
+- This is the most visually satisfying moment
+- When the Theme Builder's tool_start events begin, the skeleton panels transition to colored states
+- Colors come from the selected theme (already known at workflow start, theme is in the form)
+- KPI panels gain the theme's background and text colors
+- Chart panels gain the theme's first series color as a placeholder line
+- This creates the "it's coming to life" moment without waiting for the real file
+
+**Phase 4 — Validation (Validator running)**
+- The preview shows a checkmark overlay that scans panel by panel
+- Each panel briefly gets a green check as validation passes
+- If validation reports errors, panels with issues get an amber border
+
+**Phase 5 — Complete (deploy or finish)**
+- All skeleton elements resolve to their final state
+- The preview shows a miniaturized version of what was built
+- The completion stats card slides in over the preview
+
+### Framer Motion Implementation
+
+The skeleton-to-real transition relies on:
+
+```
+containerVariants = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.12 } }
+}
+
+panelVariants = {
+  hidden: { opacity: 0, y: 8 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.25, ease: "easeOut" } }
+}
+```
+
+Each panel component uses `AnimatePresence` to handle the skeleton → real content swap:
+- Skeleton exits with `opacity: 0, scale: 0.98`
+- Real content enters with `opacity: 0` → `opacity: 1` fade
+
+The shimmer effect on skeleton panels uses Tailwind's `animate-pulse` class (or a custom
+`animate-shimmer` with a sweeping gradient). `animate-pulse` is sufficient and zero-dependency.
 
 ---
 
@@ -95,602 +195,180 @@ Subagent messages carry `parent_tool_use_id` — a precise, reliable signal for 
 
 ### Table Stakes (Users Expect These)
 
-Features the migration must preserve or surpass — regression on these is unacceptable.
-
 | Feature | Why Expected | Complexity | Notes |
 |---------|--------------|------------|-------|
-| Accurate pipeline step transitions | v1.5 already provides this (heuristically). Users have built a mental model around Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy stage progression. A regression to "step never changes" or "wrong step lights up" destroys trust. | MEDIUM | Replace SUBAGENT_TO_STEP keyword lookup with `parent_tool_use_id` tracking. When `SubagentStart` fires, record `{tool_use_id: agent_name}`. All subsequent messages with matching `parent_tool_use_id` belong to that stage. Zero guesswork. |
-| Real-time chat bubble messages | v1.5: chat bubbles show truncated progress text below running pipeline nodes. Users rely on these to know the agent is alive. | LOW | `AssistantMessage` → `TextBlock` → same `progress` SSE event as today. Parsing is simpler (no JSON unwrapping). |
-| Per-agent audit log entries | v1.5: accordion shows timestamped tool_use and progress entries per stage. Used during debugging to confirm "Validator ran and passed". | LOW | `PreToolUse` hook → `tool_start` → append to audit log for current stage. `PostToolUse` hook → `tool_end` → append timing. Richer than today (has tool name, input fields, duration). |
-| Q&A pause/resume | v1.5: `AskUserQuestion` tool suspends the pipeline, React renders `QuestionForm`, user answers via POST /ui/answer, pipeline resumes. | MEDIUM | `AskUserQuestion` is a built-in Agent SDK tool. Its `PreToolUse` hook fires like any other tool. The gateway intercepts it, emits a `question` SSE event, suspends the stream, and waits for the `/ui/answer` REST call to inject the result back via `PostToolUse` response injection or resume mechanism. |
-| SSE heartbeat to prevent proxy timeout | GW-05: 15-second heartbeat events keep the stream alive through Splunk's HTTP proxy layer. | LOW | No change needed — the SSE framing layer (`format_sse`, `_enqueue_event`) is unchanged. Heartbeat logic in the `event_generator()` coroutine is unaffected. |
-| Last-Event-ID reconnect replay | GW-08: on browser reconnect, client sends Last-Event-ID header, server replays buffered events. | LOW | No change. The 500-event deque replay buffer and `get_events_after()` are in the SSE transport layer, which is untouched. |
-| Abort/cancel workflow | v1.5: POST /ui/cancel/{session_id} terminates the subprocess with SIGTERM. | MEDIUM | Agent SDK sessions use async generators. Cancellation is via the generator's `aclose()` method or by raising `GeneratorExit` from the controlling coroutine. `WorkflowSessionManager.cancel_session()` needs to store a reference to the running generator and call `aclose()`. |
+| Skeleton dashboard visible from first SSE event | Without any preview, the run is just a progress bar. Users of v0/Lovable expect to see something take shape. | MEDIUM | Skeleton grid hardcoded to reasonable default layout (3 KPIs + 1 chart + 1 table). Theme colors come from the selected theme, available at workflow start. No real data needed. |
+| Status text naming the current operation | "Applying theme ocean-glass" is infinitely more informative than "Processing...". AG-UI pattern: every step has a named description. | LOW | Already have `tool_start` SSE events from Agent SDK. Map `ToolUseBlock.name` + key input field to a human-readable label. `Read(file)` → "Reading dashboard file", `Bash(python3 validate)` → "Running validator". |
+| Smooth skeleton → real transition | The "reveal" moment is the payoff. A hard swap (skeleton disappears, content appears instantly) wastes the best UX moment. | LOW | `AnimatePresence` on each panel slot. Skeleton fades out as real panel content fades in. Cross-fade duration ~300ms. |
+| Theme colors visible during build | The selected theme is known before the build starts. Showing the theme palette early creates the "coming to life" impression. | LOW | Read the theme JSON at workflow start (theme name is in the form submission). Apply background + card colors to skeleton panels immediately. |
+| Build completes with a non-empty result signal | Users need to know it worked, not just that the spinner stopped. | LOW | `complete` SSE event already exists. Trigger the stats card reveal on this event. |
 
-### Differentiators (New Capabilities Unlocked by Agent SDK)
-
-Features that are impossible with the subprocess/heuristic approach but become straightforward
-with the Agent SDK's typed event stream.
+### Differentiators (Competitive Advantage)
 
 | Feature | Value Proposition | Complexity | Notes |
 |---------|-------------------|------------|-------|
-| Accurate per-stage step detection via `parent_tool_use_id` | Today's SUBAGENT_TO_STEP dictionary has 4 field-name guesses and can be broken by Claude changing its narration style. With `parent_tool_use_id`, step attribution is structurally exact: the SDK tells you which subagent a message belongs to. Zero keyword scanning needed. | LOW | On `SubagentStart` hook: record `subagent_registry[tool_use_id] = agent_name`. On every subsequent message: check `message.parent_tool_use_id` against the registry. This replaces `SUBAGENT_TO_STEP`, `SCRIPT_TO_STEP`, and the `_route_stream_json_line()` text scanner entirely. |
-| Tool-level detail in chat bubbles ("Reading dashboard JSON...") | Today bubbles show truncated Claude narrative text ("I will now run the validator..."). With `PreToolUse` hooks, the gateway knows exactly which tool is firing and with what input before Claude narrates it. Chat bubbles can show "Reading apps/Splunk_Ninja/dashboards/foo.json" or "Running: python3 validate-dashboard.py" as live operational status. | MEDIUM | New `tool_start` SSE event (see schema below). React: `parseBubbleMessage()` extended to handle `tool_start` type. Tool name + key input field (file_path, command[:80]) → human-readable label. Lucide icon per tool type: `FileText` for Read, `Terminal` for Bash, `Globe` for WebSearch, `Wrench` for generic. |
-| Tool timing per audit log entry | Today audit entries have timestamps but no duration. How long did the Bash validation step take? Was there a slow SPL query? Currently unknowable. `PreToolUse` + `PostToolUse` hooks provide exact tool_use_id correlation, so duration = PostToolUse_ts - PreToolUse_ts. | LOW | `tool_end` SSE event includes `duration_ms`. React `AgentLogEntry` type gains `duration_ms?: number` field. AuditLog renders it as a gray badge: "234ms". HEC dual-write includes duration for the Activity dashboard. |
-| "Thinking..." visual state for extended thinking | When Claude uses extended thinking (`ThinkingBlock`), users see the agent silent for several seconds with no feedback. The stream is not frozen — thinking is happening — but the UI shows nothing. With SDK message iteration, `ThinkingBlock` content is available as a distinct block type. | MEDIUM | New `thinking` SSE event with `preview: string` (first 100 chars of `ThinkingBlock.thinking`). React: new `ThinkingIndicator` component — a pulsing brain/sparkle icon with italic preview text, rendered in the ChatBubble area below the running pipeline node. Not in audit log (too noisy); only in the live bubble. |
-| Zero subprocess startup latency | CLI subprocess requires Node.js cold start + CLAUDE.md parse + MCP connection negotiation = 1-3 seconds before first token. With the Agent SDK running in-process, the Python coroutine starts immediately. Agent SDK loads agent markdown files as system prompts synchronously at session creation. | LOW (infra) | The `_run_agent_task` coroutine is replaced with `_run_agent_sdk_task` that calls `async for msg in query(...)`. No subprocess. First SSE event arrives within ~200ms (first API response latency only). |
-| Per-session context caching | Today each CLI subprocess reinitializes from scratch. The Agent SDK supports `resume: session_id` to reuse a session with its context window, and the Anthropic API supports prompt caching for stable system prompts. Multiple workflow runs targeting the same app can reuse cached MCP metadata. | MEDIUM | `SessionInfo` stores `sdk_session_id: str | None`. On `ResultMessage`, record the SDK session ID. Subsequent runs for same command can pass `resume=` to warm-start. Prompt caching via `cache_control` markers in system prompts reduces token costs for the large CLAUDE.md. |
-| Structured token usage per stage | Today token usage is extracted from the CLI's final `result` event as a lump sum. With `AssistantMessage.usage` (per-turn) and `ResultMessage.model_usage` (per-model breakdown), the HEC Activity dashboard can show tokens per pipeline stage, not just per run. | MEDIUM | `PostToolUse` hook and `AssistantMessage` handler both emit `token_usage` sub-events. HEC writes include `stage_name`, `input_tokens`, `output_tokens`, `cache_read_input_tokens`. Activity dashboard gains a "Token Usage by Stage" time chart. |
-| Agent markdown files as system prompts (self-learning preserved) | Today `.claude/agents/*.md` files are parsed via YAML frontmatter introspection (`load_agents()`) for the `/ui/agents` display endpoint. The Agent SDK accepts `AgentDefinition(prompt=...)` where the prompt is the full markdown file content — the same file that the CLI already uses as the agent's system prompt. Self-learning (CLAUDE.md anti-pattern lessons, agent-specific lessons) is preserved because the same file is read by both the CLI and the SDK. | LOW | `_load_agent_markdown(agent_name)` reads `.claude/agents/{agent_name}.md` → `AgentDefinition(description=..., prompt=full_content, tools=[...])`. Validated against existing agents at gateway startup. Graceful fallback: if a markdown file cannot be parsed, skip that subagent definition and log a warning. |
+| Panel-level skeleton that reflects planned layout | v0 does this for web components. No Splunk tool does this for dashboards. The skeleton shows "3 KPI cards + timeseries + table" before the JSON exists. | MEDIUM | Builder agent's first tool read (template selection) reveals the layout type. SSE `tool_start` events from `Read` on a template file → decode template name → lookup panel count/types from the 7 known templates. |
+| Per-agent phase visualization on skeleton | As each agent completes, the skeleton visually transitions: skeleton → structured → colored → validated → complete. Five distinct visual states, each tied to a real pipeline event. | MEDIUM | State machine: `SKELETON` → `STRUCTURED` → `THEMED` → `VALIDATED` → `COMPLETE`. SSE `agent_complete` events drive transitions. Phase boundary = satisfying micro-moment. |
+| Completion stats card replacing output file list | The current "output: foo--ocean-glass--v1.json" is meaningless to users. A stats card showing "12 panels · 8 data sources · 3 tabs · 47s · $0.03" is immediately useful. | MEDIUM | Extract counts from completed build metadata (panel array length from JSON, data source count, tab count, duration_ms from ResultMessage, cost from session). Build a StatsCard component, shown after complete event. |
+| Panel names revealed during build | As the Builder agent writes the JSON, panel titles are extractable from `ToolUseBlock.input` (the Write tool's content arg). Surface these as labels on skeleton panels as they're discovered. | HIGH | Requires parsing JSON fragments from Write tool inputs as they stream. Fragile — JSON may be incomplete mid-write. Use only if a complete Write tool call is detected. Low-priority differentiator. |
 
 ### Anti-Features (Commonly Requested, Often Problematic)
 
 | Feature | Why Requested | Why Problematic | Alternative |
 |---------|---------------|-----------------|-------------|
-| Full thinking stream in audit log | "Show me everything Claude reasoned about — complete transparency." | ThinkingBlock content can be 2-5KB per turn. A 6-stage pipeline generates 12-30 thinking blocks, adding 60-150KB to the SSE stream per run. The audit log is already long; adding full reasoning text makes it unreadable. Most of the thinking is intermediate hedging ("I should check if this index exists before...") that is less informative than the resulting tool call. | Show only the first 100 characters of each ThinkingBlock as a preview in the live ChatBubble ("Thinking: checking whether index wineventlog..."). Do not include thinking content in the audit log or HEC events. Add a "Show full thinking" expandable in the audit log only if the run resulted in an error (debugging value). |
-| Replace SSE with WebSocket now that we have structured events | "WebSocket is bidirectional — we could push and receive on the same connection." | SSE works. The current architecture uses SSE for server→browser push and REST POST for browser→server (answers, cancel, deploy). This separation is intentional (simpler proxy behavior, works with Splunk's HTTP layer, Last-Event-ID replay is native). Switching to WebSocket requires a new protocol adapter, a different auth model, and re-testing all edge cases. No user-facing feature requires WebSocket. | Keep SSE for events. Add richer event types (`tool_start`, `tool_end`, `thinking`) to the existing SSE schema. The bidirectional need (answers) is already served by `/ui/answer/{id}` REST POST. |
-| Show raw tool inputs in chat bubbles | "Let me see the full SPL query Claude is running." | Full SPL queries can be 200-500 characters. Displaying them raw in 120px chat bubbles creates horizontal overflow, unreadable truncation, and exposes internal implementation details (base search IDs, chain names) that are meaningless to users. | Show a human-readable label derived from the tool name and key input field: "Testing SPL query on index=wineventlog" (extract `index=X` from the query). Full inputs are in the expandable audit log for users who want to inspect. |
-| Parallel pipeline DAG (fork/join) | "If Optimizer and Viz Tuner don't depend on each other, run them in parallel." | The existing pipeline is sequential because each stage transforms the dashboard JSON and the next stage reads that output. Optimizer changes data source IDs that Viz Tuner reads. Viz Tuner changes option structures that Theme Builder reads. True parallelism requires a merge/diff step that adds complexity without demonstrated time savings (stages are fast, LLM API latency dominates). | Keep the sequential DAG. Use Agent SDK session resumption to reduce cold-start time instead. The perceived speedup from parallel stages is smaller than eliminating the 1-3s subprocess startup. |
-| Per-tool approval dialogs in the browser | "Let me approve each file write before it happens — security." | The existing `AskUserQuestion` mechanism handles high-level user decisions ("which theme?", "deploy to which app?"). Per-tool approval for every Read/Write/Bash call (potentially 30-50 per workflow) would require a new modal for each operation, creating an approval fatigue experience that slows down a workflow users want to be fast and autonomous. | Use `PreToolUse` hooks for server-side validation (block writes outside `apps/` directory, block Bash commands that don't match known patterns). Surface these as warning events in the audit log, not browser approval dialogs. |
+| Live actual-screenshot preview during build | "Show me the real Splunk dashboard rendering in an iframe as it builds." | Requires deploying and loading the dashboard on every save — too slow (2-5s per reload). Splunk Web would need to be open, authenticated, and auto-refreshing. Creates race conditions if the JSON is partially written. | Show a theme-colored structural skeleton. The real screenshot is available immediately after Deploy — that's the right time for a live preview, not during the build. |
+| Real-time streaming JSON viewer | "Show me the JSON being written so I can see what's being generated." | Raw JSON (even pretty-printed) is unreadable to non-developers. The Splunk Ninja audience is dashboard builders, not JSON editors. A 600-line JSON stream in a sidebar creates cognitive overload. | Show panel count and panel type badges as they're discovered. Keep the audit log (accessible via accordion) for users who want raw details. |
+| Video recording of the build | "I want to share the build animation as a screen recording." | Out of scope for v2.3. Requires a completely separate capture pipeline. | The completed build detail popup already has the Ninja hero + metadata. That's the shareable artifact. |
+| Animated "typing" effect for status text | "The status line types out letter-by-letter like a terminal." | Typewriter animations add 500-1000ms of artificial delay per status message. With fast tool calls (some take <200ms), the typewriter would still be typing when the next status arrives, creating a backlog of staggered text. | Instant text replacement with a subtle fade-in (100ms opacity transition). Fast and clean. |
 
 ---
 
-## SSE Event Schema (v2.0)
+## Build Completion Stats Card
 
-The v2.0 schema extends the existing event types. Existing consumers of `progress`, `tool_use`,
-`question`, `heartbeat`, `complete`, and `error` continue to work without changes.
+### What Matters to Dashboard Builders
 
-### Existing Events (unchanged shape)
+Dashboard builders care about:
 
-```typescript
-// Already handled by useWorkflowSSE — no changes needed on the React side
+| Metric | Why It Matters | Source |
+|--------|---------------|--------|
+| Panel count | Confirms "did it build the right number of panels?" | `dashboard.visualizations` array length |
+| Data source count | Confirms search architecture (base+chain pattern) | `dashboard.dataSources` array length |
+| Tab count | Confirms multi-tab structure was created correctly | `dashboard.layout.tabs` count (or 1 if no tabs) |
+| Theme applied | Confirms the right color palette was used | From workflow form submission + theme name in filename |
+| Build duration | "That was fast" or "why did it take 90 seconds?" — sets expectation for next time | `ResultMessage.duration_ms` from Agent SDK |
+| LLM cost | Transparency about token spend. Dashboard builders running multiple iterations want to track cost. | `ResultMessage.total_cost_usd` |
+| Token count | Power-user metric. Validates that context was efficient. | `ResultMessage.usage.input_tokens + output_tokens` |
+| Validation result | "Did it pass?" — the most important single bit. | Validator agent result (pass/fail/warning count) |
 
-type ProgressEvent = {
-  id: number
-  type: 'progress'
-  session_id: string
-  ts: number          // Unix timestamp (float)
-  step: string        // Pipeline stage name e.g. "Builder"
-  message: string     // Agent narrative text
-}
+### Reference: Vercel Deployment Summary
 
-type ToolUseEvent = {
-  id: number
-  type: 'tool_use'    // DEPRECATED in v2.0 — replaced by tool_start/tool_end
-  session_id: string
-  ts: number
-  step: string
-  tool: string        // Tool name e.g. "Read", "Bash"
-  input: string       // Truncated tool input string (200 chars)
-}
+Vercel's deployment summary shows: **build time, framework detected, functions count, routes,
+regions, and a direct URL**. The card appears in the Vercel dashboard after a deploy and in
+PR comments via the Deploy Summary integration. Key design choices:
 
-type QuestionEvent = {
-  id: number
-  type: 'question'
-  session_id: string
-  ts: number
-  tool_use_id: string
-  questions: Array<{
-    question: string
-    header: string
-    multiSelect: boolean
-    options: Array<{ label: string; description?: string }>
-  }>
-}
+- Numbers first, labels second (not "Build Time: 45s" but "45s build")
+- Grouped into categories: output, performance, coverage
+- Each group has an icon and a headline number
+- Direct link to the result is the primary CTA
 
-type HeartbeatEvent = {
-  id: number
-  type: 'heartbeat'
-  session_id: string
-  ts: number
-}
+### Reference: GitHub Actions Job Summaries
 
-type CompleteEvent = {
-  id: number
-  type: 'complete'
-  session_id: string
-  ts: number
-  step: string | null
-  output_files: string[]
-  result: string       // Agent's final result text
-}
+GitHub teams use `$GITHUB_STEP_SUMMARY` to generate rich completion summaries in Markdown
+(tables, badges, emoji indicators). Common patterns:
 
-type ErrorEvent = {
-  id: number
-  type: 'error'
-  session_id: string
-  ts: number
-  step: string | null
-  message: string
-}
-```
+- Pass/fail table with test names, counts, durations
+- A headline "N tests passed, M failed" with color-coded badge
+- Collapsible sections for failure details
+- Links to artifacts, logs, and PRs
 
-### New Events (v2.0 additions)
+Key insight: summaries that **aggregate scattered information into one place** are most valued.
+The current Splunk Ninja build popup shows a file list — that's scattered. A stats card
+aggregates into a single glanceable card.
 
-```typescript
-// Emitted by PreToolUse hook — fired before every tool execution
-type ToolStartEvent = {
-  id: number
-  type: 'tool_start'
-  session_id: string
-  ts: number
-  step: string          // Pipeline stage name (from parent_tool_use_id registry)
-  tool_use_id: string   // Correlates with matching tool_end event
-  tool: string          // Exact SDK tool name: "Read", "Write", "Edit", "Bash", "Glob",
-                        //   "Grep", "WebSearch", "WebFetch", "AskUserQuestion", "Agent",
-                        //   "mcp__splunk-mcp__run_query" etc.
-  label: string         // Human-readable summary: "Reading apps/.../foo.json"
-                        // or "Running: python3 validate-dashboard.py"
-  input_summary: dict   // Relevant input fields (not full input):
-                        //   Read: { file_path: string }
-                        //   Bash: { command: string (first 80 chars) }
-                        //   WebSearch: { query: string }
-                        //   mcp__*__run_query: { search: string (first 80 chars) }
-}
+### Reference: LogRocket Async Workflow UX Patterns
 
-// Emitted by PostToolUse hook — fired after every tool completes
-type ToolEndEvent = {
-  id: number
-  type: 'tool_end'
-  session_id: string
-  ts: number
-  step: string
-  tool_use_id: string   // Matches the tool_start event
-  tool: string
-  duration_ms: number   // PostToolUse ts - PreToolUse ts
-  is_error: boolean     // True if tool returned an error result
-  result_summary: string // First 120 chars of tool result, or error message
-}
+From the LogRocket study on async workflow completion states:
 
-// Emitted by PreToolUse hook when tool_name == "Agent" (subagent dispatch)
-type AgentStartEvent = {
-  id: number
-  type: 'agent_start'
-  session_id: string
-  ts: number
-  step: string               // Pipeline stage name
-  agent_tool_use_id: string  // tool_use_id of the Agent tool call
-  agent_name: string         // e.g. "Dashboard Builder", "Theme Builder"
-}
+> "Success summaries should include what changed (created, updated, or deleted items), count
+> of processed results, reasons items were skipped, and links to view results or next steps."
 
-// Emitted by SubagentStop hook
-type AgentCompleteEvent = {
-  id: number
-  type: 'agent_complete'
-  session_id: string
-  ts: number
-  step: string
-  agent_tool_use_id: string
-  agent_name: string
-  duration_ms: number
-}
+> "For partial failures, provide an itemized receipt breakdown showing successes, failures, and
+> skipped items — never oversimplify mixed outcomes as total success or failure."
 
-// Emitted when AssistantMessage contains a ThinkingBlock
-type ThinkingEvent = {
-  id: number
-  type: 'thinking'
-  session_id: string
-  ts: number
-  step: string
-  preview: string    // First 100 chars of ThinkingBlock.thinking
-                     // Truncated with "..." if longer
-}
-```
+For Splunk Ninja's build stats card: **show counts with icons, not just text labels**. The
+validator result should be a badge (green checkmark / amber warning / red X), not a text line.
 
-### Event Type → UI Component Mapping
-
-| SSE Event Type | Pipeline DAG | Chat Bubble | Audit Log | Log Terminal |
-|----------------|-------------|------------|----------|-------------|
-| `progress` | Step → running | Shows message text | progress entry | [agent] message |
-| `tool_start` (new) | Step stays running | Shows `label` field | tool entry with icon | [agent] [tool] label |
-| `tool_end` (new) | No change | Clears if no pending tools | Updates entry with duration badge | — |
-| `agent_start` (new) | Node activates (icon spin) | "Starting [agent_name]..." | agent_start entry | [system] agent started |
-| `agent_complete` (new) | Node → complete | "Done" flash | agent_complete entry | [system] agent done |
-| `thinking` (new) | No change | Shows italic "Thinking: [preview]..." | — (too noisy) | — |
-| `question` | Pause indicator | "Needs input" | question entry | [system] question |
-| `heartbeat` | No change | No change | — | — |
-| `complete` | All done state | — | — | [system] complete |
-| `error` | Node → error | Error text | error entry | [system] error |
-
----
-
-## Pipeline DAG Changes Required
-
-### Current State (v1.5)
-The DAG has 6 hardcoded nodes (Builder, Optimizer, Viz Tuner, Theme Builder, Validator, Deploy).
-Step status is driven by heuristic detection in `useWorkflowSSE`. Chat bubbles show the last
-`progress` or `tool_use` event message for the running node.
-
-### v2.0 Changes
-
-**1. ChatBubble gets tool icon badges**
-
-The `ChatBubble` component currently renders plain text. With `tool_start` events, it can show:
-```
-┌─────────────────────────┐
-│ 🔨 Builder              │
-│                         │
-│  [📄] Reading schema    │
-│  reference.md...        │
-└─────────────────────────┘
-```
-
-A small icon (Lucide `FileText` for Read, `Terminal` for Bash, `Globe` for WebSearch,
-`Database` for MCP queries) precedes the `label` text. The icon disappears when `tool_end`
-arrives and the bubble reverts to narrative text.
-
-**2. Thinking indicator replaces blank wait**
-
-When a `thinking` event arrives with no concurrent `tool_start`, the bubble shows:
-```
-┌─────────────────────────┐
-│ 🏗️ Builder              │
-│                         │
-│  ✨ Thinking: checking  │
-│  whether wineventlog    │
-│  index exists...        │
-└─────────────────────────┘
-```
-
-Use italic text and a `Loader2` icon (not the spinner — avoid visual conflict with node's
-running spinner). Fade out on next `progress` or `tool_start` event.
-
-**3. Step transitions are event-driven (no auto-complete heuristic)**
-
-`useWorkflowSSE` currently infers step-complete by detecting when a *different* step starts
-(PIP-03 auto-complete). With `agent_complete` events, step transitions are explicit:
+### Stats Card Layout Design
 
 ```
-agent_start { step: "Builder" } → Builder node: running
-agent_complete { step: "Builder" } → Builder node: complete
-agent_start { step: "Optimizer" } → Optimizer node: running
+┌─────────────────────────────────────────────────┐
+│  [✓] Build Complete   ocean-glass · v1          │
+│  splunk-soc-overview                             │
+├────────────┬───────────┬────────────┬───────────┤
+│ 12 panels  │ 8 sources │  3 tabs    │  47s      │
+│ [grid icon]│ [ds icon] │ [tab icon] │ [clock]   │
+├────────────┴───────────┴────────────┴───────────┤
+│ [✓] Validation passed  ·  $0.03  ·  4.2K tokens│
+├─────────────────────────────────────────────────┤
+│  [View in Splunk]   [Update]   [Share]          │
+└─────────────────────────────────────────────────┘
 ```
 
-The PIP-03 fallback auto-complete logic remains as a safety net for cases where
-`agent_complete` is not emitted (e.g., Validator and Deploy which run as Bash tools, not
-subagents). For those stages, `tool_end` with the script name pattern drives completion.
-
-**4. Audit log entry types extended**
-
-`AgentLogEntry` gains new entry types:
-
-```typescript
-export interface AgentLogEntry {
-  ts: number
-  type: 'progress' | 'tool_use' | 'tool_start' | 'tool_end' | 'thinking'
-  message: string
-  tool?: string           // For tool_start/tool_end entries
-  duration_ms?: number    // For tool_end entries
-  is_error?: boolean      // For tool_end entries that had errors
-}
-```
-
-Audit log rendering changes:
-- `tool_start` entries: tool icon badge + label text (no duration yet)
-- `tool_end` entries: update the matching `tool_start` entry in-place (add duration badge,
-  red tint if `is_error`) — requires correlating by `tool_use_id`
-- `thinking` entries: not shown in audit log (reserved for live bubble only)
-
----
-
-## Gateway Backend Changes Required
-
-### New: `_run_agent_sdk_task` (replaces `_run_agent_task`)
-
-```python
-async def _run_agent_sdk_task(session: SessionInfo, project_root: str) -> None:
-    """
-    Agent SDK lifecycle for one workflow session.
-
-    Replaces _run_agent_task (subprocess). Iterates the SDK message stream,
-    routes typed messages to SSE events, and handles Q&A suspension.
-    """
-    from claude_agent_sdk import query, ClaudeAgentOptions, AgentDefinition, HookMatcher
-
-    # Build AgentDefinition for each Ninja pipeline agent from markdown files
-    agents = _load_ninja_agents(project_root)
-
-    # Subagent-to-step registry: tool_use_id → agent_name (set on SubagentStart)
-    subagent_registry: dict[str, str] = {}
-
-    # Tool timing: tool_use_id → start_ts (set on PreToolUse)
-    tool_start_times: dict[str, float] = {}
-
-    async def on_pre_tool(input_data, tool_use_id, context):
-        """PreToolUse hook — fires before every tool execution."""
-        tool_name = input_data.get("tool_name", "")
-        tool_input = input_data.get("tool_input", {})
-
-        # Resolve pipeline stage for this tool call
-        parent_id = input_data.get("parent_tool_use_id")
-        step = subagent_registry.get(parent_id, session.current_step or "system")
-
-        tool_start_times[tool_use_id] = time.time()
-
-        if tool_name == "AskUserQuestion":
-            # Handled specially — pause, wait for answer
-            session.status = WorkflowStatus.PAUSED_FOR_QUESTION
-            session.pending_question = {
-                "tool_use_id": tool_use_id,
-                "questions": tool_input.get("questions", []),
-            }
-            session.qa_event.clear()
-            await _enqueue_event(session, "question", {
-                "tool_use_id": tool_use_id,
-                "questions": tool_input.get("questions", []),
-            })
-            await session.qa_event.wait()
-        elif tool_name in ("Agent", "Task"):
-            # Subagent dispatch — emit agent_start, register in registry
-            agent_name = tool_input.get("subagent_type", tool_input.get("agent_type", "unknown"))
-            mapped_step = SUBAGENT_TO_STEP.get(agent_name, agent_name)
-            subagent_registry[tool_use_id] = mapped_step
-            session.current_step = mapped_step
-            await _enqueue_event(session, "agent_start", {
-                "step": mapped_step,
-                "agent_tool_use_id": tool_use_id,
-                "agent_name": agent_name,
-            })
-        else:
-            # Regular tool — emit tool_start
-            label = _make_tool_label(tool_name, tool_input)
-            await _enqueue_event(session, "tool_start", {
-                "step": step,
-                "tool_use_id": tool_use_id,
-                "tool": tool_name,
-                "label": label,
-                "input_summary": _extract_input_summary(tool_name, tool_input),
-            })
-
-        return {}
-
-    async def on_post_tool(input_data, tool_use_id, context):
-        """PostToolUse hook — fires after each tool completes."""
-        tool_name = input_data.get("tool_name", "")
-        tool_output = input_data.get("tool_output", "")
-        parent_id = input_data.get("parent_tool_use_id")
-        step = subagent_registry.get(parent_id, session.current_step or "system")
-
-        start_ts = tool_start_times.pop(tool_use_id, time.time())
-        duration_ms = int((time.time() - start_ts) * 1000)
-
-        if tool_name not in ("Agent", "Task", "AskUserQuestion"):
-            await _enqueue_event(session, "tool_end", {
-                "step": step,
-                "tool_use_id": tool_use_id,
-                "tool": tool_name,
-                "duration_ms": duration_ms,
-                "is_error": False,
-                "result_summary": str(tool_output)[:120],
-            })
-
-        # Script-based step detection (Validator, Deploy run as Bash, not subagents)
-        if tool_name == "Bash":
-            cmd = str(input_data.get("tool_input", {}).get("command", ""))
-            for pattern, stage_name in SCRIPT_TO_STEP.items():
-                if pattern in cmd:
-                    session.current_step = stage_name
-                    break
-
-        return {}
-
-    async def on_subagent_stop(input_data, tool_use_id, context):
-        """SubagentStop hook — fires when a subagent completes."""
-        agent_id = input_data.get("agent_id", "")
-        step = subagent_registry.get(tool_use_id, session.current_step or "system")
-        await _enqueue_event(session, "agent_complete", {
-            "step": step,
-            "agent_tool_use_id": tool_use_id,
-            "agent_name": step,
-            "duration_ms": 0,  # TODO: calculate from agent_start ts
-        })
-        return {}
-
-    options = ClaudeAgentOptions(
-        setting_sources=["project"],  # loads CLAUDE.md, .claude/agents/, slash commands
-        allowed_tools=["Read", "Write", "Edit", "Bash", "Glob", "Grep",
-                       "WebSearch", "WebFetch", "AskUserQuestion", "Agent"],
-        agents=agents,
-        permission_mode="acceptEdits",
-        hooks={
-            "PreToolUse": [HookMatcher(hooks=[on_pre_tool])],
-            "PostToolUse": [HookMatcher(hooks=[on_post_tool])],
-            "SubagentStop": [HookMatcher(hooks=[on_subagent_stop])],
-        },
-    )
-
-    try:
-        async for message in query(
-            prompt=f"/{session.command} {session.arguments}",
-            options=options,
-            cwd=project_root,
-        ):
-            await _route_sdk_message(message, session)
-
-    except asyncio.CancelledError:
-        session.status = WorkflowStatus.CANCELLED
-        await _enqueue_event(session, "error", {"message": "cancelled"})
-    except Exception as exc:
-        session.status = WorkflowStatus.ERROR
-        session.error_message = str(exc)
-        await _enqueue_event(session, "error", {"message": str(exc)})
-    finally:
-        _cleanup(session)
-```
-
-### New: `_route_sdk_message` (replaces `_route_stream_json_line`)
-
-```python
-async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
-    """Route one SDK message to the appropriate SSE event type."""
-    from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage
-    from claude_agent_sdk import TextBlock, ThinkingBlock, ToolUseBlock
-
-    if isinstance(message, AssistantMessage):
-        for block in message.content:
-            if isinstance(block, TextBlock) and block.text:
-                await _enqueue_event(session, "progress", {
-                    "step": session.current_step,
-                    "message": block.text,
-                })
-            elif isinstance(block, ThinkingBlock) and block.thinking:
-                preview = block.thinking[:100]
-                if len(block.thinking) > 100:
-                    preview += "..."
-                await _enqueue_event(session, "thinking", {
-                    "step": session.current_step,
-                    "preview": preview,
-                })
-            # ToolUseBlock and ToolResultBlock are handled by hooks (PreToolUse/PostToolUse)
-
-    elif isinstance(message, ResultMessage):
-        if message.is_error:
-            session.status = WorkflowStatus.ERROR
-            session.error_message = message.result or "Agent reported an error"
-            await _enqueue_event(session, "error", {
-                "message": session.error_message,
-                "step": session.current_step,
-            })
-        else:
-            from re import findall
-            session.output_files = findall(
-                r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)", message.result or ""
-            )
-            session.status = WorkflowStatus.COMPLETE
-            await _enqueue_event(session, "complete", {
-                "output_files": session.output_files,
-                "result": message.result or "",
-                "step": session.current_step,
-            })
-            # Emit token usage to HEC (richer than before: per-model breakdown)
-            if message.usage and _hec_writer is not None:
-                await _emit_token_usage_hec(session, message)
-```
+Key design decisions:
+- Headline: status badge + dashboard name + theme + version on one line
+- Metrics grid: 4 numbers in a 2x2 or 1x4 grid, each with icon and label
+- Validation badge: single most-important quality signal
+- Cost + tokens: secondary row, smaller text — transparency without prominence
+- Actions: 3 buttons, left-aligned, primary action (View in Splunk) is first
 
 ---
 
 ## Feature Dependencies
 
 ```
-tool_start event
-    └──requires──> PreToolUse hook registration in _run_agent_sdk_task
-    └──requires──> _make_tool_label() helper (new utility function)
-    └──feeds──> ChatBubble tool icon display (new behavior in existing component)
-    └──feeds──> AuditLog tool_start entries (new AgentLogEntry.type value)
-    └──feeds──> HEC tool_start events for Activity dashboard
+Construction Preview (skeleton)
+    └──requires──> Theme selection (form submission carries theme name)
+    └──requires──> SSE tool_start/tool_end events (Agent SDK v2.1 feature)
+    └──requires──> template-to-panel-count mapping (new, low complexity)
 
-tool_end event
-    └──requires──> PostToolUse hook + tool_start_times dict
-    └──correlates with tool_start via tool_use_id
-    └──feeds──> AuditLog in-place duration update
-    └──feeds──> HEC tool_end events (duration_ms field)
+Construction Preview (progressive reveal)
+    └──requires──> agent_complete events (Agent SDK v2.1 feature)
+    └──requires──> Construction Preview (skeleton) [must exist before reveal]
 
-agent_start event
-    └──requires──> PreToolUse hook detecting tool_name == "Agent"
-    └──feeds──> PipelineDAG step transition (replaces heuristic auto-complete)
-    └──feeds──> subagent_registry for parent_tool_use_id tracking
+Build Stats Card
+    └──requires──> ResultMessage.duration_ms (Agent SDK v2.1 feature)
+    └──requires──> Dashboard JSON (built file, read after complete event)
+    └──requires──> Builds KV Store entry (v2.2 feature — already exists)
 
-agent_complete event
-    └──requires──> SubagentStop hook
-    └──feeds──> PipelineDAG step → complete transition (explicit, not inferred)
-    └──requires──> agent_start (for duration calculation)
+Stats Card "View in Splunk" link
+    └──requires──> Fix View in Splunk link (separate v2.3 task)
 
-thinking event
-    └──requires──> _route_sdk_message detecting ThinkingBlock
-    └──feeds──> ChatBubble ThinkingIndicator component (new)
-    └──requires──> extended thinking enabled in model options
-
-per_tool_use_id tracking (subagent_registry)
-    └──eliminates──> SUBAGENT_TO_STEP dictionary keyword lookup
-    └──eliminates──> SCRIPT_TO_STEP partial replacement (kept for Bash scripts only)
-    └──eliminates──> text-scan step detection in _route_stream_json_line
-    └──makes accurate──> all "step" fields in SSE events
-
-ThinkingIndicator component (new React component)
-    └──requires──> thinking SSE event type in useWorkflowSSE
-    └──renders in──> ChatBubble when type == 'thinking' and no active tool_start
-    └──conflicts with──> tool icon display (only one shown at a time, tool_start takes priority)
+Stats Card validation badge
+    └──requires──> Validator result in SSE complete event or KV Store build entry
 ```
 
 ### Dependency Notes
 
-- **`parent_tool_use_id` is the architectural key.** Every SSE event's `step` field becomes
-  accurate because we track `{tool_use_id: agent_name}` in `subagent_registry`. All new
-  features (tool_start, tool_end, agent_start, agent_complete) depend on this registry
-  being populated before the `step` field can be set correctly.
+- **Preview requires theme at start:** The theme is already submitted in the workflow form. The
+  gateway receives it in the POST body. It must be passed through to the SSE session so the
+  React preview component can apply theme colors to the skeleton immediately.
 
-- **Hooks fire in the `asyncio` event loop.** Because `on_pre_tool` and `on_post_tool` are
-  async functions and `_enqueue_event` is async, they fit naturally into the existing asyncio
-  architecture. No thread-to-asyncio bridges needed (unlike some external hook implementations).
+- **Progressive reveal requires per-agent events:** The `agent_complete` SSE event (from
+  `SubagentStop` hook, introduced in Agent SDK migration) is the trigger for each preview
+  phase transition. This is a hard dependency on the v2.1 work.
 
-- **Q&A suspension changes from stdin injection to generator suspension.** The current
-  `inject_answer()` writes a JSON line to the subprocess's stdin pipe. With the Agent SDK,
-  the `PreToolUse` hook for `AskUserQuestion` must suspend the async generator and wait.
-  The `qa_event: asyncio.Event` pattern from `SessionInfo` is reused — the hook awaits the
-  event, the `inject_answer()` REST handler sets the event with the answer. The answer is then
-  returned from the hook as `hookSpecificOutput.updatedInput` to be passed back to the tool.
-
-- **`thinking` event requires extended thinking to be enabled.** ThinkingBlock content is only
-  emitted when the model uses extended thinking (Claude claude-sonnet-4-6 3.7 with `thinking` budget
-  token). If the model does not use extended thinking, the `thinking` SSE event is never emitted
-  and the ThinkingIndicator never renders. This is graceful degradation — the indicator is
-  additive, not required.
-
-- **`AuditLog` tool_start/tool_end correlation.** Tool entries in the audit log need to be
-  updated in-place when `tool_end` arrives (add duration badge). This requires the
-  `AgentLogEntry` to store `tool_use_id` so the React store can find and update the entry.
-  The current `appendAgentLog` action must be joined by an `updateAgentLogEntry(stepName,
-  tool_use_id, updates)` action in `workflowStore`.
+- **Stats card requires JSON parsing:** After the `complete` event, the gateway (or React)
+  needs to read the output JSON to count panels, data sources, and tabs. The simplest approach:
+  the gateway emits a `build_metadata` SSE event after `complete` with these pre-computed counts,
+  avoiding client-side JSON fetching.
 
 ---
 
 ## MVP Definition
 
-### Launch With (v2.0 Phase 1 — Backend)
+### Launch With (v2.3)
 
-The gateway migration must be complete and functionally equivalent before any UI changes land.
+- [ ] Skeleton dashboard preview visible from first SSE event — hardcoded default layout
+      (3 KPI + 1 chart + 1 table), shimmer animation, theme colors applied from form submission
+- [ ] Status text line below preview naming the current operation from tool_start events
+- [ ] Agent phase transitions: skeleton → structured → themed → validated → complete
+      driven by `agent_complete` SSE events
+- [ ] Build completion stats card: panel count, data source count, duration, validation badge,
+      theme name, View in Splunk button
+- [ ] Framer Motion stagger on preview panels (each panel enters with 120ms delay)
 
-- [ ] `_run_agent_sdk_task` — replaces subprocess with Agent SDK `query()` async generator
-- [ ] `_route_sdk_message` — typed AssistantMessage/ResultMessage routing (replaces
-  `_route_stream_json_line`)
-- [ ] `PreToolUse` hook — emits `tool_start` and `agent_start` events, handles
-  `AskUserQuestion` Q&A suspension via `qa_event`
-- [ ] `PostToolUse` hook — emits `tool_end` with `duration_ms`
-- [ ] `SubagentStop` hook — emits `agent_complete`
-- [ ] `subagent_registry` — `tool_use_id → step_name` mapping replaces SUBAGENT_TO_STEP
-- [ ] `_load_ninja_agents()` — reads `.claude/agents/*.md` as `AgentDefinition` prompts
-- [ ] `WorkflowSessionManager.cancel_session()` updated — `aclose()` instead of `process.terminate()`
-- [ ] All existing SSE event types preserved (`progress`, `tool_use`, `question`,
-  `heartbeat`, `complete`, `error`) — no React changes required for parity
+### Add After Validation (v2.3.x)
 
-### Launch With (v2.0 Phase 2 — UI Enhancement)
+- [ ] Template-aware skeleton (builder's first Read tool call reveals template → use real
+      panel count/types for skeleton instead of hardcoded default)
+- [ ] LLM cost and token count in stats card (requires ResultMessage parsing from Agent SDK)
+- [ ] Tab count in stats card (requires JSON parsing after complete)
 
-New event types wired into the React frontend.
+### Future Consideration (v2.4+)
 
-- [ ] `useWorkflowSSE` extended — handles `tool_start`, `tool_end`, `agent_start`,
-  `agent_complete`, `thinking` event types
-- [ ] `workflowStore` extended — `AgentLogEntry` gains `tool_use_id`, `duration_ms`;
-  new `updateAgentLogEntry` action for tool_end in-place update
-- [ ] `ChatBubble` extended — tool icon + label for `tool_start` events; `ThinkingIndicator`
-  for `thinking` events; existing text rendering for `progress` events
-- [ ] `AuditLog` extended — `tool_start` entries with tool icon; duration badge on `tool_end`
-- [ ] `PipelineDAG` updated — `agent_start`/`agent_complete` drive step transitions explicitly
-  (PIP-03 auto-complete becomes a fallback, not the primary driver)
-
-### Add After Validation (v2.1)
-
-- [ ] Token usage per pipeline stage in HEC + Activity dashboard "Tokens by Stage" panel
-- [ ] Agent SDK session resumption for context caching across sequential runs
-- [ ] `ThinkingIndicator` receives first 100-char preview (requires extended thinking enabled)
-- [ ] `tool_start` events for MCP tools (mcp__splunk-mcp__run_query) shown with Database icon
-  and "Testing SPL: index=X | stats count..." label
-
-### Future Consideration (v2.2+)
-
-- [ ] "Show full thinking" expandable in audit log on error runs — debugging aid
-- [ ] Per-stage token cost display in pipeline node tooltips
-- [ ] Agent SDK parallel subagent execution (fork/join DAG) — requires architectural redesign
-  of the sequential pipeline assumption
+- [ ] Panel names on skeleton panels (requires parsing JSON fragments mid-stream)
+- [ ] Post-deploy screenshot in stats card (requires Playwright + deploy trigger)
+- [ ] Animation of "app → project" rename across all UI surfaces
 
 ---
 
@@ -698,49 +376,46 @@ New event types wired into the React frontend.
 
 | Feature | User Value | Implementation Cost | Priority |
 |---------|------------|---------------------|----------|
-| Accurate step detection via parent_tool_use_id | HIGH | LOW | P1 |
-| tool_start event (gateway + SSE) | HIGH | MEDIUM | P1 |
-| tool_end with duration_ms | MEDIUM | LOW | P1 |
-| agent_start / agent_complete events | HIGH | MEDIUM | P1 |
-| Q&A suspension via PreToolUse hook | HIGH | MEDIUM | P1 |
-| Cancel via generator aclose() | HIGH | LOW | P1 |
-| Agent markdown as system prompts | HIGH | LOW | P1 |
-| ChatBubble tool icon + label | MEDIUM | LOW | P2 |
-| AuditLog duration badges | MEDIUM | LOW | P2 |
-| PipelineDAG explicit step transitions | MEDIUM | LOW | P2 |
-| thinking event + ThinkingIndicator | MEDIUM | MEDIUM | P2 |
-| Per-stage token usage in HEC | LOW | MEDIUM | P2 |
-| Session resumption / context cache | MEDIUM | MEDIUM | P3 |
-| Full thinking in audit log (error only) | LOW | LOW | P3 |
-| Per-stage token cost in node tooltips | LOW | MEDIUM | P3 |
+| Skeleton dashboard preview (default layout) | HIGH — the hero feature; transforms waiting from passive to engaging | MEDIUM | P1 |
+| Status text line (tool_start events) | HIGH — "what is it doing right now?" is the #1 user question during a run | LOW | P1 |
+| Build stats card (panel/source count, duration) | HIGH — replaces meaningless file list with useful numbers | MEDIUM | P1 |
+| Agent phase transitions on skeleton | MEDIUM — feels polished; each phase is a satisfying micro-moment | MEDIUM | P1 |
+| Framer Motion stagger on panel entrance | MEDIUM — low effort, high perceived quality | LOW | P1 |
+| Template-aware skeleton (real panel count) | MEDIUM — skeleton accuracy improves; less jarring if final layout differs | HIGH | P2 |
+| LLM cost/tokens in stats card | LOW-MEDIUM — appreciated by power users, invisible to casual users | LOW | P2 |
+| Tab count in stats card | LOW — only relevant for multi-tab dashboards | LOW | P2 |
+| Panel names revealed mid-build | LOW — requires fragile JSON parsing; high risk for moderate gain | HIGH | P3 |
 
-**Priority key:**
-- P1: Required for v2.0 — parity with v1.5 + accurate step detection
-- P2: Clear UX improvement enabled by Agent SDK, add in v2.0 Phase 2
-- P3: Nice to have, defer to v2.1+
+---
+
+## Competitor Feature Analysis
+
+| Feature | v0 (Vercel) | Bolt.new | Splunk Ninja approach |
+|---------|------------|----------|----------------------|
+| Preview during build | Live React preview, re-renders on each coherent chunk | Live app preview via WebContainers hot-reload | Themed skeleton grid, phase transitions on agent completion — no live render needed |
+| Status text | None visible (code editor is the status signal) | File tree + active file highlight | Dedicated status line below preview, named from tool_start events |
+| Build completion | Preview just stabilizes; no explicit "done" card | Preview + optional deploy button | Stats card slides in: counts, duration, validation, View in Splunk |
+| Multiple motion layers | Code editor + preview | File tree + code + preview | Pipeline DAG (existing) + construction preview (new) |
+| Skeleton fidelity | High — matches actual component structure | N/A — WebContainer shows real output | Medium — template-inferred or default layout skeleton |
+| Cost/token visibility | None | None | Shown in stats card (secondary row) — Splunk audience cares about LLM spend |
 
 ---
 
 ## Sources
 
-- [Claude Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview) — SDK
-  capabilities, message types, subagents, hooks; confirmed via WebFetch 2026-04-13
-- [Claude Agent SDK Python reference](https://code.claude.com/docs/en/agent-sdk/python) —
-  Complete message type definitions: `AssistantMessage`, `ResultMessage`, `SystemMessage`,
-  `TaskStartedMessage`, `TaskProgressMessage`, `TaskNotificationMessage`, `StreamEvent`,
-  `RateLimitEvent`, content block types; confirmed via WebFetch 2026-04-13
-- [Claude Agent SDK Hooks reference](https://code.claude.com/docs/en/agent-sdk/hooks) — Full
-  hook event list, `HookMatcher`, callback function signatures, `PreToolUse`/`PostToolUse`
-  input shapes, async output for non-blocking logging; confirmed via WebFetch 2026-04-13
-- [Claude Agent SDK Subagents](https://code.claude.com/docs/en/agent-sdk/subagents) —
-  `parent_tool_use_id` field, `AgentDefinition`, subagent invocation via `"Agent"` tool_name,
-  `SubagentStart`/`SubagentStop` hooks; confirmed via WebFetch 2026-04-13
-- Direct codebase inspection: `agent-gateway/src/ui/session.py` (subprocess lifecycle,
-  `_route_stream_json_line`, keyword heuristics), `workflowStore.ts`, `useWorkflowSSE.ts`,
-  `PipelineDAG.tsx`, `AuditLog.tsx`, `ChatBubble.tsx` — confirmed current pain points and
-  extension points
+- v0.dev interaction patterns: [Vercel v0 review](https://skywork.ai/blog/vercel-v0-dev-review-2025-ai-ui-react-tailwind/) and [Trickle blog](https://trickle.so/blog/vercel-v0-review)
+- Bolt.new architecture: [PostHog newsletter](https://newsletter.posthog.com/p/from-0-to-40m-arr-inside-the-tech) and [Codrops feature](https://tympanus.net/codrops/2025/05/22/bolt-new-web-creation-at-the-speed-of-thought/)
+- Lovable patterns: [UIBakery comparison](https://uibakery.io/blog/lovable-vs-bolt-vs-v0) and [Lovable review](https://skywork.ai/skypage/en/Lovable-AI-Review-2025-Build-Full-Stack-Apps-with-a-Single-Prompt/1973913599103135744)
+- AG-UI event schema: [docs.ag-ui.com/concepts/events](https://docs.ag-ui.com/concepts/events)
+- Agent status monitoring patterns: [AI UX Design Guide](https://www.aiuxdesign.guide/patterns/agent-status-monitoring)
+- Async workflow UI patterns: [LogRocket UX blog](https://blog.logrocket.com/ux-design/ui-patterns-for-async-workflows-background-jobs-and-data-pipelines/)
+- Vercel deployment summary: [changelog entry](https://vercel.com/changelog/detailed-deployment-summaries)
+- GitHub Actions job summaries: [GitHub blog](https://github.blog/news-insights/product-news/supercharging-github-actions-with-job-summaries/)
+- Real-time dashboard UX: [Smashing Magazine](https://www.smashingmagazine.com/2025/09/ux-strategies-real-time-dashboards/)
+- Skeleton loading best practices: [LogRocket skeleton UX](https://blog.logrocket.com/ux-design/skeleton-loading-screen-design/)
+- Framer Motion stagger: [motion.dev stagger docs](https://www.framer.com/motion/stagger/) and [staggered animations guide](https://medium.com/@onifkay/creating-staggered-animations-with-framer-motion-0e7dc90eae33)
 
 ---
 
-*Feature research for: Splunk Ninja UI v2.0 Agent SDK Migration*
+*Feature research for: Animated Construction Preview & Build Stats Card (Splunk Ninja v2.3)*
 *Researched: 2026-04-13*

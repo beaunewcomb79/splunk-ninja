@@ -1,613 +1,332 @@
 # Architecture Research
 
-**Domain:** Agent SDK Migration — FastAPI gateway subprocess replacement
+**Domain:** React + FastAPI UI Control Plane — Rename, Sync, Preview & Polish
 **Researched:** 2026-04-13
-**Confidence:** HIGH (official SDK docs verified + live source code analysis)
+**Confidence:** HIGH (all findings from direct code inspection, no inference)
 
 ---
 
-## Existing Architecture (What Gets Replaced)
-
-### session.py Subprocess Flow
+## System Overview
 
 ```
-POST /ui/run
-    │
-    ▼
-WorkflowSessionManager.create_session(command, arguments)
-    │  asyncio.Lock() enforces single session
-    │  asyncio.create_task(_run_agent_task(session, project_root))
-    ▼
-_run_agent_task()
-    │
-    │  asyncio.create_subprocess_exec(
-    │    "claude", "-p", "/<command> <args>",
-    │    "--verbose", "--output-format", "stream-json",
-    │    "--dangerously-skip-permissions",
-    │    cwd=project_root,
-    │    stdout=PIPE, stdin=PIPE, stderr=PIPE
-    │  )
-    ▼
-_stream_with_watchdog(session.process.stdout, timeout=60)
-    │  yields decoded lines from stdout
-    │  raises asyncio.TimeoutError after 60s silence
-    ▼
-_route_stream_json_line(data: dict, session)
-    │
-    ├── data["type"] == "assistant"
-    │     content[].type == "text"     → "progress" SSE event
-    │                                     keyword scan for step name
-    │     content[].type == "tool_use"
-    │       tool_name == "AskUserQuestion"
-    │         → "question" SSE event
-    │         → session.qa_event.clear()
-    │         → await session.qa_event.wait()   ← blocks readline loop
-    │       other tools → "tool_use" SSE event
-    │                      SUBAGENT_TO_STEP lookup for step detection
-    │                      SCRIPT_TO_STEP lookup for Bash calls
-    │
-    └── data["type"] == "result"
-          is_error=True  → "error" SSE event
-          is_error=False → "complete" SSE event
-                           extract output_files with regex
+┌──────────────────────────────────────────────────────────────────┐
+│  Splunk Web (port 8000) — React SPA inside Mako template         │
+│                                                                  │
+│  DashboardsView → useWorkflowSSE → useSSEStream                 │
+│       │                 │                                        │
+│       │          workflowStore (Zustand)                         │
+│       │         ┌──────┴──────────────────────────────┐          │
+│       │         │ appList / dashboardList / outputFiles│          │
+│       │         │ selectedApp / selectedDashboard      │          │
+│       │         └─────────────────────────────────────┘          │
+│       │                                                          │
+│  lib/splunk.ts → parseDashboardPath() → "apps/<app>/..."        │
+│  OutputCard   → /app/<app>/<view>   (BROKEN: missing /en-US/)   │
+│  BuildDetailPopup → /en-US/app/<app>/<view>   (CORRECT)         │
+└──────────────────┬───────────────────────────────────────────────┘
+                   │ HTTPS + Bearer token
+┌──────────────────▼───────────────────────────────────────────────┐
+│  FastAPI Gateway (port 8443)                                     │
+│                                                                  │
+│  /ui/context  → scans project_root/apps/ for app subdirs        │
+│  /ui/deploy   → reads project_root/apps/<app>/dashboards/*.xml  │
+│  /ui/builds   → KV Store ninja_dashboard_builds CRUD            │
+│  /ui/run      → spawns ClaudeSDKClient with cwd=project_root    │
+│  /ui/stream   → SSE: progress, tool_use, complete               │
+│                                                                  │
+│  session.py: _FILE_PATH_RE = r"apps/[^\s]+/dashboards/..."      │
+│  session.py: complete event → output_files: ["apps/..."]        │
+└──────────────────┬───────────────────────────────────────────────┘
+                   │ cwd = /opt/projects/splunk-ninja
+┌──────────────────▼───────────────────────────────────────────────┐
+│  Claude SDK Agent (filesystem)                                   │
+│                                                                  │
+│  Writes: apps/<APP>/dashboards/<name>--<theme>--v<N>--<hash>.json│
+│  Writes: apps/<APP>/dashboards/<name>--<theme>--v<N>--<hash>.xml │
+│  NEVER writes to: /opt/splunk/etc/apps/...                       │
+└──────────────────────────────────────────────────────────────────┘
 
-inject_answer(session_id, tool_use_id, answer)
-    │  writes tool_result JSON to session.process.stdin
-    │  session.qa_event.set()    ← resumes readline loop
-    ▼
-```
-
-### What Works / What Hurts
-
-| Mechanism | Status | Problem |
-|-----------|--------|---------|
-| Single-session lifecycle | Works | No changes needed |
-| `asyncio.create_task` for background execution | Works | No changes needed |
-| `_stream_with_watchdog` | Works but fragile | Raw process I/O management, 60s heuristic timeout |
-| `_route_stream_json_line` keyword heuristics | Works but inaccurate | Step detection via text scanning produces false positives |
-| `inject_answer` → subprocess stdin write | Works but brittle | Writing raw JSON bytes to stdin is undocumented protocol |
-| `session.qa_event` asyncio.Event gate | Works | Replaced by SDK's `can_use_tool` callback suspension |
-| `_FILE_PATH_RE` output file extraction | Works | Preserved unchanged |
-| HEC dual-write in `_enqueue_event` | Works | Unchanged |
-
----
-
-## Target Architecture (After Migration)
-
-### SDK Query as Drop-in for Subprocess
-
-```
-POST /ui/run
-    │
-    ▼
-WorkflowSessionManager.create_session(command, arguments)   (unchanged interface)
-    │  asyncio.create_task(_run_agent_task(session, project_root))
-    ▼
-_run_agent_task()   (REWRITTEN)
-    │
-    │  system_prompt = _load_agent_system_prompt(project_root, session.command)
-    │  subagents    = _load_subagent_definitions(project_root)
-    │  mcp_config   = _load_mcp_config(project_root)
-    │
-    │  options = ClaudeAgentOptions(
-    │    system_prompt=system_prompt,
-    │    cwd=project_root,
-    │    allowed_tools=["Bash","Read","Write","Edit","Glob","Grep",
-    │                   "Agent","AskUserQuestion"],
-    │    permission_mode="bypassPermissions",
-    │    can_use_tool=_make_qa_handler(session),
-    │    hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])]},
-    │    agents=subagents,
-    │    mcp_servers=mcp_config,
-    │  )
-    │
-    │  async for message in query(
-    │      prompt=f"/{session.command} {session.arguments}",
-    │      options=options
-    │  ):
-    ▼
-_route_sdk_message(message, session)   (NEW — replaces _route_stream_json_line)
-    │
-    ├── isinstance(AssistantMessage)
-    │     isinstance(TextBlock)   → "progress" SSE event
-    │                                step from parent_tool_use_id (not keyword scan)
-    │     isinstance(ToolUseBlock)
-    │       block.name == "Agent"   → "agent_start" SSE event
-    │                                  session.current_step updated from subagent name
-    │       other tools             → "tool_start" SSE event
-    │                                  session.pending_tools[block.id] = block.name
-    │
-    ├── isinstance(UserMessage)
-    │     isinstance(ToolResultBlock) → "tool_end" SSE event
-    │                                    pop from session.pending_tools
-    │
-    └── isinstance(ResultMessage)
-          is_error=True  → "error" SSE event
-          is_error=False → "complete" SSE event (enriched: tokens, cost, duration_ms)
-
-_make_qa_handler(session) → async can_use_tool callback
-    │  fires when SDK calls AskUserQuestion
-    │
-    │  session.status = PAUSED_FOR_QUESTION
-    │  session.qa_future = asyncio.Future()
-    │  _enqueue_event(session, "question", {...})
-    │  answer = await session.qa_future    ← blocks SDK loop
-    │  session.status = RUNNING
-    │  return PermissionResultAllow(updated_input={questions, answers})
-
-inject_answer(session_id, tool_use_id, answer)   (SIMPLIFIED)
-    │  session.qa_future.set_result(answer_dict)
-    ▼
-SDK loop resumes, Claude receives answers
+┌──────────────────────────────────────────────────────────────────┐
+│  Splunk SH (separate write path)                                 │
+│                                                                  │
+│  /opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views/*.xml    │
+│  Currently contains: 2 activity dashboard files                  │
+│  Built dashboards DO NOT automatically appear here               │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Component Mapping: Old → New
+## Component Responsibilities
 
-### What Gets Deleted
-
-| Old Component | Reason |
-|---------------|--------|
-| `_stream_with_watchdog()` | SDK manages process I/O and its own timeout |
-| `_route_stream_json_line()` | Replaced by `_route_sdk_message()` |
-| `session.process: asyncio.subprocess.Process` | No subprocess handle; SDK owns the process |
-| `session.qa_event: asyncio.Event` | Replaced by `session.qa_future: asyncio.Future` |
-| `SUBAGENT_TO_STEP` keyword dict (heuristic half) | Step detection now uses `parent_tool_use_id` |
-| `SCRIPT_TO_STEP` keyword dict | Bash tool calls have `block.name == "Bash"` — no pattern matching needed |
-| Raw JSON stdin write in `inject_answer` | Replaced by `session.qa_future.set_result()` |
-
-### What Gets Added to `session.py`
-
-| New Component | Purpose |
-|---------------|---------|
-| `_route_sdk_message(message, session)` | Routes typed SDK messages to SSE events |
-| `_make_qa_handler(session)` | Factory returning `can_use_tool` callback for SDK options |
-| `_dummy_hook()` | Required SDK workaround to keep stream open for `can_use_tool` |
-| `_load_agent_system_prompt(project_root, command)` | Reads `.claude/agents/*.md` body as system prompt |
-| `_load_subagent_definitions(project_root)` | Builds `dict[str, AgentDefinition]` from markdown files |
-| `_load_mcp_config(project_root)` | Reads `.mcp.json` for MCP server config |
-| `session.qa_future: asyncio.Future | None` | Replaces qa_event for SDK suspension |
-| `session.sdk_task: asyncio.Task | None` | Task handle for cancellation |
-| `session.pending_tools: dict[str, str]` | Maps `tool_use_id → tool_name` for `tool_end` events |
-
-### What Is Unchanged
-
-| Component | Notes |
-|-----------|-------|
-| `WorkflowSessionManager` (interface) | `create_session()`, `cancel_session()`, `inject_answer()`, `get_session()`, `get_active_session()`, `get_events_after()` — same signatures |
-| `SessionInfo` (most fields) | `session_id`, `command`, `arguments`, `started_at`, `status`, `event_queue`, `event_buffer`, `event_counter`, `pending_question`, `finished_at`, `output_files`, `error_message`, `current_step`, `splunk_user` |
-| `_enqueue_event()` | Unchanged — HEC dual-write, event construction, buffering |
-| `format_sse()` | Unchanged — RFC 8895 SSE framing |
-| `_cleanup()` | Minor: clear `sdk_task` instead of terminating `process` |
-| `router.py` | All endpoints unchanged except `/ui/answer` body type evolves |
-| `introspect.py` | Unchanged — also extended to extract markdown body for `system_prompt` |
-| `interview.py` | Unchanged — direct AsyncAnthropic call |
-| `main.py` | Minor: remove `asyncio.subprocess` import; add `claude_agent_sdk` import |
+| Component | Responsibility | Key File:Line |
+|-----------|---------------|---------------|
+| `parseDashboardPath()` | Parse `apps/<app>/dashboards/<name>--<theme>--v<N>--<hash>.json` into structured parts | `lib/splunk.ts:152` |
+| `_FILE_PATH_RE` | Regex that extracts file paths from agent result text | `session.py:93` |
+| `/ui/context` endpoint | Scans `project_root/apps/` for app dirs with `dashboards/` subdirs; returns `{apps, indexes, dashboards}` | `router.py:186` |
+| `/ui/deploy` endpoint | Validates `json_file` starts with `"apps/"`, reads companion `.xml`, POSTs to Splunk REST | `router.py:383` |
+| `DeployButton` | Calls `/ui/deploy`, extracts app via `parts.indexOf('apps')` | `DeployButton.tsx:21-26` |
+| `DashboardFilePicker` | Groups `dashboardList` from workflowStore by `parts[1]` (app name after "apps/") | `DashboardFilePicker.tsx:28-30` |
+| `useWorkflowSSE` | On `complete` event: extracts `output_files`, calls `parseDashboardPath`, saves `BuildRecord` | `useWorkflowSSE.ts:243-269` |
+| `OutputCard` | Renders file list, Deploy button, View in Splunk link using `/app/<app>/<view>` | `OutputCard.tsx:72-73` |
+| `BuildDetailPopup` | Renders build metadata, uses `/en-US/app/<app>/<view>` | `BuildDetailPopup.tsx:66` |
+| `BuildsSection` | Fetches `/ui/builds`, renders filterable/sortable table | `BuildsSection.tsx:37` |
+| `workflowStore` | Holds `appList`, `dashboardList`, `selectedApp`, `selectedDashboard`, `outputFiles` | `workflowStore.ts` |
+| `BuildRecord` | Pydantic model (gateway) and TypeScript interface (UI) — must stay in sync | `router.py:92`, `splunk.ts:123` |
 
 ---
 
-## New SSE Event Schema
+## Rename: `apps/` to `projects/` — Full Touch Point Map
 
-The SDK provides structured lifecycle events that eliminate heuristic step detection. New event types are added; existing types are preserved for backward compatibility.
+The rename is filesystem + string references only. `apps_source/` is Splunk app source code and must not be renamed.
 
-### Existing Event Types (Preserved, May Gain Fields)
+### Files with Hardcoded `"apps/"` Strings
 
-| Event Type | Shape Change |
-|------------|-------------|
-| `progress` | Gains `agent: str | null` field — which subagent emitted the text |
-| `tool_use` | **Renamed** to `tool_start` (new name); old `tool_use` name kept as alias during transition |
-| `question` | Unchanged |
-| `complete` | Gains `tokens_in`, `tokens_out`, `cost_usd`, `duration_ms` from `ResultMessage` |
-| `error` | Unchanged |
-| `heartbeat` | Unchanged |
+**Gateway — Python**
 
-### New Event Types
+| File | Line | Current | New |
+|------|------|---------|-----|
+| `agent-gateway/src/ui/session.py` | 93 | `r"apps/[^\s]+/dashboards/[^\s]+"` | `r"projects/[^\s]+/dashboards/[^\s]+"` |
+| `agent-gateway/src/ui/router.py` | 87, 102 | docstring comments mentioning `"apps/..."` | Update to `"projects/..."` |
+| `agent-gateway/src/ui/router.py` | 199-201 | `apps_dir = project_root / "apps"` | `projects_dir = project_root / "projects"` |
+| `agent-gateway/src/ui/router.py` | 224-231 | iterates `apps_dir`, emits `f"apps/{app_child.name}/..."` | Use `projects_dir`, emit `f"projects/{...}"` |
+| `agent-gateway/src/ui/router.py` | 391, 402, 405 | `json_path.startswith("apps/")` security guard | `json_path.startswith("projects/")` |
+
+**Frontend — TypeScript**
+
+| File | Line | Current | New |
+|------|------|---------|-----|
+| `lib/splunk.ts` | 142, 145 | JSDoc comments `apps/{app}/dashboards/` | Update to `projects/` |
+| `lib/splunk.ts` | 163-165 | `parts.indexOf('apps')` | `parts.indexOf('projects')` |
+| `components/dashboard/forms/DashboardFilePicker.tsx` | 26, 35 | JSDoc comments `apps/Splunk_Ninja/dashboards/` | Update comment |
+| `components/workflow/DeployButton.tsx` | 22, 25-26 | `parts.indexOf('apps')` | `parts.indexOf('projects')` |
+
+Note: `DashboardFilePicker.tsx:29` uses `parts[1]` (index-based, not name-based) so it continues to work without change.
+
+**CLAUDE.md** (~15 occurrences of `apps/<app>/`) — documentation only, update all to `projects/<app>/`
+
+**Claude command files** — these are the prompts the AI uses; they must be updated or the agent will write files to the wrong path:
+
+| File | Occurrences |
+|------|------------|
+| `.claude/commands/dash/studio/create.md` | ~12 — `apps/<APP_NAME>/dashboards/`, `apps/<APP_NAME>/plans/`, `apps/<APP_NAME>/themes/` |
+| `.claude/commands/dash/studio/update.md` | 1 — `apps/<app>/dashboards/` |
+| `.claude/commands/dash/studio/deploy.md` | 1 — `apps/<app>/dashboards/` |
+| `.claude/commands/dash/studio/review.md` | ~6 — `apps/*/dashboards/`, `apps/<APP>/reviews/` |
+| `.claude/commands/dash/studio/theme.md` | 1 — `apps/<app>/dashboards/` |
+| `.claude/commands/dash/studio/theme/create.md` | 1 — `apps/search/dashboards/` |
+
+**Deploy script**
+
+| File | Line | Change |
+|------|------|--------|
+| `scripts/deploy-dashboard.sh` | 40-41, 54 | Update example paths and comment from `apps/` to `projects/` |
+
+**Filesystem — the rename itself**
+
+```bash
+mv /opt/projects/splunk-ninja/apps /opt/projects/splunk-ninja/projects
+```
+
+**KV Store migration concern:** Existing `ninja_dashboard_builds` records store `file_path` values beginning with `"apps/"`. After rename, new records will have `"projects/"`. `parseDashboardPath` must handle both prefixes, or old Build popup links will break. Add a fallback: `parts.indexOf('apps') !== -1 ? parts.indexOf('apps') : parts.indexOf('projects')`.
+
+---
+
+## Dashboard Sync: Gateway to Splunk SH
+
+**Current state:** Built dashboards land in `projects/<APP>/dashboards/*.xml`. Splunk SH has `/opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views/` with only 2 manually-deployed files. There is no automatic sync — user must click Deploy in OutputCard.
+
+**The existing `/ui/deploy` endpoint** already handles the push correctly (reads XML, POSTs to Splunk REST, returns `{status, url}`). What is missing is surface area to trigger it from the Builds section.
+
+**Recommended sync approach (KV-based, simpler):**
+
+Track deploy status in KV Store rather than polling Splunk REST on every load.
+
+1. Add `deployed_at: str = ""` to `BuildRecord` Pydantic model and TypeScript interface
+2. When `/ui/deploy` succeeds, call `POST /ui/builds` with the matching `hash_id` to upsert `deployed_at = now`
+3. `BuildsSection` shows a "Not deployed" badge when `deployed_at` is empty, "Deploy" button on hover
+
+```
+BuildsSection mounts
+    ↓ GET /ui/builds (existing)
+    ↓ Each record has deployed_at field (empty = not synced)
+    ↓
+User clicks "Deploy" on a row → POST /ui/deploy {json_file, app, dashboard_name}
+    ↓ Gateway: reads projects/<APP>/dashboards/<name>.xml
+    ↓          POSTs to Splunk REST
+    ↓ Returns {status: "deployed", url: "/en-US/app/<APP>/<name>"}
+    ↓
+Frontend: upsert BuildRecord with deployed_at = now via POST /ui/builds
+    ↓ Row shows green "Deployed" badge
+```
+
+**Alternative (REST polling, more accurate):** `GET /ui/sync/status` endpoint that compares `projects/*/dashboards/*.xml` against Splunk REST `GET /data/ui/views`. More accurate but adds Splunk REST latency on every load.
+
+---
+
+## Build Completion: Replace OutputCard with BuildStatsCard
+
+**What the `complete` SSE event currently carries** (confirmed in `session.py:484-496`):
+
+```python
+{
+    "output_files": ["projects/.../foo.json", "projects/.../foo.xml"],
+    "result": "<full agent result text>",
+    "step": "Validator",
+    "usage": {
+        "model": "claude-opus-4-5",
+        "input_tokens": 45230,
+        "output_tokens": 8102,
+        "cost_usd": 0.1834,
+        "duration_ms": 184200
+    }
+}
+```
+
+`useWorkflowSSE.ts:232` calls `completeSession(event.output_files)` — usage is extracted separately for `saveBuildRecord` but not stored in `workflowStore`.
+
+**Touch points for BuildStatsCard:**
+
+| File | Change |
+|------|--------|
+| `stores/workflowStore.ts` | Add `buildUsage: UsageStats \| null` to state; update `completeSession(files, usage?)` signature |
+| `hooks/useWorkflowSSE.ts:231-232` | Pass `(event as ...).usage` as second arg to `completeSession` |
+| `components/workflow/OutputCard.tsx` | Replace or augment: show stats card (tokens, cost, duration, model) + Deploy button + View link |
+| `views/DashboardsView.tsx:397` | No change to render point — just the component rendered changes |
+
+---
+
+## View in Splunk Link — Bug
+
+**Bug location:** `components/workflow/OutputCard.tsx:73`
 
 ```typescript
-// agent_start — a named subagent began executing (Agent tool invoked)
-{
-  id: number,
-  type: "agent_start",
-  session_id: string,
-  ts: number,
-  step: string,          // canonical pipeline step name
-  agent: string,         // subagent name, e.g. "Dashboard Builder"
-  tool_use_id: string,   // Agent tool invocation ID (parent_tool_use_id for child msgs)
-}
-
-// agent_complete — a named subagent finished (ToolResultBlock for Agent tool)
-{
-  id: number,
-  type: "agent_complete",
-  session_id: string,
-  ts: number,
-  step: string,
-  agent: string,
-  tool_use_id: string,
-  summary: string,       // first 200 chars of agent result
-}
-
-// tool_start — a tool invocation began
-{
-  id: number,
-  type: "tool_start",
-  session_id: string,
-  ts: number,
-  step: string | null,
-  tool: string,           // "Bash", "Read", "Write", etc.
-  input: string,          // str(block.input)[:200]
-  tool_use_id: string,
-  parent_tool_use_id: string | null,   // which subagent owns this tool call
-}
-
-// tool_end — a tool invocation completed
-{
-  id: number,
-  type: "tool_end",
-  session_id: string,
-  ts: number,
-  step: string | null,
-  tool: string,
-  tool_use_id: string,
-  output: string,         // str(result_content)[:200]
-  is_error: boolean,
-}
+const splunkUrl = `/app/${app}/${viewName}`  // WRONG — missing /en-US/
 ```
 
-### React Frontend Impact
+**Correct pattern** (as used in `BuildDetailPopup.tsx:66`):
 
-The `useWorkflowSSE` hook must handle the new event types. The PipelineDAG can now transition nodes based on `agent_start` / `agent_complete` events with zero heuristics.
+```typescript
+const splunkUrl = `/en-US/app/${app}/${viewName}`  // CORRECT
+```
 
-| Old heuristic | New deterministic source |
-|---------------|--------------------------|
-| `step` keyword in `progress.message` | `agent_start.step` (from `SUBAGENT_TO_STEP[block.input.subagent_type]`) |
-| Script name in `tool_use.input` | `tool_start.tool == "Bash"` + `tool_start.step` already set |
-| Tool name in `tool_use.tool` | `tool_start.tool` — same field, always accurate |
+Inside Splunk Web, all app links require the `/en-US/` locale prefix. Without it the browser resolves relative to the current URL and breaks.
+
+**Second issue:** The `app` extracted from `parseDashboardPath` is the workspace project directory name (e.g., `"prospera"`). The Splunk link should use `splunk_app_target` from the `BuildRecord` if available, since that is the actual Splunk app the dashboard was deployed to. `OutputCard` does not have the `BuildRecord` at render time — it only has `output_files`. Options:
+
+1. Pass `splunkAppTarget` as a prop to `OutputCard` (requires the BuildRecord hash to be resolved before render)
+2. Infer from the file path — since all current projects deploy to `Splunk_Ninja`, this is acceptable for v2.3
+3. After deploy succeeds, `DeployButton` gets the URL back from the gateway — use that URL as the "View" link instead of constructing it locally
+
+Option 3 is cleanest: the Deploy button already receives `{url}` from `/ui/deploy`, and `DeployButton` already calls `setDeployUrlInStore(url)`. The `OutputCard` can read `deployUrl` from `workflowStore` for the "View in Splunk" link, avoiding path construction entirely.
 
 ---
 
-## Key SDK Mechanics (Verified from Official Docs)
+## Final Prompt Storage
 
-### Agent SDK Architecture
+**Current state:** `useWorkflowSSE.ts:257` stores `argumentInput.slice(0, 200)` as `prompt_summary`. This is the final argument string sent to the agent (post-interview if interview ran).
 
-The Agent SDK (`claude-agent-sdk`, pip installable) is a programmatic wrapper around the Claude Code CLI — it spawns the CLI internally, not the raw Anthropic Messages API. This means:
+**Finding:** The final prompt is already correctly captured. `setArguments(args)` in `handleRun` stores the refined + flagged prompt string before the session starts, and `argumentInput` from the store is what gets saved.
 
-- The same `.claude/agents/*.md` agent files the CLI reads are available to the SDK
-- `setting_sources=["project"]` tells the SDK to load `.mcp.json`, `CLAUDE.md`, and `.claude/agents/*.md` automatically — this is the path of least resistance
-- The SDK emits typed Python objects; the raw subprocess stdout is not accessible to the caller
+**The one gap:** The truncation to 200 chars. For prompts built by the interview overlay, the refined prompt may be longer and meaningful beyond 200 chars.
 
-### can_use_tool + PreToolUse Hook Requirement
+**Touch points to store full prompt:**
 
-**Critical:** In Python, `can_use_tool` requires a `PreToolUse` hook returning `{"continue_": True}` to keep the stream open. Without this hook, the stream closes before the callback fires. This is a confirmed SDK quirk, not optional.
-
-```python
-async def _dummy_hook(input_data, tool_use_id, context):
-    return {"continue_": True}
-
-options = ClaudeAgentOptions(
-    can_use_tool=_qa_handler,
-    hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])]},
-)
-```
-
-### AskUserQuestion Answer Format
-
-When `can_use_tool` is called for `AskUserQuestion`, the `input_data` contains:
-
-```json
-{
-  "questions": [
-    {
-      "question": "Which index should I use?",
-      "header": "Index",
-      "options": [{"label": "main", "description": "Main index"}, ...],
-      "multiSelect": false
-    }
-  ]
-}
-```
-
-The callback must return `PermissionResultAllow` with:
-
-```python
-PermissionResultAllow(updated_input={
-    "questions": input_data["questions"],   # pass through original
-    "answers": {
-        "Which index should I use?": "main",   # question.text → selected label
-    }
-})
-```
-
-This is **different** from the current `inject_answer` which takes a single `answer: str`. The `POST /ui/answer` endpoint body must evolve: `answer: str` → `answers: dict[str, str]`. This is the only breaking change to the REST API.
-
-### Subagent Attribution via parent_tool_use_id
-
-Messages emitted from within a subagent's execution have `message.parent_tool_use_id` set to the `id` of the `Agent` tool_use block that spawned the subagent. This allows:
-
-1. Accurate step attribution: map `parent_tool_use_id → subagent name` via `session.active_agents: dict[str, str]` (key: tool_use_id, value: agent name)
-2. Structured `agent_complete` events when a `ToolResultBlock` with `tool_use_id` matching a known Agent invocation arrives in a `UserMessage`
-
-### Agent Definitions from Markdown Files
-
-The programmatic `agents={}` parameter in `ClaudeAgentOptions` accepts `AgentDefinition` objects with `description`, `prompt`, `tools`, and `model`. These map directly to the YAML frontmatter + body of `.claude/agents/*.md` files.
-
-The existing `introspect.py` parser already extracts the frontmatter. It needs a one-line extension to also return the body (everything after the closing `---`):
-
-```python
-fm_match = re.match(r"^---\n(.*?)\n---\n(.*)", content, re.DOTALL)
-frontmatter_text, body = fm_match.group(1), fm_match.group(2).strip()
-```
-
-The `body` becomes `AgentDefinition.prompt`. The markdown `tools:` list in frontmatter (multi-line YAML array) becomes `AgentDefinition.tools`. The `model:` value becomes `AgentDefinition.model`.
-
-**Important:** When `setting_sources=["project"]` is set, the SDK loads `.claude/agents/*.md` files automatically. Programmatically passing `agents={}` takes precedence over filesystem-based agents with the same name. Either approach works — setting_sources is simpler; explicit `agents={}` gives more control.
-
-### Cancellation
-
-The `ClaudeSDKClient.interrupt()` method handles mid-stream cancellation for the stateful client. For the `query()` function (which the migration uses), cancellation is via `asyncio.Task.cancel()`:
-
-```python
-# In _run_agent_task: store task reference
-session.sdk_task = asyncio.current_task()
-
-# In cancel_session():
-if session.sdk_task and not session.sdk_task.done():
-    session.sdk_task.cancel()
-# Also resolve any pending Q&A future to unblock can_use_tool
-if session.qa_future and not session.qa_future.done():
-    session.qa_future.cancel()
-```
+| File | Change |
+|------|--------|
+| `agent-gateway/src/ui/router.py:BuildRecord` | Add `final_prompt: str = ""` field |
+| `apps_source/.../lib/splunk.ts:BuildRecord` | Add `final_prompt?: string` to interface |
+| `hooks/useWorkflowSSE.ts:257` | Set `final_prompt: argumentInput` (no slice) alongside truncated `prompt_summary` |
+| `components/dashboard/BuildDetailPopup.tsx` | Show `final_prompt` in metadata panel when present |
 
 ---
 
-## Data Flow: Complete Session Lifecycle
+## Data Flow Summary
 
-### Happy Path
-
-```
-POST /ui/run { command: "dash:studio:create", arguments: "...", splunk_user: "admin" }
-    │
-    ▼
-create_session() → session = SessionInfo(session_id=uuid, ...)
-asyncio.create_task(_run_agent_task(session, project_root))
-→ returns { session_id, status: "running" }
-
-─── background task ──────────────────────────────────────────────────
-_run_agent_task:
-  1. Load system_prompt from command → agent markdown mapping
-  2. Load subagent definitions from .claude/agents/*.md
-  3. Build ClaudeAgentOptions with can_use_tool=_make_qa_handler(session)
-  4. call query(prompt="/<command> <args>", options=options)
-
-  SDK emits AssistantMessage { content: [ToolUseBlock(name="Agent", input={subagent_type: "Dashboard Builder", ...})], ... }
-    → _route_sdk_message → "agent_start" event { step: "Builder", agent: "Dashboard Builder", tool_use_id: "tu_xxx" }
-    → session.current_step = "Builder"
-    → session.active_agents["tu_xxx"] = "Dashboard Builder"
-
-  SDK emits AssistantMessage { parent_tool_use_id: "tu_xxx", content: [ToolUseBlock(name="Bash", ...)] }
-    → _route_sdk_message → "tool_start" event { step: "Builder", tool: "Bash", tool_use_id: "tu_yyy" }
-    → session.pending_tools["tu_yyy"] = "Bash"
-
-  SDK emits UserMessage { content: [ToolResultBlock(tool_use_id: "tu_yyy", content: "...output...")] }
-    → _route_sdk_message → "tool_end" event { tool: "Bash", tool_use_id: "tu_yyy", output: "...", is_error: false }
-    → pop session.pending_tools["tu_yyy"]
-
-  ... more tool_start/tool_end cycles ...
-
-  SDK emits UserMessage { content: [ToolResultBlock(tool_use_id: "tu_xxx", content: "...agent result...")] }
-    → "tu_xxx" found in session.active_agents → "agent_complete" event { step: "Builder", agent: "Dashboard Builder" }
-    → pop session.active_agents["tu_xxx"]
-
-  ... more agent_start/agent_complete cycles (Optimizer, Viz Tuner, Theme Builder, Validator) ...
-
-  SDK emits ResultMessage { is_error: false, result: "...", total_cost_usd: 0.12, duration_ms: 45000, usage: {...} }
-    → _route_sdk_message → "complete" event { output_files: [...], tokens_in: ..., tokens_out: ..., cost_usd: ..., duration_ms: ... }
-    → session.status = COMPLETE
-
-─── client SSE stream ────────────────────────────────────────────────
-GET /ui/stream/{session_id}
-    event_generator() awaits event_queue.get()
-    yields format_sse(event) for each event above
-    terminates when event.type == "complete" or "error"
-```
-
-### Q&A Suspension/Resume
+### Complete Build Flow (after rename)
 
 ```
-SDK calls AskUserQuestion tool
-    │
-    ▼
-can_use_tool callback fires (inside SDK's async generator, blocks the loop)
-    │  session.status = PAUSED_FOR_QUESTION
-    │  session.qa_future = asyncio.Future()
-    │  await _enqueue_event(session, "question", { questions: [...] })
-    │  answer_dict = await session.qa_future     ← SDK loop suspended here
-    ▼
-SSE "question" event → React UI → question overlay shown
-
-User submits answers
-POST /ui/answer/{session_id} { tool_use_id: "...", answers: {"Q?": "Option A"} }
-    │
-    ▼
-inject_answer() → session.qa_future.set_result(answers)
-
-can_use_tool callback resumes
-    │  session.status = RUNNING
-    │  return PermissionResultAllow(updated_input={ questions, answers })
-    ▼
-SDK passes answers to Claude → agent loop continues
+CreateWizard submits
+    ↓ handleRun(command, args)  — args includes --app, --theme flags
+DashboardsView: setArguments(args), POST /ui/run
+    ↓ Gateway: session.arguments = args
+    ↓ Agent writes: projects/<APP>/dashboards/<name>--<theme>--v<N>--<hash>.json + .xml
+    ↓
+complete SSE event: {output_files: ["projects/..."], usage: {...}}
+    ↓
+useWorkflowSSE:
+    → completeSession(output_files, usage)
+    → parseDashboardPath("projects/<APP>/dashboards/...") → {app, dashboardName, theme, version, hash}
+    → saveBuildRecord({..., file_path: "projects/..."})  → POST /ui/builds → KV Store
+    ↓
+BuildStatsCard: show usage stats + Deploy button (uses file_path)
+    → POST /ui/deploy {json_file: "projects/<APP>/dashboards/..."}
+    → Gateway validates startswith("projects/"), reads XML, POSTs Splunk REST
+    → Returns {status: "deployed", url: "/en-US/app/<APP>/<view>"}
+    → "View in Splunk" link uses gateway-returned url (no local construction)
 ```
-
----
-
-## Recommended File Structure After Migration
-
-```
-agent-gateway/src/ui/
-├── session.py              # REWRITTEN — SDK query, typed event routing
-│   ├── WorkflowSessionManager    # unchanged public interface
-│   ├── SessionInfo               # process field removed, qa_future/sdk_task/pending_tools added
-│   ├── _run_agent_task()         # now calls claude_agent_sdk.query()
-│   ├── _route_sdk_message()      # NEW — typed message → SSE event routing
-│   ├── _make_qa_handler()        # NEW — factory for can_use_tool callback
-│   ├── _dummy_hook()             # NEW — required SDK PreToolUse workaround
-│   ├── _load_agent_system_prompt()  # NEW — reads markdown body
-│   ├── _load_subagent_definitions() # NEW — builds AgentDefinition dict
-│   ├── _load_mcp_config()           # NEW — reads .mcp.json
-│   ├── _enqueue_event()          # unchanged
-│   ├── format_sse()              # unchanged
-│   └── _cleanup()                # minor: clear sdk_task not process
-│
-├── router.py               # MINOR CHANGE — /ui/answer body type change
-├── introspect.py           # MINOR CHANGE — also return markdown body
-├── interview.py            # UNCHANGED
-└── __init__.py             # UNCHANGED
-```
-
----
-
-## Architectural Patterns
-
-### Pattern 1: asyncio.Future as Q&A Bridge
-
-**What:** Use `asyncio.Future` to bridge the HTTP answer endpoint and the SDK `can_use_tool` async callback. The callback `await`s the future; the route handler resolves it.
-
-**When to use:** Any time the SDK suspends execution waiting for external input. The Future is the correct primitive — it is awaitable, cancellable, and works with asyncio.Task cancellation.
-
-**Trade-offs:** Cleaner than the old `asyncio.Event` + stdin write pattern. The Future is owned by the session and cancelled automatically when `cancel_session()` runs.
-
-### Pattern 2: parent_tool_use_id for Step Attribution
-
-**What:** Build `session.active_agents: dict[str, str]` mapping `Agent tool_use_id → subagent name`. Messages with `parent_tool_use_id` are attributed to the corresponding pipeline step without any text scanning.
-
-**When to use:** Every `_route_sdk_message` call for step attribution. Replace all of `SUBAGENT_TO_STEP` text scanning.
-
-**Trade-offs:** Requires tracking active_agents in session state. More code but 100% accurate — no false positives from an agent mentioning another agent's name in text.
-
-### Pattern 3: setting_sources=["project"] for MCP + Agent Auto-Load
-
-**What:** Set `setting_sources=["project"]` in `ClaudeAgentOptions`. The SDK reads `.mcp.json`, `CLAUDE.md`, and `.claude/agents/*.md` automatically. No manual MCP config loading required.
-
-**When to use:** Simplest integration path. Use when the project-level configuration is already correct and no runtime overrides are needed.
-
-**Trade-offs:** Gives up control over which agent files are loaded. Programmatic `agents={}` overrides filesystem-based agents of the same name — can mix both approaches.
 
 ---
 
 ## Anti-Patterns
 
-### Anti-Pattern 1: Reusing _route_stream_json_line with SDK Output
+### Anti-Pattern 1: Renaming `apps_source/` alongside `apps/`
 
-**What people do:** Try to parse SDK output as stream-json to avoid rewriting the routing logic.
+`apps_source/` contains Splunk app source (React code, Python binaries). It is not generated artifacts. Renaming would cascade into npm build config, Mako templates, setup scripts. Only `apps/` → `projects/`.
 
-**Why it's wrong:** The SDK wraps the CLI process; its stdout is not exposed to the caller. The SDK provides typed Python dataclasses via `async for message in query(...)`. There is no stream-json bytestream to parse.
+### Anti-Pattern 2: Using path-parsed `app` for Splunk links without fallback
 
-**Do this instead:** Delete `_route_stream_json_line` entirely. Write `_route_sdk_message` that uses `isinstance` checks on typed SDK objects.
+`parseDashboardPath("projects/prospera/dashboards/foo.json").app` returns `"prospera"`. If `prospera` was never deployed to Splunk, the link 404s. Prefer `build.splunk_app_target` from KV, or use the gateway-returned deploy URL.
 
-### Anti-Pattern 2: Preserving the stdin inject_answer Mechanism
+### Anti-Pattern 3: Polling Splunk REST on every BuildsSection mount for sync status
 
-**What people do:** Keep `session.process`, keep `session.qa_event`, and write tool_result JSON to some stdin equivalent.
+Calling `GET /data/ui/views` per dashboard per load creates unnecessary Splunk REST traffic. Use KV Store `deployed_at` field instead — set it on successful deploy, read it on list load.
 
-**Why it's wrong:** The SDK has no user-accessible stdin. The SDK manages its internal process I/O. Attempting to replicate the subprocess stdin protocol against the SDK will corrupt agent state.
+### Anti-Pattern 4: Not updating `_FILE_PATH_RE` before renaming the directory
 
-**Do this instead:** Use `can_use_tool` callback. It naturally suspends the SDK's agent loop and resumes it when the async coroutine returns `PermissionResultAllow`. Bridge to HTTP via `asyncio.Future`.
+`session.py:93` will stop extracting output file paths from agent result text the moment the agent writes to `projects/` instead of `apps/`. The SSE `complete` event will have an empty `output_files` list. Update the regex in the same commit as the directory rename.
 
-### Anti-Pattern 3: Conflating System Prompt with the Slash Command Prompt
+### Anti-Pattern 5: Path traversal validation string mismatch after rename
 
-**What people do:** `system_prompt=f"/{session.command} {session.arguments}"` — passing the invocation as the system prompt.
+`router.py:402` rejects any `json_file` that doesn't start with `"apps/"`. After rename, all deploy requests from the UI will be rejected with HTTP 400. Update to `"projects/"` before deploying the rename.
 
-**Why it's wrong:** The system prompt sets the agent's identity and rules (loaded from the markdown file). The slash command invocation is the user-turn `prompt` argument. Conflating them means Claude has no persistent instruction set beyond one command.
+### Anti-Pattern 6: KV Store `file_path` values becoming stale after rename
 
-**Do this instead:** `system_prompt` = markdown file body, `prompt` = `f"/{session.command} {session.arguments}"`.
-
-### Anti-Pattern 4: Skipping the dummy PreToolUse Hook
-
-**What people do:** Set `can_use_tool` without the `PreToolUse` hook, observe that Q&A works in simple test cases, deploy to production.
-
-**Why it's wrong:** The SDK closes the stream before the `can_use_tool` callback fires unless a `PreToolUse` hook with `{"continue_": True}` is registered. This is documented SDK behavior. Omitting it causes intermittent Q&A failures that are hard to reproduce.
-
-**Do this instead:** Always include the dummy hook when using `can_use_tool`:
-```python
-hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[_dummy_hook])]}
-```
-
-### Anti-Pattern 5: Blocking the FastAPI Event Loop in _run_agent_task
-
-**What people do:** Call `async for message in query(...)` directly in the route handler.
-
-**Why it's wrong:** Dashboard builds take 60-300 seconds. Awaiting completion in the route handler blocks the event loop from servicing SSE events to the client.
-
-**Do this instead:** Preserve the existing `asyncio.create_task(_run_agent_task(...))` pattern. The background task runs concurrently with the SSE generator.
-
-### Anti-Pattern 6: Passing answer as str Instead of dict[str, str]
-
-**What people do:** Keep `AnswerRequest.answer: str` and pass the raw string as a single answer to all questions.
-
-**Why it's wrong:** The SDK's AskUserQuestion `updated_input` must include an `answers: dict` mapping each question's text to the selected option label. A bare string is not valid — the SDK passes it to Claude as-is and Claude will be confused by malformed input.
-
-**Do this instead:** Update `AnswerRequest` to `answers: dict[str, str]` and update the React frontend to POST a dict. The `can_use_tool` callback returns `PermissionResultAllow(updated_input={"questions": [...], "answers": answer_dict})`.
-
----
-
-## Breaking Changes Summary
-
-| Surface | Old | New | Impact |
-|---------|-----|-----|--------|
-| `POST /ui/answer` body | `{ tool_use_id: str, answer: str }` | `{ tool_use_id: str, answers: dict[str, str] }` | React QuestionForm must send `answers` dict |
-| SSE event type `tool_use` | `{ type: "tool_use", tool: str, input: str, step: str }` | Preserved as alias; new canonical name is `tool_start` | Frontend handles both during transition |
-| SSE `complete` event | `{ output_files, result, step }` | Gains `tokens_in, tokens_out, cost_usd, duration_ms` | Additive — frontend ignores unknown fields |
-| Session cancellation | `session.process.terminate()` | `session.sdk_task.cancel()` | Internal only — no external API change |
+Existing records in `ninja_dashboard_builds` have `file_path = "apps/..."`. After rename, new records have `"projects/..."`. `parseDashboardPath` must handle both prefixes. Make `indexOf` check both: `const idx = parts.indexOf('projects') !== -1 ? parts.indexOf('projects') : parts.indexOf('apps')`.
 
 ---
 
 ## Integration Points
 
-### MCP Configuration
+### External Services
 
-The existing Splunk MCP servers configured in `.mcp.json` at the project root must be available to the SDK. Two options:
+| Service | Integration | Notes |
+|---------|-------------|-------|
+| Splunk KV Store | Direct REST via `/en-US/splunkd/__raw/...` from browser; via httpx from gateway | `ninja_dashboard_builds`, `ninja_gateway_connections`, `ninja_workflow_runs` |
+| Splunk REST API | httpx async POST from gateway `/ui/deploy` | `POST /servicesNS/nobody/<app>/data/ui/views` |
+| Splunk HEC | Async dual-write from `session.py` | `_enqueue_event` fires-and-forgets to HEC |
+| Claude Agent SDK | `ClaudeSDKClient` with `cwd=project_root` | Path written to by agents is relative to `cwd` |
 
-1. **Automatic (recommended):** `setting_sources=["project"]` — SDK reads `.mcp.json` automatically. No code change required.
-2. **Explicit:** Read `.mcp.json`, pass `mcp_servers=config["mcpServers"]` to `ClaudeAgentOptions`. More control but requires keeping in sync with `.mcp.json`.
+### Internal Boundaries
 
-### Agent Markdown → AgentDefinition Mapping
-
-The command-to-agent mapping must be defined. The current code uses `SUBAGENT_TO_STEP` to map agent display names to pipeline steps. For the SDK, the `agents={}` dict keys become the subagent names Claude can invoke. These keys must match what the `.claude/commands/dash/studio/*.md` command files instruct Claude to invoke.
-
-The command files reference agent names like "Dashboard Builder", "Dashboard Optimizer", etc. The `agents={}` dict must use these same names as keys:
-
-```python
-agents = {
-    "Dashboard Builder":   AgentDefinition(prompt=builder_body, tools=[...], model="opus"),
-    "Dashboard Optimizer": AgentDefinition(prompt=optimizer_body, tools=[...], model="sonnet"),
-    "Dashboard Viz Tuner": AgentDefinition(prompt=tuner_body, tools=[...], model="sonnet"),
-    "Theme Builder":       AgentDefinition(prompt=theme_body, tools=[...], model="sonnet"),
-    "Dashboard Validator": AgentDefinition(prompt=validator_body, tools=[...]),
-    "Dashboard Deploy":    AgentDefinition(prompt=deploy_body, tools=[...]),
-}
-```
-
-### System Prompt for the Orchestrator Agent
-
-When the user runs `dash:studio:create`, the top-level Claude instance needs a system prompt. The command file (`.claude/commands/dash/studio/create.md`) contains orchestration instructions. Two options:
-
-1. Load `create.md` as the system_prompt — it tells Claude to invoke subagents in the correct order.
-2. Load a dedicated orchestrator agent markdown (if one exists or is created).
-
-The existing create.md is the most natural choice for the top-level system prompt since it already describes the full pipeline orchestration.
+| Boundary | Communication | Notes |
+|----------|---------------|-------|
+| Frontend ↔ Gateway | HTTPS + Bearer token; SSE for stream | EventSource uses `?token=` query param (no custom headers) |
+| Gateway ↔ Agent SDK | Subprocess via `ClaudeSDKClient` | `project_root` as `cwd` — agents resolve relative paths from there |
+| Gateway ↔ Splunk REST | httpx async, SSL verify=False (dev) | Credentials from `Settings.splunk` |
+| `workflowStore` ↔ components | Zustand subscribe pattern | No context providers — direct hook access |
 
 ---
 
 ## Sources
 
-- Claude Agent SDK Python reference: https://code.claude.com/docs/en/agent-sdk/python (HIGH confidence)
-- Claude Agent SDK overview: https://code.claude.com/docs/en/agent-sdk/overview (HIGH confidence)
-- Subagents guide: https://code.claude.com/docs/en/agent-sdk/subagents (HIGH confidence)
-- Handle user input / AskUserQuestion: https://code.claude.com/docs/en/agent-sdk/user-input (HIGH confidence)
-- claude-agent-sdk-python types.py: https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/types.py (HIGH confidence)
-- claude-agent-sdk-python streaming_mode.py: https://github.com/anthropics/claude-agent-sdk-python/blob/main/examples/streaming_mode.py (HIGH confidence)
-- Live source analysis: agent-gateway/src/ui/session.py, router.py, main.py, introspect.py (HIGH confidence)
+- Direct code inspection (no inference): `agent-gateway/src/ui/session.py`, `agent-gateway/src/ui/router.py`, `agent-gateway/src/main.py`
+- Direct code inspection: `apps_source/Splunk_Ninja/ui-src/src/lib/splunk.ts`, `stores/workflowStore.ts`, `hooks/useWorkflowSSE.ts`
+- Direct code inspection: `components/workflow/OutputCard.tsx`, `DeployButton.tsx`, `forms/DashboardFilePicker.tsx`
+- Direct code inspection: `components/dashboard/BuildDetailPopup.tsx`, `BuildsSection.tsx`, `views/DashboardsView.tsx`
+- Filesystem inspection: `ls apps/` (3 subdirs: Splunk_Ninja, prospera, test), `ls /opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views/` (2 activity files)
+- `.planning/PROJECT.md` — v2.3 milestone requirements
 
 ---
-*Architecture research for: v2.0 Agent SDK Migration — replacing CLI subprocess with claude-agent-sdk*
+*Architecture research for: Splunk Ninja UI v2.3 — Projects, Sync, Live Preview & Polish*
 *Researched: 2026-04-13*
