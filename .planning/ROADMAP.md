@@ -161,7 +161,10 @@ Plans:
   2. At least one `context_usage` event is emitted per session, containing `context_used_tokens`, `context_max_tokens`, and `utilization_pct` — context window pressure is queryable over time
   3. Log output from all five gateway modules (router, interview, introspect, session, main) appears in `sourcetype="ninja:gateway:log"` — a search for `logger="ninja.*"` returns entries from every module, not just main
   4. The Claude Agent SDK Python logger writes to HEC via the existing HECLoggingHandler — SDK-internal log messages (connection events, retries, errors) are visible in Splunk at DEBUG level
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 40-01-PLAN.md — Session lifecycle events (session_start, session_end, context_usage) to HEC
+- [ ] 40-02-PLAN.md — Wire all gateway modules and SDK logger to HECLoggingHandler
 
 ### Phase 41: Verbosity Control
 **Goal**: The SSE-to-HEC dual-write (the D-33 pattern that mirrors every SSE event to Splunk) becomes configurable and defaults to off, so HEC receives only the new structured telemetry events unless the operator explicitly enables verbose mirroring
@@ -231,6 +234,6 @@ Plans:
 | 37. Agent Communication Upgrade | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 39. Message Routing Expansion | v3.0 | 1/1 | Complete    | 2026-04-16 |
-| 40. Session Lifecycle + Gateway Logging | v3.0 | 0/0 | Not started | - |
+| 40. Session Lifecycle + Gateway Logging | v3.0 | 0/2 | Not started | - |
 | 41. Verbosity Control | v3.0 | 0/1 | Not started | - |
 | 42. UI Sub-Agent Progress | v3.0 | 0/1 | Not started | - |
