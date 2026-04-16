@@ -15,6 +15,7 @@ export interface StepState {
   status: StepStatus
   error?: string
   actionText?: string          // Last progress message for this step (drives ChatBubble)
+  subagentText?: string        // Latest sub-agent activity text (secondary to actionText)
   runningStartedAt?: number    // Date.now() when step entered 'running' (drives elapsed timer)
 }
 
@@ -133,7 +134,7 @@ export interface WorkflowState {
   startSession: (sessionId: string) => void
   appendLogLine: (line: string) => void
   appendAgentLog: (stepName: string, entry: AgentLogEntry) => void
-  updateStep: (stepName: string, status: StepStatus, error?: string, actionText?: string) => void
+  updateStep: (stepName: string, status: StepStatus, error?: string, actionText?: string, subagentText?: string) => void
   setQuestion: (q: QuestionPayload | null) => void
   completeSession: (files: string[], usage?: UsageStats | null, finalPrompt?: string | null, deployUrl?: string | null) => void
   failSession: (error: string) => void
@@ -201,7 +202,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       sessionId,
       phase: 'running',
       sessionStartedAt: Date.now(),
-      steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, runningStartedAt: undefined })),
+      steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, subagentText: undefined, runningStartedAt: undefined })),
       logLines: [],
       agentLogs: {},
       currentQuestion: null,
@@ -231,7 +232,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       }
     }),
 
-  updateStep: (stepName, status, error, actionText) =>
+  updateStep: (stepName, status, error, actionText, subagentText) =>
     set((state) => ({
       steps: state.steps.map((s) =>
         s.name === stepName
@@ -240,6 +241,11 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
               status,
               error,
               actionText: actionText ?? s.actionText,
+              subagentText: subagentText !== undefined
+                ? subagentText
+                : status !== 'running'
+                  ? undefined       // Clear subagentText when step leaves running
+                  : s.subagentText,
               runningStartedAt:
                 status === 'running' && s.status !== 'running'
                   ? Date.now()
@@ -278,7 +284,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       sessionId: null,
       selectedCommand: null,
       argumentInput: '',
-      steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, runningStartedAt: undefined })),
+      steps: INITIAL_STEPS.map((s) => ({ ...s, actionText: undefined, subagentText: undefined, runningStartedAt: undefined })),
       logLines: [],
       agentLogs: {},
       currentQuestion: null,

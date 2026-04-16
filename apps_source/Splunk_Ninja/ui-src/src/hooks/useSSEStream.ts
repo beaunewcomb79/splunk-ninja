@@ -4,6 +4,7 @@ export interface SSEEvent {
   id: number
   type: 'progress' | 'question' | 'tool_use' | 'heartbeat' | 'complete' | 'error'
       | 'agent_start' | 'agent_complete' | 'tool_start' | 'tool_end'
+      | 'subagent_progress'
   session_id: string
   ts: number
   // Type-specific fields
@@ -24,11 +25,16 @@ export interface SSEEvent {
   duration_ms?: number    // Tool execution time in ms (tool_end)
   is_error?: boolean      // Error flag (agent_complete, tool_end)
   level?: 'action' | 'detail'  // Tool importance: action = bubble-worthy, detail = nested only
+  // Sub-agent progress fields (subagent_progress events)
+  last_tool_name?: string   // Sub-agent's current tool
+  description?: string      // Sub-agent task description
+  task_id?: string          // Sub-agent task ID
 }
 
 const SSE_EVENT_TYPES = [
   'progress', 'question', 'tool_use', 'heartbeat', 'complete', 'error',
   'agent_start', 'agent_complete', 'tool_start', 'tool_end',
+  'subagent_progress',
 ] as const
 
 export function useSSEStream(

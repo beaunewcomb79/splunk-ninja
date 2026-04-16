@@ -30,6 +30,26 @@ export function formatToolBubble(tool: string, input: string): string {
   }
 }
 
+// ── Sub-agent activity formatter ──────────────────────────────────────────────
+
+/**
+ * Format a subagent_progress event into a human-readable activity string.
+ * Prefers the description if present; falls back to tool name label.
+ */
+export function formatSubagentActivity(toolName: string, description: string): string {
+  if (description) return description.slice(0, 100)
+  // Fallback: format tool name into human-readable activity
+  const toolLabels: Record<string, string> = {
+    'Read': 'reading file...',
+    'Write': 'writing file...',
+    'Edit': 'editing file...',
+    'Bash': 'running command...',
+    'Grep': 'searching...',
+    'Glob': 'finding files...',
+  }
+  return toolLabels[toolName] ?? `using ${toolName}...`
+}
+
 // ── SSE message parsers ───────────────────────────────────────────────────────
 
 /**
@@ -218,6 +238,23 @@ export function useWorkflowSSE(
               type: 'tool_end',
               message: `${event.tool ?? 'unknown'} ${event.is_error ? 'failed' : 'completed'}`,
               duration_ms: event.duration_ms ?? undefined,
+            } satisfies AgentLogEntry)
+          }
+          break
+        }
+
+        case 'subagent_progress': {
+          // Sub-agent heartbeat: update subagentText without overwriting primary actionText
+          if (event.step) {
+            const activityText = formatSubagentActivity(
+              event.last_tool_name ?? 'working',
+              event.description ?? '',
+            )
+            updateStep(event.step, 'running', undefined, undefined, activityText)
+            appendAgentLog(event.step, {
+              ts: Date.now(),
+              type: 'detail',
+              message: activityText,
             } satisfies AgentLogEntry)
           }
           break

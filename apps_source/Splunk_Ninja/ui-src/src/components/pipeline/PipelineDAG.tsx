@@ -57,7 +57,9 @@ export function PipelineDAG() {
           {(() => {
             // Calculate stagger offsets: if adjacent steps both have bubbles, push later ones down
             const BUBBLE_HEIGHT = 48  // approximate height of a chat bubble
-            const activeBubbles = steps.map((s) => s.actionText && s.status !== 'idle')
+            const activeBubbles = steps.map((s) =>
+              (s.actionText && s.status !== 'idle') || (!s.actionText && s.subagentText && s.status === 'running')
+            )
             const offsets = steps.map((_, i) => {
               // Count consecutive active bubbles before this one
               let offset = 0
@@ -83,6 +85,15 @@ export function PipelineDAG() {
                           key={`chatbubble-${step.name}-${step.actionText}`}
                           agentName={step.name}
                           message={step.actionText}
+                        />
+                      )}
+                      {!step.actionText && step.subagentText && step.status === 'running' && (
+                        <ChatBubble
+                          key={`subagent-${step.name}-${step.subagentText}`}
+                          agentName={step.name}
+                          message={step.subagentText}
+                          variant="subagent"
+                          ttl={10000}
                         />
                       )}
                     </AnimatePresence>
