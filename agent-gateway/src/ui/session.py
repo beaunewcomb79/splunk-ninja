@@ -23,6 +23,8 @@ import pathlib
 import re
 import time
 import uuid
+
+import httpx
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -36,6 +38,8 @@ from claude_agent_sdk import (
     PermissionResultAllow, PermissionResultDeny,
     HookMatcher, ToolPermissionContext,
 )
+
+from src.config import get_settings
 
 if TYPE_CHECKING:
     from src.splunk.hec import HECWriter
@@ -308,6 +312,69 @@ async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -
             logger.debug("HEC dual-write failed for event %d — continuing", event["id"])
 
 
+# ── Auto-deploy helper (SYNC-02, UX-02) ─────────────────────────────────────
+
+async def _auto_deploy_to_splunk(xml_path_relative: str, project_root: str) -> str | None:
+    """Deploy an XML dashboard to Splunk_Ninja app via REST API upsert.
+
+    Uses update-first, create-on-404 pattern to handle both new and existing views.
+
+    Args:
+        xml_path_relative: Relative path like "projects/Splunk_Ninja/dashboards/my-dash--theme--v1.xml".
+        project_root:      Absolute path to the project root.
+
+    Returns:
+        Deploy URL string (e.g., "/en-US/app/Splunk_Ninja/my-dash--theme--v1") on success,
+        or None on failure.
+    """
+    try:
+        full_path = pathlib.Path(project_root) / xml_path_relative
+        if not full_path.exists():
+            logger.warning("Auto-deploy: XML file not found: %s", full_path)
+            return None
+
+        xml_content = full_path.read_text(encoding="utf-8")
+        view_name = full_path.stem
+        app = "Splunk_Ninja"
+
+        settings = get_settings()
+        base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        auth = (settings.splunk.username, settings.splunk.password)
+
+        async with httpx.AsyncClient(verify=False) as client:
+            # Upsert: try update first (POST to named resource)
+            update_url = f"{base}/servicesNS/nobody/{app}/data/ui/views/{view_name}"
+            resp = await client.post(
+                update_url, auth=auth,
+                data={"eai:data": xml_content}, timeout=30.0,
+            )
+            if resp.status_code in (200, 201):
+                logger.info("Auto-deploy: updated view %s in %s", view_name, app)
+                return f"/en-US/app/{app}/{view_name}"
+
+            # Fallback: create new view on 404
+            if resp.status_code == 404:
+                create_url = f"{base}/servicesNS/nobody/{app}/data/ui/views"
+                resp = await client.post(
+                    create_url, auth=auth,
+                    data={"name": view_name, "eai:data": xml_content},
+                    timeout=30.0,
+                )
+                if resp.status_code in (200, 201):
+                    logger.info("Auto-deploy: created view %s in %s", view_name, app)
+                    return f"/en-US/app/{app}/{view_name}"
+
+            logger.warning(
+                "Auto-deploy: Splunk REST returned %d for view %s",
+                resp.status_code, view_name,
+            )
+            return None
+
+    except Exception:
+        logger.warning("Auto-deploy failed for %s", xml_path_relative, exc_info=True)
+        return None
+
+
 # ── System prompt resolver ────────────────────────────────────────────────────
 
 def _resolve_system_prompt(command: str, project_root: str) -> str:
@@ -341,13 +408,13 @@ def _resolve_system_prompt(command: str, project_root: str) -> str:
 
 # ── SDK message router ────────────────────────────────────────────────────────
 
-async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
+async def _route_sdk_message(message: Any, session: SessionInfo, project_root: str = "") -> None:
     """Route one typed SDK message to the appropriate SSE event.
 
     Handles:
       - AssistantMessage → iterate content blocks (TextBlock, ToolUseBlock)
       - UserMessage → skip (tool results flowing back)
-      - ResultMessage → complete or error event
+      - ResultMessage → complete or error event + auto-deploy XML files
       - StreamEvent → skip (low-level transport events)
     """
     if isinstance(message, AssistantMessage):
@@ -483,6 +550,16 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
         else:
             result_text = message.result or ""
             session.output_files = _FILE_PATH_RE.findall(result_text)
+
+            # Auto-deploy XML files to Splunk before emitting complete event (SYNC-02)
+            deploy_url: str | None = None
+            if project_root:
+                xml_files = [f for f in session.output_files if f.endswith(".xml")]
+                for xml_file in xml_files:
+                    url = await _auto_deploy_to_splunk(xml_file, project_root)
+                    if url and deploy_url is None:
+                        deploy_url = url  # keep first successful URL
+
             session.status = WorkflowStatus.COMPLETE
             await _enqueue_event(
                 session,
@@ -492,6 +569,7 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                     "result": result_text,
                     "step": session.current_step,
                     "usage": getattr(session, '_usage', None),
+                    "deploy_url": deploy_url,
                 },
             )
 
@@ -597,7 +675,7 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
             await client.query(prompt)
             # receive_response() iterates typed messages until ResultMessage terminates the stream
             async for message in client.receive_response():
-                await _route_sdk_message(message, session)
+                await _route_sdk_message(message, session, project_root=project_root)
 
         # If we exited the loop without a terminal status, mark error
         if session.status == WorkflowStatus.RUNNING:

@@ -425,29 +425,47 @@ async def deploy_dashboard(body: DeployRequest, request: Request) -> dict:
             detail=f"Could not read XML file: {exc}",
         ) from exc
 
-    # Deploy via Splunk REST API
+    # Deploy via Splunk REST API — upsert pattern (update-first, create-on-404)
     settings = get_settings()
-    splunk_url = (
+    base_url = (
         f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
         f"/servicesNS/nobody/{body.app}/data/ui/views"
     )
+    auth = (settings.splunk.username, settings.splunk.password)
 
     try:
         async with httpx.AsyncClient(verify=False) as client:
+            # Try update first: POST to named resource
+            update_url = f"{base_url}/{body.dashboard_name}"
             resp = await client.post(
-                splunk_url,
-                auth=(settings.splunk.username, settings.splunk.password),
-                data={
-                    "name": body.dashboard_name,
-                    "eai:data": xml_content,
-                },
+                update_url,
+                auth=auth,
+                data={"eai:data": xml_content},
                 timeout=30.0,
             )
-            if resp.status_code not in (200, 201):
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Splunk REST API returned {resp.status_code}: {resp.text[:500]}",
+            if resp.status_code in (200, 201):
+                dashboard_url = f"/en-US/app/{body.app}/{body.dashboard_name}"
+                return {"status": "deployed", "url": dashboard_url}
+
+            # Fallback: create new view on 404
+            if resp.status_code == 404:
+                resp = await client.post(
+                    base_url,
+                    auth=auth,
+                    data={
+                        "name": body.dashboard_name,
+                        "eai:data": xml_content,
+                    },
+                    timeout=30.0,
                 )
+                if resp.status_code in (200, 201):
+                    dashboard_url = f"/en-US/app/{body.app}/{body.dashboard_name}"
+                    return {"status": "deployed", "url": dashboard_url}
+
+            raise HTTPException(
+                status_code=500,
+                detail=f"Splunk REST API returned {resp.status_code}: {resp.text[:500]}",
+            )
     except HTTPException:
         raise
     except Exception as exc:
@@ -455,12 +473,6 @@ async def deploy_dashboard(body: DeployRequest, request: Request) -> dict:
             status_code=500,
             detail=f"Deploy failed: {exc}",
         ) from exc
-
-    dashboard_url = (
-        f"http://{settings.splunk.host}:8000"
-        f"/app/{body.app}/{body.dashboard_name}"
-    )
-    return {"status": "deployed", "url": dashboard_url}
 
 
 @ui_router.get("/history", dependencies=[Depends(_verify_ui_token)])
