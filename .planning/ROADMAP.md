@@ -183,7 +183,9 @@ Plans:
   1. During a dashboard build, the SSE stream contains `subagent_progress` events derived from TaskProgressMessage, including the `last_tool_name` and `task_description` fields — these events appear between `agent_start` and `agent_complete` for each pipeline stage
   2. Chat bubbles in the pipeline runner display sub-agent activity text (e.g., "Builder: reading schema...", "Optimizer: analyzing data sources...") during periods that were previously silent — the user sees continuous feedback throughout the entire build
   3. The sub-agent activity bubbles are visually distinguishable from primary agent messages — they use a secondary style (muted color, smaller text, or distinct icon) so users can tell the difference between top-level actions and sub-agent details
-**Plans**: TBD
+**Plans:** 1 plan
+Plans:
+- [ ] 42-01-PLAN.md — Wire subagent_progress SSE events to frontend and add secondary ChatBubble variant
 **UI hint**: yes
 
 ## Progress
@@ -231,4 +233,4 @@ Plans:
 | 39. Message Routing Expansion | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 0/0 | Not started | - |
 | 41. Verbosity Control | v3.0 | 0/1 | Not started | - |
-| 42. UI Sub-Agent Progress | v3.0 | 0/0 | Not started | - |
+| 42. UI Sub-Agent Progress | v3.0 | 0/1 | Not started | - |
