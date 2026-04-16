@@ -199,38 +199,44 @@ class TestLlmUsageVerboseOn:
 
 
 class TestHecWriteHookAlwaysFires:
-    """_hec_write_hook fires regardless of hec_verbose setting."""
+    """_hec_write_hook fires regardless of hec_verbose setting.
 
-    def test_hook_fires_when_verbose_off(self, mock_session, mock_hec_writer):
-        mock_settings = MagicMock()
-        mock_settings.gateway.hec_verbose = False
+    _hec_write_hook uses asyncio.create_task internally, so we verify
+    independence via source inspection (no hec_verbose reference in body).
+    """
 
-        with patch("src.ui.session.get_settings", return_value=mock_settings):
-            _hec_write_hook(mock_session, "pre_tool_use", {"tool": "bash"})
-
-        # send_event should have been called (via create_task) -- the function
-        # creates a task, so we check that the coroutine was prepared.
-        # Since _hec_write_hook uses asyncio.create_task, we verify it does
-        # NOT check hec_verbose by confirming it proceeds past the None check.
-        mock_hec_writer.send_event.assert_not_called()  # create_task not run in sync test
-        # The key assertion: _hec_write_hook does NOT contain hec_verbose logic.
-        # We verify by checking that the function body doesn't reference hec_verbose.
+    def test_hook_source_has_no_hec_verbose(self):
         import inspect
         source = inspect.getsource(_hec_write_hook)
-        assert "hec_verbose" not in source
+        assert "hec_verbose" not in source, (
+            "_hec_write_hook must NOT reference hec_verbose -- structured telemetry always fires"
+        )
+
+    def test_hook_source_checks_hec_writer_none_only(self):
+        """_hec_write_hook guards on _hec_writer is None, not on hec_verbose."""
+        import inspect
+        source = inspect.getsource(_hec_write_hook)
+        assert "_hec_writer is None" in source
+        assert "get_settings" not in source
 
 
 class TestHecWriteMessageAlwaysFires:
-    """_hec_write_message fires regardless of hec_verbose setting."""
+    """_hec_write_message fires regardless of hec_verbose setting.
 
-    def test_message_fires_when_verbose_off(self, mock_session, mock_hec_writer):
-        mock_settings = MagicMock()
-        mock_settings.gateway.hec_verbose = False
+    _hec_write_message uses asyncio.create_task internally, so we verify
+    independence via source inspection (no hec_verbose reference in body).
+    """
 
-        with patch("src.ui.session.get_settings", return_value=mock_settings):
-            _hec_write_message(mock_session, "thinking", {"text": "analyzing..."})
-
-        # Same pattern as hook -- verify function source doesn't reference hec_verbose
+    def test_message_source_has_no_hec_verbose(self):
         import inspect
         source = inspect.getsource(_hec_write_message)
-        assert "hec_verbose" not in source
+        assert "hec_verbose" not in source, (
+            "_hec_write_message must NOT reference hec_verbose -- structured telemetry always fires"
+        )
+
+    def test_message_source_checks_hec_writer_none_only(self):
+        """_hec_write_message guards on _hec_writer is None, not on hec_verbose."""
+        import inspect
+        source = inspect.getsource(_hec_write_message)
+        assert "_hec_writer is None" in source
+        assert "get_settings" not in source
