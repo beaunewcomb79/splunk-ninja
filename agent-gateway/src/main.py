@@ -127,6 +127,80 @@ async def lifespan(app: FastAPI):
         settings.anthropic.model,
     )
 
+    # ── Background sync: deploy dashboards + lookups to Splunk on startup ──
+    import asyncio
+
+    async def _startup_sync():
+        """Deploy all dashboard XMLs and lookup CSVs from projects/ to Splunk_Ninja app."""
+        import httpx
+        pr = pathlib.Path(project_root)
+        projects_dir = pr / "projects"
+        if not projects_dir.is_dir():
+            return
+        base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        auth = (settings.splunk.username, settings.splunk.password)
+        views_url = f"{base}/servicesNS/nobody/Splunk_Ninja/data/ui/views"
+        lookups_url = f"{base}/servicesNS/admin/Splunk_Ninja/data/lookup-table-files"
+
+        async with httpx.AsyncClient(verify=False) as client:
+            # Deploy dashboard XMLs
+            xml_count = 0
+            for proj in sorted(projects_dir.iterdir()):
+                dash_dir = proj / "dashboards"
+                if not dash_dir.is_dir():
+                    continue
+                for xml_file in dash_dir.glob("*.xml"):
+                    name = xml_file.stem
+                    xml_content = xml_file.read_text(encoding="utf-8")
+                    # Upsert: update first, create on 404
+                    resp = await client.post(
+                        f"{views_url}/{name}", auth=auth,
+                        data={"eai:data": xml_content}, timeout=15.0,
+                    )
+                    if resp.status_code == 404:
+                        await client.post(
+                            views_url, auth=auth,
+                            data={"name": name, "eai:data": xml_content}, timeout=15.0,
+                        )
+                    xml_count += 1
+
+            # Deploy lookup CSVs via sudo cp (gateway runs as ec2-user, Splunk dir owned by splunk)
+            import subprocess
+            csv_count = 0
+            splunk_lookups = "/opt/splunk/etc/apps/Splunk_Ninja/lookups"
+            for proj in sorted(projects_dir.iterdir()):
+                lookups_dir = proj / "lookups"
+                if not lookups_dir.is_dir():
+                    continue
+                for csv_file in lookups_dir.glob("*.csv"):
+                    try:
+                        subprocess.run(
+                            ["sudo", "mkdir", "-p", splunk_lookups],
+                            check=True, capture_output=True, timeout=5,
+                        )
+                        subprocess.run(
+                            ["sudo", "cp", str(csv_file), f"{splunk_lookups}/{csv_file.name}"],
+                            check=True, capture_output=True, timeout=5,
+                        )
+                        subprocess.run(
+                            ["sudo", "chown", "splunk:splunk", f"{splunk_lookups}/{csv_file.name}"],
+                            capture_output=True, timeout=5,
+                        )
+                        csv_count += 1
+                    except Exception:
+                        logger.debug("Lookup deploy failed for %s — skipping", csv_file.name)
+
+            # Reload views + lookups
+            await client.post(f"{views_url}/_reload", auth=auth, timeout=10.0)
+            await client.post(
+                f"{base}/servicesNS/admin/Splunk_Ninja/data/lookup-table-files/_reload",
+                auth=auth, timeout=10.0,
+            )
+
+            logger.info("Startup sync: %d dashboards, %d lookups deployed", xml_count, csv_count)
+
+    asyncio.create_task(_startup_sync())
+
     yield  # ---- application is running ----
 
     # Clean up active workflow session if any

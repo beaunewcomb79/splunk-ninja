@@ -631,10 +631,32 @@ async def get_builds(request: Request) -> list[dict]:
             )
             if resp.status_code == 200:
                 data = resp.json()
+                # Built-in views to exclude (Splunk infrastructure, not user dashboards)
+                _BUILTIN = {
+                    "_admin", "alert", "alerts", "analysis_workspace",
+                    "analytics_workspace", "charting", "configuration",
+                    "control_plane", "dashboard", "dashboards",
+                    "data_model_editor", "data_model_explorer",
+                    "data_model_manager", "data_models", "dataset",
+                    "datasets", "dm-home", "field_extractor",
+                    "flashtimeline", "inputs", "job_management",
+                    "job_manager", "mod_setup", "pivot", "report",
+                    "report_builder_define_data", "report_builder_display",
+                    "report_builder_format_report", "report_builder_print",
+                    "reports", "search", "show_source", "status",
+                    "splunk_archiver_dashboard", "tab_apm_dashboard",
+                    "tab_app_inspect_monitor", "tab_home", "tab_main_flow",
+                    "tab_modular_alert", "table", "triggered_alerts",
+                    "scheduled_export_dashboard",
+                }
                 for entry in data.get("entry", []):
                     name = entry.get("name", "")
                     content = entry.get("content", {})
                     updated = entry.get("updated", "")
+                    # Only include Dashboard Studio dashboards, skip built-in views
+                    root_node = content.get("rootNode", "")
+                    if root_node != "dashboard" or name in _BUILTIN:
+                        continue
                     views.append({
                         "dashboard_name": name,
                         "splunk_url": f"/en-US/app/Splunk_Ninja/{name}",
