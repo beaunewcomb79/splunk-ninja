@@ -7,14 +7,14 @@ Extract from the arguments:
 - **--in-place** (optional): Overwrite the original files. Default behavior saves to new files with `-optimized` suffix.
 - **--name** (optional): Override the output filename
 
-If no file path is provided, list available dashboards in `apps/**/dashboards/*.json` (organized by app subdirectory) and ask which to optimize.
+If no file path is provided, list available dashboards in `projects/**/dashboards/*.json` (organized by app subdirectory) and ask which to optimize.
 
-App is inferred from the file path (`apps/<app>/dashboards/`). The optimized output preserves the same app directory as the input. For example, `apps/search/dashboards/my_dashboard.json` optimizes to `apps/search/dashboards/my_dashboard_optimized.json`.
+App is inferred from the file path (`projects/<app>/dashboards/`). The optimized output preserves the same app directory as the input. For example, `projects/search/dashboards/my_dashboard.json` optimizes to `projects/search/dashboards/my_dashboard_optimized.json`.
 
 Examples:
-- `/dashboard:optimize apps/search/dashboards/splunk_health_monitor.json`
-- `/dashboard:optimize apps/my_app/dashboards/my_dashboard.json --in-place`
-- `/dashboard:optimize apps/search/dashboards/my_dashboard.json --name my_dashboard_v2`
+- `/dashboard:optimize projects/search/dashboards/splunk_health_monitor.json`
+- `/dashboard:optimize projects/my_app/dashboards/my_dashboard.json --in-place`
+- `/dashboard:optimize projects/search/dashboards/my_dashboard.json --name my_dashboard_v2`
 
 ## Steps
 
@@ -33,7 +33,7 @@ If it has errors, tell the user the file has pre-existing issues and ask whether
 ### Step 3: Determine Output Paths
 
 - If `--in-place`: output overwrites the original `.json` and `.xml` files
-- If `--name <name>`: output to `apps/<app>/dashboards/<name>.json` and `apps/<app>/dashboards/<name>.xml` (same app dir as input)
+- If `--name <name>`: output to `projects/<app>/dashboards/<name>.json` and `projects/<app>/dashboards/<name>.xml` (same app dir as input)
 - Default: append `_optimized` to the original filename (e.g., `splunk_health_monitor_optimized.json`)
 
 ### Step 4: Launch the Dashboard Optimizer Agent

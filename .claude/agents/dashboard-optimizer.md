@@ -298,7 +298,7 @@ For every `ds.search` referenced by a dropdown `input.dropdown` or `input.multis
 
 1. Run it via MCP to get current values — use `mcp__splunk__splunk_run_query` with the original query
 2. Write a **populated** CSV lookup with the actual results:
-   - Path: `apps/<APP>/lookups/<field_name>_list.csv`
+   - Path: `projects/<APP>/lookups/<field_name>_list.csv`
    - Header row: the field name (e.g., `user`)
    - One value per row (deduped, sorted alphabetically)
    - If the query returns no results (empty index, restricted permissions, etc.), write a minimal CSV with just the header row and a comment row explaining it's empty — never silently create a useless stub
@@ -343,8 +343,8 @@ Example output:
   EST. LOAD TIME       ✗9.03s  ✓4.31s  ✓2.15s  ✓1.88s
 
   Recommendation: -4h → -30m  (4.31s → 1.88s)
-  JSON updated: apps/Operations/dashboards/my_dash.json
-  XML rebuilt:  apps/Operations/dashboards/my_dash.xml
+  JSON updated: projects/Operations/dashboards/my_dash.json
+  XML rebuilt:  projects/Operations/dashboards/my_dash.xml
   input_time.options.defaultValue: '-4h,now' → '-30m,now'
 ```
 

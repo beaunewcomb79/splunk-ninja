@@ -84,19 +84,19 @@ else:
 Create the app directory if needed and save both files:
 
 ```bash
-mkdir -p apps/<app>/dashboards
+mkdir -p projects/<app>/dashboards
 ```
 
-- Save the JSON: `apps/<app>/dashboards/<dashboard>.json`
-- Save the XML: `apps/<app>/dashboards/<dashboard>.xml`
+- Save the JSON: `projects/<app>/dashboards/<dashboard>.json`
+- Save the XML: `projects/<app>/dashboards/<dashboard>.xml`
 
 ### Step 5: Compare with Local (if exists)
 
 If a local version already exists, show what changed:
 
 ```bash
-diff <(python3 -m json.tool apps/<app>/dashboards/<dashboard>.json.bak) \
-     <(python3 -m json.tool apps/<app>/dashboards/<dashboard>.json) | head -50
+diff <(python3 -m json.tool projects/<app>/dashboards/<dashboard>.json.bak) \
+     <(python3 -m json.tool projects/<app>/dashboards/<dashboard>.json) | head -50
 ```
 
 Or just note that the local file was overwritten.
@@ -106,7 +106,7 @@ Or just note that the local file was overwritten.
 Run the validator on the pulled dashboard:
 
 ```bash
-python3 scripts/validate-dashboard.py apps/<app>/dashboards/<dashboard>.json
+python3 scripts/validate-dashboard.py projects/<app>/dashboards/<dashboard>.json
 ```
 
 ### Step 7: Report

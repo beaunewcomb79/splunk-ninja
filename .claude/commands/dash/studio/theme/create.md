@@ -231,7 +231,7 @@ Next steps:
   Browse all themes:     /dash:studio:theme --list
 ```
 
-If the user included a dashboard path in the original arguments (e.g., `"ocean glass --dashboard apps/search/dashboards/my-dash.json"`), offer to apply immediately:
+If the user included a dashboard path in the original arguments (e.g., `"ocean glass --dashboard projects/search/dashboards/my-dash.json"`), offer to apply immediately:
 
 ```
 Apply this theme to <dashboard>? [yes/no]

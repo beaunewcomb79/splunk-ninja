@@ -783,9 +783,9 @@ Build sections in this order:
 
 You MUST save two files:
 
-**1. JSON file** (`apps/<APP>/dashboards/<dashboard_name>.json`) — the raw Dashboard Studio JSON definition. This is what you'd paste into the Dashboard Studio source editor.
+**1. JSON file** (`projects/<APP>/dashboards/<dashboard_name>.json`) — the raw Dashboard Studio JSON definition. This is what you'd paste into the Dashboard Studio source editor.
 
-**2. XML file** (`apps/<APP>/dashboards/<dashboard_name>.xml`) — the complete deployment envelope. Write it using this exact format:
+**2. XML file** (`projects/<APP>/dashboards/<dashboard_name>.xml`) — the complete deployment envelope. Write it using this exact format:
 
 ```xml
 <dashboard version="2" theme="THEME">
@@ -834,7 +834,7 @@ print('XML rebuilt:', xml_path)
 Run the structural validator on the JSON file:
 
 ```bash
-python3 scripts/validate-dashboard.py apps/<APP>/dashboards/<dashboard_name>.json
+python3 scripts/validate-dashboard.py projects/<APP>/dashboards/<dashboard_name>.json
 ```
 
 If there are errors, fix them in both the JSON and XML files and re-validate. Repeat until no errors remain. Warnings are acceptable but review each one.
@@ -874,10 +874,10 @@ Show the user:
 - Summary of what was built (number of panels, data sources, inputs, tabs)
 - Validation result (pass / pass with warnings)
 - Output files:
-  - `apps/<app>/dashboards/<name>.json` — for editing in Dashboard Studio source editor
-  - `apps/<app>/dashboards/<name>.xml` — for REST API deployment or filesystem copy
-- Deploy command: `./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json <name>`
-- Live validation: `python3 scripts/validate-dashboard.py --live apps/<app>/dashboards/<name>.json`
+  - `projects/<app>/dashboards/<name>.json` — for editing in Dashboard Studio source editor
+  - `projects/<app>/dashboards/<name>.xml` — for REST API deployment or filesystem copy
+- Deploy command: `./scripts/deploy-dashboard.sh projects/<app>/dashboards/<name>.json <name>`
+- Live validation: `python3 scripts/validate-dashboard.py --live projects/<app>/dashboards/<name>.json`
 
 ## Layout Sizing Quick Reference
 

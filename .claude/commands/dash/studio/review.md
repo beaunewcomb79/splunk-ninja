@@ -9,28 +9,28 @@ Extract from the arguments:
 - **--depth** (optional): `quick`, `standard` (default), or `deep`
 - **--external** (optional): Force external API review even at standard depth
 
-If no dashboard is provided, ask which dashboard to review. Look in `apps/*/dashboards/*.json` for candidates.
+If no dashboard is provided, ask which dashboard to review. Look in `projects/*/dashboards/*.json` for candidates.
 
 Examples:
-- `/dash:studio:review apps/Splunk_Ninja/dashboards/splunk-usage-stats--modern-slate--v1.json`
+- `/dash:studio:review projects/Splunk_Ninja/dashboards/splunk-usage-stats--modern-slate--v1.json`
 - `/dash:studio:review splunk-usage-stats --app Splunk_Ninja`
-- `/dash:studio:review apps/Ops/dashboards/my-dash.json --depth deep --deploy`
+- `/dash:studio:review projects/Ops/dashboards/my-dash.json --depth deep --deploy`
 
 ## Step 1: Resolve Dashboard
 
 **If a file path was given:**
 - Verify the file exists
-- Extract the app name from the path (e.g., `apps/Splunk_Ninja/dashboards/...` → `Splunk_Ninja`)
+- Extract the app name from the path (e.g., `projects/Splunk_Ninja/dashboards/...` → `Splunk_Ninja`)
 - Read the dashboard JSON to get the title and tab structure
 
 **If a dashboard name was given:**
-- Search for matching files: `apps/*/dashboards/*{name}*.json`
+- Search for matching files: `projects/*/dashboards/*{name}*.json`
 - If multiple matches, ask the user which one
 - Extract the app from the matched path
 
 **Determine the theme:**
 - From the filename convention: `<name>--<theme>--v<N>` → extract `<theme>`
-- Look for theme file: first `apps/<app>/themes/<theme>.json`, then `themes/<theme>.json`
+- Look for theme file: first `projects/<app>/themes/<theme>.json`, then `themes/<theme>.json`
 - If theme name is `default` or no theme file found, set theme_path to empty
 
 **Determine the dashboard view name** (what it's called in Splunk):
@@ -80,10 +80,10 @@ Return your complete review as JSON output.
 The agent returns a JSON review report. Save it:
 
 ```bash
-mkdir -p apps/<APP>/reviews
+mkdir -p projects/<APP>/reviews
 ```
 
-Write the review JSON to: `apps/<APP>/reviews/<dashboard-name>-review.json`
+Write the review JSON to: `projects/<APP>/reviews/<dashboard-name>-review.json`
 
 ## Step 5: Display Summary
 
@@ -189,7 +189,7 @@ After any agents have applied their changes:
 
 Report the review file location and any changes made:
 ```
-Review saved: apps/<APP>/reviews/<dashboard-name>-review.json
+Review saved: projects/<APP>/reviews/<dashboard-name>-review.json
 Screenshots: /tmp/design-review-*.png
 
 Changes applied:

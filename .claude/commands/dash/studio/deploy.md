@@ -2,11 +2,11 @@ Deploy a Dashboard Studio dashboard to Splunk: $ARGUMENTS
 
 ## Parse Arguments
 
-- **File path** (optional): Path to a `.json` file in `apps/<app>/dashboards/`
+- **File path** (optional): Path to a `.json` file in `projects/<app>/dashboards/`
 - **--name** (optional): Override the dashboard base name (defaults to filename-derived name)
 - **--theme** (optional): Override the theme name (defaults to filename-derived theme)
 
-If no file path provided, list `apps/**/dashboards/*.json` and ask which to deploy.
+If no file path provided, list `projects/**/dashboards/*.json` and ask which to deploy.
 
 ## Naming Convention
 

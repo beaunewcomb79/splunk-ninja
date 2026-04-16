@@ -28,15 +28,15 @@ deploy search my-dashboard
 
 The JSON and XML files are expected at:
 ```
-apps/<app>/dashboards/<dashboard_name>.json
-apps/<app>/dashboards/<dashboard_name>.xml
+projects/<app>/dashboards/<dashboard_name>.json
+projects/<app>/dashboards/<dashboard_name>.xml
 ```
 
 ## Step 1: Verify Files Exist
 
 ```bash
-ls apps/<app>/dashboards/<dashboard_name>.json
-ls apps/<app>/dashboards/<dashboard_name>.xml
+ls projects/<app>/dashboards/<dashboard_name>.json
+ls projects/<app>/dashboards/<dashboard_name>.xml
 ```
 
 If either file is missing, stop and report which one is absent. The XML is generated from the JSON — if only the JSON exists, tell the caller to run the build step first.
@@ -44,7 +44,7 @@ If either file is missing, stop and report which one is absent. The XML is gener
 ## Step 2: Validate Before Deploying
 
 ```bash
-python3 scripts/validate-dashboard.py apps/<app>/dashboards/<dashboard_name>.json
+python3 scripts/validate-dashboard.py projects/<app>/dashboards/<dashboard_name>.json
 ```
 
 If validation fails, stop. Do not deploy a broken dashboard. Report the validation errors and tell the caller to fix them first.
@@ -80,7 +80,7 @@ curl -sk -u admin:$SPLUNK_PASS https://localhost:8089/services/apps/local/_reloa
 ## Step 4: Copy XML and Set Permissions
 
 ```bash
-sudo cp apps/<app>/dashboards/<dashboard_name>.xml \
+sudo cp projects/<app>/dashboards/<dashboard_name>.xml \
   /opt/splunk/etc/apps/<app>/local/data/ui/views/<dashboard_name>.xml
 
 sudo chmod g+r /opt/splunk/etc/apps/<app>/local/data/ui/views/<dashboard_name>.xml
@@ -124,7 +124,7 @@ curl -sk -u admin:$SPLUNK_PASS \
 Replace `<Dashboard Title>` with the human-readable title from the JSON's `"title"` field. Read it from the JSON:
 
 ```bash
-python3 -c "import json; d=json.load(open('apps/<app>/dashboards/<dashboard_name>.json')); print(d.get('title',''))"
+python3 -c "import json; d=json.load(open('projects/<app>/dashboards/<dashboard_name>.json')); print(d.get('title',''))"
 ```
 
 If the dashboard **is** already in the nav, skip the update step.
@@ -139,7 +139,7 @@ curl -sk -u admin:$SPLUNK_PASS \
 ## Step 8: Report Result
 
 ```
-Deployed: apps/Operations/dashboards/splunk-usage-stats.json
+Deployed: projects/Operations/dashboards/splunk-usage-stats.json
   Copied:   /opt/splunk/etc/apps/Operations/local/data/ui/views/splunk-usage-stats.xml
   Reloaded: views endpoint (HTTP 200)
   Nav:      added as default view

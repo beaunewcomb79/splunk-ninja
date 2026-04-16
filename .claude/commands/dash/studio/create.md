@@ -4,7 +4,7 @@ Create a Splunk Dashboard Studio dashboard: $ARGUMENTS
 
 Extract from the arguments:
 - **Description** (required): The natural language description of the desired dashboard
-- **--theme** (optional): Path to a color theme JSON to override theme selection (e.g., `apps/<app>/themes/my-theme.json` or `themes/ocean-breeze.json`)
+- **--theme** (optional): Path to a color theme JSON to override theme selection (e.g., `projects/<app>/themes/my-theme.json` or `themes/ocean-breeze.json`)
 - **--layout** (optional): `grid` or `absolute` (default)
 - **--name** (optional): Dashboard name/ID for the output file
 - **--skip-planning** (optional): Skip the interactive planning phase and go straight to building
@@ -18,7 +18,7 @@ Examples:
 
 ## App Resolution
 
-1. **File path in arguments** (contains `apps/<app>/`): extract app from path — no confirmation needed
+1. **File path in arguments** (contains `projects/<app>/`): extract app from path — no confirmation needed
 2. **App name clear from the description** (e.g., "for the security app"): confirm — `App: <app> | Dashboard: <name> — proceed?`
 3. **App ambiguous**: ask — "Which Splunk app should this go in?" — use `mcp__splunk__splunk_get_knowledge_objects` with `type: "apps"` to list installed user-facing apps (filter out those starting with `_`, `splunk_`, `learned`, `launcher`, `alert_logevent`, `alert_webhook`, `appsbrowser`, `introspection_generator_addon`, `journald_input`, `legacy`). Include an option to "Create a new app".
 
@@ -95,7 +95,7 @@ Common questions to consider (pick the relevant ones):
 If `--theme` was specified, use that theme. Otherwise, present a color theme picker.
 
 Discover available themes in this order:
-1. **App-level themes first**: check `apps/<APP_NAME>/themes/*.json` — these are custom themes for this specific app
+1. **Project-level themes first**: check `projects/<APP_NAME>/themes/*.json` — these are custom themes for this specific project
 2. **Base themes second**: `themes/*.json` — shared themes available to all apps
 
 Read 3-4 theme files and present them using AskUserQuestion with `preview` fields showing ASCII art mockups. Prioritize app-level themes in the selection — show them at the top, labeled with their app context. Each preview should show the series colors as bar swatches, status indicators, and a simulated dashboard layout.
@@ -162,10 +162,10 @@ Ask the user to confirm or adjust before proceeding.
 Always save the plan as a markdown file, whether it came from `--plan` or was built interactively. This creates a reproducible record that can be used to rebuild the dashboard later.
 
 ```bash
-mkdir -p apps/<APP_NAME>/plans
+mkdir -p projects/<APP_NAME>/plans
 ```
 
-Save to `apps/<APP_NAME>/plans/<DASHBOARD_NAME>.md` with this format:
+Save to `projects/<APP_NAME>/plans/<DASHBOARD_NAME>.md` with this format:
 
 ```markdown
 # <Dashboard Title>
@@ -210,7 +210,7 @@ Set `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>` (e.g., `splunk-usage-st
 ### Step 5: Create Output Directory
 
 ```bash
-mkdir -p apps/<APP_NAME>/dashboards
+mkdir -p projects/<APP_NAME>/dashboards
 ```
 
 ### Step 6: Launch the Dashboard Builder Agent
@@ -225,19 +225,19 @@ Color theme file: <THEME_FILE_PATH or "themes/splunk-classic.json" if none selec
 Layout type: <grid or absolute>
 App context: <APP_NAME>
 Dashboard name: <DASHBOARD_NAME>
-Output JSON: apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
-Output XML: apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml
+Output JSON: projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
+Output XML: projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml
 
 Specific requirements from planning:
 <Include all the confirmed details: panels, data sources, inputs, tabs, thresholds, etc.>
 
 You MUST produce both files:
-1. apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json — the raw Dashboard Studio JSON definition
-2. apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml — the complete XML deployment envelope wrapping the JSON
+1. projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json — the raw Dashboard Studio JSON definition
+2. projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml — the complete XML deployment envelope wrapping the JSON
 
 Discover the available data on the Splunk instance using MCP tools, test your SPL queries,
 build the dashboard JSON, save both files, then run the validator:
-python3 scripts/validate-dashboard.py apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
+python3 scripts/validate-dashboard.py projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
 ### Step 7: Optimize Searches
@@ -247,7 +247,7 @@ After the builder finishes, run the Dashboard Optimizer agent to consolidate dat
 Use the Agent tool with `subagent_type: "Dashboard Optimizer"`:
 
 ```
-Optimize the dashboard at apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
+Optimize the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 
 - Consolidate duplicate or near-duplicate searches into shared base+chain patterns
 - Remove orphaned data sources not referenced by any visualization
@@ -267,7 +267,7 @@ This happens AFTER optimization (stable IDs and queries) and BEFORE theming (col
 Use the Agent tool with `subagent_type: "Dashboard Viz Tuner"`:
 
 ```
-Tune visualization options for the dashboard at apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
+Tune visualization options for the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 
 - Classify each panel's intent (error, latency, volume, ranking, trend, detail, etc.)
 - Apply all relevant options: sparklines, trends, stack modes, legends, axes, data labels,
@@ -287,7 +287,7 @@ so they go on top of a fully-configured visualization structure.
 
 After theming, run a final validation:
 ```bash
-python3 scripts/validate-dashboard.py apps/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
+python3 scripts/validate-dashboard.py projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
 ### Step 11: Fix if Needed
@@ -308,7 +308,7 @@ Once validation passes, present to the user:
 - App context: `<APP_NAME>`
 - Validation result (pass/warnings)
 - Output files:
-  - `apps/<app>/dashboards/<name>.json` — raw JSON definition (for editing in Dashboard Studio source editor)
-  - `apps/<app>/dashboards/<name>.xml` — full XML envelope (for REST API deployment or filesystem copy)
-- Deploy command: `SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh apps/<app>/dashboards/<name>.json --auto`
-- Live validation: `python3 scripts/validate-dashboard.py --live apps/<app>/dashboards/<name>.json`
+  - `projects/<app>/dashboards/<name>.json` — raw JSON definition (for editing in Dashboard Studio source editor)
+  - `projects/<app>/dashboards/<name>.xml` — full XML envelope (for REST API deployment or filesystem copy)
+- Deploy command: `SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh projects/<app>/dashboards/<name>.json --auto`
+- Live validation: `python3 scripts/validate-dashboard.py --live projects/<app>/dashboards/<name>.json`

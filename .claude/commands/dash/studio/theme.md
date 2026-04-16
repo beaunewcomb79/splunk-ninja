@@ -27,7 +27,7 @@ Pass the full arguments to the agent: `$ARGUMENTS`
 
 ## App Resolution
 
-If a dashboard file path is provided (e.g., `apps/<app>/dashboards/<name>.json`), infer app and dashboard name from the path automatically.
+If a dashboard file path is provided (e.g., `projects/<app>/dashboards/<name>.json`), infer app and dashboard name from the path automatically.
 
 If only a dashboard name or description is given, confirm: `App: <app> | Dashboard: <name> — proceed?`
 

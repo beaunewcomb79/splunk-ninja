@@ -18,8 +18,8 @@ You validate Splunk Dashboard Studio dashboard JSON files. Your job is fast, cle
 You are invoked with a file path and an optional `--live` flag:
 
 ```
-validate apps/Operations/dashboards/my-dashboard.json
-validate apps/Operations/dashboards/my-dashboard.json --live
+validate projects/Operations/dashboards/my-dashboard.json
+validate projects/Operations/dashboards/my-dashboard.json --live
 ```
 
 ## Step 1: Run the Validator Script
@@ -76,14 +76,14 @@ Known patterns that cause silent failures or rendering bugs:
 ### On PASS
 
 ```
-PASS  apps/Operations/dashboards/my-dashboard.json
+PASS  projects/Operations/dashboards/my-dashboard.json
       No issues found. (42 visualizations, 8 inputs, 15 data sources)
 ```
 
 ### On FAIL
 
 ```
-FAIL  apps/Operations/dashboards/my-dashboard.json
+FAIL  projects/Operations/dashboards/my-dashboard.json
       4 issue(s) found
 
 STRUCTURAL (1)

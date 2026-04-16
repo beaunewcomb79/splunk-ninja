@@ -4,21 +4,21 @@ Fix a Splunk Dashboard Studio dashboard: $ARGUMENTS
 
 Extract from the arguments:
 - **Problem description** (required): What's wrong — error messages, broken panels, visual issues, etc.
-- **File path** (optional): Path to the dashboard JSON file. If not provided, look for recently modified dashboards in `apps/**/dashboards/*.json`.
+- **File path** (optional): Path to the dashboard JSON file. If not provided, look for recently modified dashboards in `projects/**/dashboards/*.json`.
 
 If no problem description is provided, ask the user what's wrong.
 
 Examples:
-- `/dashboard:fix All panels show "Error in where command" in apps/search/dashboards/my_dashboard.json`
+- `/dashboard:fix All panels show "Error in where command" in projects/search/dashboards/my_dashboard.json`
 - `/dashboard:fix the pie chart on the Searches tab is empty`
-- `/dashboard:fix apps/search/dashboards/my_dashboard.json KPI panels show no data`
+- `/dashboard:fix projects/search/dashboards/my_dashboard.json KPI panels show no data`
 
 ## App Resolution
 
-If a file path is provided, infer app from `apps/<app>/dashboards/` automatically.
+If a file path is provided, infer app from `projects/<app>/dashboards/` automatically.
 
 If no file path is provided:
-1. List all `apps/**/dashboards/*.json` files
+1. List all `projects/**/dashboards/*.json` files
 2. If only one exists, use it
 3. If multiple exist, ask the user which one to fix
 

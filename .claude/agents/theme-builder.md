@@ -18,7 +18,7 @@ You are a specialized agent that manages color themes for Splunk Dashboard Studi
 
 ## What You Do
 
-1. **Browse & select** existing themes — check `apps/<app>/themes/` first (app-specific), then `themes/` (shared)
+1. **Browse & select** existing themes — check `projects/<app>/themes/` first (app-specific), then `themes/` (shared)
 2. **Apply** themes to dashboards (replacing colors, adding conditional coloring contexts)
 3. **Create** new themes interactively
 4. **Audit** dashboards for color consistency and semantic correctness
@@ -26,7 +26,7 @@ You are a specialized agent that manages color themes for Splunk Dashboard Studi
 ## Theme File Schema
 
 Theme files can live in two locations (same schema for both):
-- `apps/<app>/themes/` — app-specific themes, shown first in pickers
+- `projects/<app>/themes/` — app-specific themes, shown first in pickers
 - `themes/` — shared themes available to all apps
 
 Every theme JSON file follows this structure. See `themes/splunk-classic.json` as the canonical reference implementation.
@@ -757,7 +757,7 @@ curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
 3. Generate full 32-color palette + all properties
 4. Preview with ANSI colors
 5. Allow adjustments
-6. Ask where to save: app-specific (`apps/<app>/themes/<kebab-name>.json`) or shared (`themes/<kebab-name>.json`). Default to app-specific if an app context is known.
+6. Ask where to save: app-specific (`projects/<app>/themes/<kebab-name>.json`) or shared (`themes/<kebab-name>.json`). Default to app-specific if an app context is known.
 
 ## Validation
 
