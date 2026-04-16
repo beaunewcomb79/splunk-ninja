@@ -1,9 +1,9 @@
 ---
 gsd_state_version: 1.0
-milestone: v2.1
-milestone_name: Agent SDK Integration + Message Quality
-status: completed
-stopped_at: Completed 33-01-PLAN (build detail popup) — v2.2 milestone complete
+milestone: v2.3
+milestone_name: Projects, Sync, Live Preview & Polish
+status: defining-requirements
+stopped_at: Milestone v2.3 started
 last_updated: "2026-04-16T01:40:51.623Z"
 last_activity: 2026-04-16
 progress:

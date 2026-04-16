@@ -68,16 +68,23 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Agent SDK integration with Python 3.11 + server-side message formatting — v2.1
 - ✓ Interview overlay dismissal fix — v2.1
 
+- ✓ Dashboard builds tracked in KV Store with hash-based IDs — v2.2
+- ✓ Builds section + detail popup + View in Splunk link — v2.2
+- ✓ Per-user token usage tracking end-to-end — v2.2
+
 ### Active
 
-- [ ] Dashboard builds tracked in KV Store with hash-based IDs
-- [ ] Builds section on Dashboards page with filtering/sorting
-- [ ] Build detail popup with View/Update/Fix/Publish buttons
-- [ ] Dashboard link shown to user on build completion
+- [ ] Rename "app" to "project" throughout UI, gateway, file paths
+- [ ] Dashboard sync from gateway to search head on page load
+- [ ] Animated dashboard construction preview during build
+- [ ] Agent communication upgrade — meaningful chat bubble messages
+- [ ] Build completion stats card (replaces output file list)
+- [ ] Fix View in Splunk link + replace Deploy button
+- [ ] Store final prompt with dashboard metadata
 
-## Current Milestone: v2.2 Dashboard Builds & Lifecycle
+## Current Milestone: v2.3 Projects, Sync, Live Preview & Polish
 
-**Goal:** Track every dashboard built through Splunk Ninja with metadata, show a Builds section on the Dashboards page, and provide a lifecycle popup.
+**Goal:** Rename app→project, sync dashboards to SH, animated construction preview, better agent messages, build stats card, fix Splunk links, store final prompts.
 
 **Target features:**
 - Gateway passes dashboard filename through SSE complete event
