@@ -52,28 +52,28 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| HOOK-01 | TBD | Pending |
-| HOOK-02 | TBD | Pending |
-| HOOK-03 | TBD | Pending |
-| MSG-01 | TBD | Pending |
-| MSG-02 | TBD | Pending |
-| MSG-03 | TBD | Pending |
-| MSG-04 | TBD | Pending |
-| MSG-05 | TBD | Pending |
-| LIFE-01 | TBD | Pending |
-| LIFE-02 | TBD | Pending |
-| LIFE-03 | TBD | Pending |
-| GW-01 | TBD | Pending |
-| GW-02 | TBD | Pending |
-| VERB-01 | TBD | Pending |
-| VERB-02 | TBD | Pending |
-| UI-01 | TBD | Pending |
-| UI-02 | TBD | Pending |
+| HOOK-01 | Phase 38 | Pending |
+| HOOK-02 | Phase 38 | Pending |
+| HOOK-03 | Phase 38 | Pending |
+| MSG-01 | Phase 39 | Pending |
+| MSG-02 | Phase 39 | Pending |
+| MSG-03 | Phase 39 | Pending |
+| MSG-04 | Phase 39 | Pending |
+| MSG-05 | Phase 39 | Pending |
+| LIFE-01 | Phase 40 | Pending |
+| LIFE-02 | Phase 40 | Pending |
+| LIFE-03 | Phase 40 | Pending |
+| GW-01 | Phase 40 | Pending |
+| GW-02 | Phase 40 | Pending |
+| VERB-01 | Phase 41 | Pending |
+| VERB-02 | Phase 41 | Pending |
+| UI-01 | Phase 42 | Pending |
+| UI-02 | Phase 42 | Pending |
 
 **Coverage:**
 - v3.0 requirements: 17 total
-- Mapped to phases: 0
-- Unmapped: 17
+- Mapped to phases: 17
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-16*

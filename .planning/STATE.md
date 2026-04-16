@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v3.0
 milestone_name: Comprehensive Agent Telemetry
-status: defining-requirements
-stopped_at: Milestone v3.0 started
-last_updated: "2026-04-16T16:00:00.000Z"
+status: roadmap-complete
+stopped_at: Roadmap created (Phases 38-42)
+last_updated: "2026-04-16T17:00:00.000Z"
 last_activity: 2026-04-16
 progress:
-  total_phases: 0
+  total_phases: 5
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-04-16)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 38 of 42 (SDK Hook Callbacks) — not started
 Plan: —
-Status: Defining requirements
-Last activity: 2026-04-16 — Milestone v3.0 started
+Status: Ready to plan Phase 38
+Last activity: 2026-04-16 — Roadmap created for v3.0 (Phases 38-42, 17 requirements)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -36,9 +36,9 @@ Progress: [░░░░░░░░░░] 0%
 
 **Velocity:**
 
-- Total plans completed: 56 (through v2.2 roadmap creation)
+- Total plans completed: 66 (through v2.3)
 - Average duration: —
-- Total execution time: 0 hours (v2.3, not started)
+- Total execution time: — hours (v3.0, not started)
 
 *Updated after each plan completion*
 
@@ -49,34 +49,23 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- v2.2: Dashboard filenames use hash suffix for uniqueness — hash NOT surfaced in UI
-- v2.2: KV Store collection `ninja_dashboard_builds` backed by collections.conf + transforms.conf
-- v2.2: Gateway `complete` SSE event extended with `output_files` field (JSON + XML paths)
-- v2.2: Build metadata auto-saved to KV Store on workflow completion — no manual user action
-- v2.2: Builds list lives below command grid on Dashboards page — filter + sort on frontend
-- v2.2: Build detail popup reuses Ninja hero SVG from interview overlay (Phase 22)
-- v2.2: Update/Fix/Publish buttons grayed in popup — functionality deferred to future milestone
-- v2.3: Phase 34 rename is one atomic commit — partial rename breaks KV Store build record pipeline silently
-- v2.3: parseDashboardPath must handle both apps/ and projects/ prefixes for backward compat with existing KV Store records
-- v2.3: View in Splunk URL must come from gateway-returned deploy URL, not locally constructed from parseDashboardPath (which always returns Splunk_Ninja regardless of actual deploy target)
-- v2.3: No Framer Motion `layout` prop on skeleton panels — use CSS-only shimmer to avoid reflow thrashing alongside existing pipeline DAG motion.div nodes
-- v2.3: SDK hooks (SubagentStart/Stop) are supplementary to keyword detection — keep keyword heuristics as fallback for Phase 37
+- v3.0: Three new HEC sourcetypes (ninja:agent:hook, ninja:agent:message, ninja:agent:lifecycle) — existing sourcetypes unchanged
+- v3.0: Primary modification target is session.py (_make_hooks factory, _route_sdk_message expansion, _hec_write_hook/_hec_write_message helpers)
+- v3.0: SSE dual-write (D-33) becomes configurable via HEC_VERBOSE env var — off by default
+- v3.0: TaskProgressMessage drives new SSE subagent_progress events for UI chat bubbles
 
 ### Pending Todos
 
-- Phase 34: Touch-point map for rename: session.py _FILE_PATH_RE, router.py startswith("apps/") guard + /ui/context directory scan, useWorkflowSSE.ts parseDashboardPath + saveBuildRecord, workflowStore.ts appList→projectList, all dash:studio/*.md agent instruction files, CLAUDE.md path examples
-- Phase 35: Verify gateway build_metadata SSE event approach (pre-computed panel/datasource counts) vs client-side JSON fetch — settle during planning
-- Phase 35: Confirm /ui/deploy upsert pattern: POST to named resource first (update), fall back to POST to collection on 404 (create) — no PUT for creation
-- Phase 36: Settle phase state machine trigger mapping: which agent_complete event maps to which visual phase (SKELETON→STRUCTURED→THEMED→VALIDATED→COMPLETE)
-- Phase 37: Proof-of-concept required before full implementation — three-way coexistence of canUseTool Q&A + PreToolUse progress hooks + async generator streaming mode not end-to-end verified
+- Verify SDK type imports (TaskStartedMessage, TaskProgressMessage, TaskNotificationMessage, RateLimitEvent) are exported by installed claude-agent-sdk version — fall back to SystemMessage.subtype string matching if not
+- Phase 42 depends on Phase 39 (message routing must handle TaskProgressMessage before UI can consume it)
 
 ### Blockers/Concerns
 
-- Phase 37 carries SDK integration risk: SubagentStop may not fire on abnormal exit — terminal cleanup pass in completeSession needed (mark any step still "running" as "complete" when workflow completes)
-- Phase 37 research flag from SUMMARY.md: canUseTool + PreToolUse hooks + async generator streaming mode interaction requires proof-of-concept test before designing full implementation
+- Phase 37 research flag carried forward: canUseTool + PreToolUse hooks + async generator streaming mode three-way coexistence — now directly relevant for Phase 38 hook implementation
+- SubagentStop may not fire on abnormal exit — terminal cleanup pass needed (carried from v2.3)
 
 ## Session Continuity
 
 Last session: 2026-04-16
-Stopped at: v2.3 roadmap written (Phases 34-37) — ready to begin planning Phase 34
+Stopped at: v3.0 roadmap created (Phases 38-42) — ready to begin planning Phase 38
 Resume file: None
