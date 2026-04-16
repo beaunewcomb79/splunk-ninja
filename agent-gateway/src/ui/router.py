@@ -11,6 +11,7 @@ Provides:
   POST /ui/answer/{session_id}       — resume a paused session with a tool_use answer
   POST /ui/cancel/{session_id}       — cancel a running session with SIGTERM
   POST /ui/deploy                    — deploy a dashboard JSON/XML to Splunk REST API
+  POST /ui/sync                     — sync dashboards to Splunk_Ninja app
   GET  /ui/history                   — run history from Splunk KV Store
 
 Auth: mirrors the verify_token pattern from main.py without importing from it
@@ -106,6 +107,18 @@ class BuildRecord(BaseModel):
     cost_usd: float | None = None
     duration_ms: int | None = None
     model: str | None = None
+
+
+class SyncDashboard(BaseModel):
+    """Single dashboard entry for sync."""
+
+    json_file: str   # e.g., "projects/Splunk_Ninja/dashboards/my-dash--theme--v1.json"
+
+
+class SyncRequest(BaseModel):
+    """Body for POST /ui/sync — sync dashboards to Splunk."""
+
+    dashboards: list[SyncDashboard]
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -473,6 +486,73 @@ async def deploy_dashboard(body: DeployRequest, request: Request) -> dict:
             status_code=500,
             detail=f"Deploy failed: {exc}",
         ) from exc
+
+
+@ui_router.post("/sync", dependencies=[Depends(_verify_ui_token)])
+async def sync_dashboards(body: SyncRequest, request: Request) -> dict:
+    """Sync multiple dashboards to Splunk_Ninja app (SYNC-01).
+
+    For each dashboard in the request, reads the companion XML file and
+    upserts it to Splunk_Ninja via REST API. Uses the same upsert pattern
+    as deploy_dashboard (update-first, create-on-404).
+
+    Path traversal protection: validates each json_file starts with
+    "projects/" and ends with ".json".
+    """
+    import pathlib
+
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    project_root = pathlib.Path(manager._project_root)
+    settings = get_settings()
+    base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+    auth = (settings.splunk.username, settings.splunk.password)
+    app = "Splunk_Ninja"
+
+    synced: list[str] = []
+    failed: list[dict] = []
+
+    async with httpx.AsyncClient(verify=False) as client:
+        for dash in body.dashboards:
+            # Path traversal protection (T-35-01)
+            if not dash.json_file.startswith("projects/") or not dash.json_file.endswith(".json"):
+                failed.append({"file": dash.json_file, "reason": "invalid path"})
+                continue
+
+            xml_path = project_root / dash.json_file.replace(".json", ".xml")
+            if not xml_path.exists():
+                failed.append({"file": dash.json_file, "reason": "XML not found"})
+                continue
+
+            try:
+                xml_content = xml_path.read_text(encoding="utf-8")
+                view_name = xml_path.stem
+
+                # Upsert: update first, create on 404
+                update_url = f"{base}/servicesNS/nobody/{app}/data/ui/views/{view_name}"
+                resp = await client.post(
+                    update_url, auth=auth,
+                    data={"eai:data": xml_content}, timeout=30.0,
+                )
+                if resp.status_code in (200, 201):
+                    synced.append(view_name)
+                    continue
+
+                if resp.status_code == 404:
+                    create_url = f"{base}/servicesNS/nobody/{app}/data/ui/views"
+                    resp = await client.post(
+                        create_url, auth=auth,
+                        data={"name": view_name, "eai:data": xml_content},
+                        timeout=30.0,
+                    )
+                    if resp.status_code in (200, 201):
+                        synced.append(view_name)
+                        continue
+
+                failed.append({"file": dash.json_file, "reason": f"HTTP {resp.status_code}"})
+            except Exception as exc:
+                failed.append({"file": dash.json_file, "reason": str(exc)})
+
+    return {"synced": synced, "failed": failed}
 
 
 @ui_router.get("/history", dependencies=[Depends(_verify_ui_token)])
