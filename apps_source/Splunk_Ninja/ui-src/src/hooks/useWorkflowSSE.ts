@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
 import { useWorkflowStore } from '@/stores/workflowStore'
+import { useGatewayStore } from '@/stores/gatewayStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
-import { saveRunHistory } from '@/lib/splunk'
+import { saveRunHistory, saveBuildRecord, parseDashboardPath } from '@/lib/splunk'
 import type { CommandMeta, AgentLogEntry } from '@/stores/workflowStore'
 
 // ── Tool bubble formatter ─────────────────────────────────────────────────────
@@ -107,6 +108,8 @@ export function useWorkflowSSE(
     completeSession,
     failSession,
   } = useWorkflowStore()
+
+  const { gatewayUrl, authToken } = useGatewayStore()
 
   const handleSSEEvent = useCallback(
     (event: SSEEvent) => {
@@ -240,6 +243,29 @@ export function useWorkflowSSE(
             duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
             output_files: event.output_files ?? [],
           }).catch(() => {})
+          // BLD-06: Auto-save build metadata to KV Store via gateway
+          {
+            const outputFiles = event.output_files ?? []
+            const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
+            if (jsonFile) {
+              const parsed = parseDashboardPath(jsonFile)
+              saveBuildRecord(
+                {
+                  hash_id: parsed.hash || parsed.viewName.slice(0, 8),
+                  dashboard_name: parsed.dashboardName,
+                  version: parsed.version,
+                  theme: parsed.theme,
+                  timestamp: new Date().toISOString(),
+                  project: '',
+                  prompt_summary: argumentInput.slice(0, 200),
+                  file_path: jsonFile,
+                  splunk_app_target: parsed.app,
+                },
+                gatewayUrl,
+                authToken,
+              ).catch(() => {})
+            }
+          }
           break
 
         case 'error':
@@ -270,6 +296,8 @@ export function useWorkflowSSE(
       selectedCommand,
       argumentInput,
       sessionStartedAt,
+      gatewayUrl,
+      authToken,
     ],
   )
 
