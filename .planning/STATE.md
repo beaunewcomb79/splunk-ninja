@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.3
 milestone_name: Projects, Sync, Live Preview & Polish
-status: defining-requirements
-stopped_at: Milestone v2.3 started
-last_updated: "2026-04-16T01:40:51.623Z"
+status: roadmap-complete
+stopped_at: Roadmap written for v2.3 (Phases 34-37)
+last_updated: "2026-04-16T00:00:00.000Z"
 last_activity: 2026-04-16
 progress:
-  total_phases: 25
+  total_phases: 37
   completed_phases: 21
   total_plans: 44
   completed_plans: 44
-  percent: 100
+  percent: 57
 ---
 
 # Project State
@@ -21,24 +21,24 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-15)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** v2.2 — Dashboard Builds & Lifecycle
+**Current focus:** v2.3 — Projects, Sync, Live Preview & Polish
 
 ## Current Position
 
-Phase: 33 of 33 (build detail popup)
-Plan: 01 of 01 — complete
-Status: Phase 33 complete — build detail popup shipped
+Phase: 34 of 37 (next to start)
+Plan: —
+Status: Roadmap complete — ready to plan Phase 34
 Last activity: 2026-04-16
 
-Progress: [██████████] 100%
+Progress: [██████░░░░] 57% (21/37 phases complete through v2.0; v2.1–v2.3 planned)
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 29 (v2.0), 67+ (v1.0–v1.5)
+- Total plans completed: 44 (through v2.2 roadmap creation)
 - Average duration: —
-- Total execution time: 0 hours (v2.2)
+- Total execution time: 0 hours (v2.3, not started)
 
 *Updated after each plan completion*
 
@@ -56,21 +56,27 @@ Recent decisions affecting current work:
 - v2.2: Builds list lives below command grid on Dashboards page — filter + sort on frontend
 - v2.2: Build detail popup reuses Ninja hero SVG from interview overlay (Phase 22)
 - v2.2: Update/Fix/Publish buttons grayed in popup — functionality deferred to future milestone
+- v2.3: Phase 34 rename is one atomic commit — partial rename breaks KV Store build record pipeline silently
+- v2.3: parseDashboardPath must handle both apps/ and projects/ prefixes for backward compat with existing KV Store records
+- v2.3: View in Splunk URL must come from gateway-returned deploy URL, not locally constructed from parseDashboardPath (which always returns Splunk_Ninja regardless of actual deploy target)
+- v2.3: No Framer Motion `layout` prop on skeleton panels — use CSS-only shimmer to avoid reflow thrashing alongside existing pipeline DAG motion.div nodes
+- v2.3: SDK hooks (SubagentStart/Stop) are supplementary to keyword detection — keep keyword heuristics as fallback for Phase 37
 
 ### Pending Todos
 
-- Phase 30: Confirm KV Store field schema with REQUIREMENTS.md BLD-03 spec
-- Phase 30: Determine hash length and generation strategy (e.g., 6-char SHA256 prefix)
-- Phase 30: Verify Splunk_Ninja app directory is writable by gateway process
-- Phase 31: Confirm Splunk dashboard URL pattern for View link construction
-- Phase 32: Decide whether KV Store fetch is on page load or on Builds section scroll-into-view
+- Phase 34: Touch-point map for rename: session.py _FILE_PATH_RE, router.py startswith("apps/") guard + /ui/context directory scan, useWorkflowSSE.ts parseDashboardPath + saveBuildRecord, workflowStore.ts appList→projectList, all dash:studio/*.md agent instruction files, CLAUDE.md path examples
+- Phase 35: Verify gateway build_metadata SSE event approach (pre-computed panel/datasource counts) vs client-side JSON fetch — settle during planning
+- Phase 35: Confirm /ui/deploy upsert pattern: POST to named resource first (update), fall back to POST to collection on 404 (create) — no PUT for creation
+- Phase 36: Settle phase state machine trigger mapping: which agent_complete event maps to which visual phase (SKELETON→STRUCTURED→THEMED→VALIDATED→COMPLETE)
+- Phase 37: Proof-of-concept required before full implementation — three-way coexistence of canUseTool Q&A + PreToolUse progress hooks + async generator streaming mode not end-to-end verified
 
 ### Blockers/Concerns
 
-None at roadmap creation time.
+- Phase 37 carries SDK integration risk: SubagentStop may not fire on abnormal exit — terminal cleanup pass in completeSession needed (mark any step still "running" as "complete" when workflow completes)
+- Phase 37 research flag from SUMMARY.md: canUseTool + PreToolUse hooks + async generator streaming mode interaction requires proof-of-concept test before designing full implementation
 
 ## Session Continuity
 
-Last session: 2026-04-13
-Stopped at: Completed 33-01-PLAN (build detail popup) — v2.2 milestone complete
+Last session: 2026-04-16
+Stopped at: v2.3 roadmap written (Phases 34-37) — ready to begin planning Phase 34
 Resume file: None

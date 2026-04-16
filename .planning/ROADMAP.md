@@ -11,6 +11,7 @@
 - ✅ **v2.0 Agent SDK Migration** — Phases 23-26 (shipped 2026-04-15)
 - 🚧 **v2.1 Agent SDK Integration + Message Quality** — Phases 27-29 (in progress)
 - 📋 **v2.2 Dashboard Builds & Lifecycle** — Phases 30-33 (planned)
+- 📋 **v2.3 Projects, Sync, Live Preview & Polish** — Phases 34-37 (planned)
 
 ## Phases
 
@@ -98,6 +99,15 @@
 - [x] **Phase 31: Build Completion UX** - Splunk link shown on build completion, auto-save metadata to KV Store (completed 2026-04-16)
 - [ ] **Phase 32: Builds List** - Builds section below command grid with filter/sort, hash not visible
 - [ ] **Phase 33: Build Detail Popup** - Glass-modal with Ninja hero, full metadata, View/Update/Fix/Publish buttons
+
+### v2.3 Projects, Sync, Live Preview & Polish (Planned)
+
+**Milestone Goal:** Rename app→project throughout the entire stack as one atomic change, fix build list failures and View in Splunk links, auto-deploy dashboards to Splunk on page load, show an animated themed skeleton preview during builds, upgrade agent messages to hide low-level bash noise.
+
+- [ ] **Phase 34: Atomic app→project Rename** - Filesystem mv, gateway code, frontend code, agent .md files, backward compat — one atomic commit
+- [ ] **Phase 35: Build UX Fixes + Sync** - Fix builds list, View link, stats card, deploy→view, final prompt storage, dashboard sync
+- [ ] **Phase 36: Animated Construction Preview** - Skeleton panels with theme colors, 5-phase state machine
+- [ ] **Phase 37: Agent Communication Upgrade** - SDK hooks for structured events, hide low-level bash from chat bubbles
 
 ## Phase Details
 
@@ -424,6 +434,52 @@ Plans:
 **Plans**: TBD
 **UI hint**: yes
 
+### Phase 34: Atomic app→project Rename
+**Goal**: The word "app" is replaced by "project" everywhere it is load-bearing — filesystem directory, gateway regex and path guards, frontend store fields and form labels, agent instruction markdown files — in one atomic commit so the system is never in a partial-rename state
+**Depends on**: Phase 33
+**Requirements**: REN-01, REN-02, REN-03, REN-04, REN-05
+**Success Criteria** (what must be TRUE):
+  1. The `apps/` directory on the filesystem has been renamed to `projects/` — any existing dashboard JSON and XML files are accessible at `projects/<app>/dashboards/`
+  2. Gateway endpoints that previously rejected paths not starting with `apps/` now accept `projects/` paths — a POST to `/ui/deploy` with a `projects/`-prefixed file path returns 200, not 400
+  3. The frontend form label "App" reads "Project", the Zustand store field `appList` is `projectList`, and the `--app` CLI flag argument is assembled as `--project` in the run args string
+  4. Agent command `.md` files (dash:studio/*) reference `projects/` paths in their examples — no agent instruction file still shows `apps/` in path examples
+  5. A KV Store build record written before the rename (containing an `apps/`-prefixed file path) still renders a working View in Splunk link — `parseDashboardPath` handles both `apps/` and `projects/` prefixes without throwing
+**Plans**: TBD
+
+### Phase 35: Build UX Fixes + Sync
+**Goal**: Dashboard builds reliably appear in the builds list after creation, the View in Splunk link works with the correct URL, the post-build stats card replaces the raw file list, the final prompt is stored and displayable, and every built dashboard is auto-deployed to the Splunk_Ninja app so links are always valid
+**Depends on**: Phase 34
+**Requirements**: SYNC-01, SYNC-02, UX-01, UX-02, UX-03, UX-04, UX-05
+**Success Criteria** (what must be TRUE):
+  1. Completing a build causes a new row to appear in the Builds section within 2 seconds — the row is present on the next page load as well as immediately after the run completes
+  2. The post-build panel shows a stats card with duration, token count, estimated cost, theme name, panel count, and a validation pass/fail badge — the raw output file list is no longer shown
+  3. "View in Splunk" opens the dashboard at `/en-US/app/Splunk_Ninja/<name>` in the same tab — the URL contains the `/en-US/` prefix and the link is never broken for freshly built dashboards
+  4. The full prompt text (not truncated) is stored in the KV Store build record and is visible in the build detail popup
+  5. On Dashboards page load, any built dashboard not yet deployed to Splunk_Ninja is automatically pushed — "View in Splunk" links in the builds list are always valid without manual deploy steps
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 36: Animated Construction Preview
+**Goal**: While a dashboard build is running, the blurred background behind the workflow overlay shows a live skeleton preview that transitions through visual phases as agents complete — skeleton shimmer gives way to structured panels, then themed colors, then a validation badge, giving the user a real-time sense of progress
+**Depends on**: Phase 35
+**Requirements**: PREV-01, PREV-02, PREV-03
+**Success Criteria** (what must be TRUE):
+  1. From the moment the first SSE event arrives, the running overlay background shows a skeleton dashboard (3 KPI panels, 1 chart, 1 table) with a CSS shimmer animation — the user sees this immediately, not after a delay
+  2. The skeleton panels use the theme colors selected in the build form from the first render — the color palette is visually recognizable as the chosen theme before any agent has finished
+  3. As agents complete (Builder done → STRUCTURED, Theme Builder done → THEMED, Validator done → VALIDATED, workflow complete → COMPLETE), the skeleton visually progresses through each state: panels sharpen, colors saturate, a validation badge appears — the state machine has exactly 5 states and advances only forward
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 37: Agent Communication Upgrade
+**Goal**: Chat bubbles in the pipeline runner show meaningful, human-readable agent actions — bash subprocess invocations and raw tool inputs are hidden, replaced by structured lifecycle events from SDK hooks that name the actual operation being performed
+**Depends on**: Phase 36
+**Requirements**: COM-01, COM-02
+**Success Criteria** (what must be TRUE):
+  1. During a build run, no chat bubble contains text starting with "Running: python3 -c", "bash -c", or similar low-level subprocess invocation strings — only tool names, file paths, SPL queries, and agent action descriptions appear in bubbles
+  2. SubagentStart and SubagentStop SDK hook events drive pipeline DAG node transitions for nested agent invocations — the DAG node for a subagent lights up when SubagentStart fires and turns complete when SubagentStop fires, without relying on text-pattern matching
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -457,7 +513,11 @@ Plans:
 | 27. Agent SDK Rewrite | v2.1 | 0/2 | Planned | - |
 | 28. Server-Side Message Formatting | v2.1 | 0/0 | Not started | - |
 | 29. Interview Fix | v2.1 | 0/0 | Not started | - |
-| 30. Build Tracking Infrastructure | v2.2 | 2/2 | Complete    | 2026-04-16 |
-| 31. Build Completion UX | v2.2 | 1/1 | Complete    | 2026-04-16 |
+| 30. Build Tracking Infrastructure | v2.2 | 2/2 | Complete | 2026-04-16 |
+| 31. Build Completion UX | v2.2 | 1/1 | Complete | 2026-04-16 |
 | 32. Builds List | v2.2 | 0/0 | Not started | - |
 | 33. Build Detail Popup | v2.2 | 0/0 | Not started | - |
+| 34. Atomic app→project Rename | v2.3 | 0/0 | Not started | - |
+| 35. Build UX Fixes + Sync | v2.3 | 0/0 | Not started | - |
+| 36. Animated Construction Preview | v2.3 | 0/0 | Not started | - |
+| 37. Agent Communication Upgrade | v2.3 | 0/0 | Not started | - |
