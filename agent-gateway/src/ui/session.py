@@ -56,6 +56,40 @@ def set_hec_writer(hec: HECWriter) -> None:
     global _hec_writer
     _hec_writer = hec
 
+
+def _hec_write_hook(session: SessionInfo, hook_name: str, payload: dict) -> None:
+    """Fire-and-forget HEC write for hook telemetry events. Non-blocking.
+
+    Uses asyncio.create_task() so HEC latency never blocks SSE delivery.
+    Silently no-ops if HEC writer is not configured.
+
+    Args:
+        session:   The active SessionInfo for this run.
+        hook_name: Hook event name (e.g. "pre_tool_use", "subagent_start").
+        payload:   Hook-specific fields merged into the HEC event.
+    """
+    if _hec_writer is None:
+        return
+    event = {
+        "session_id": session.session_id,
+        "agent_name": session.command,
+        "step_name": session.current_step or "unknown",
+        "splunk_user": session.splunk_user,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "duration_ms": int((time.time() - session.started_at.timestamp()) * 1000),
+        "hook": hook_name,
+        **payload,
+    }
+
+    async def _send():
+        try:
+            await _hec_writer.send_event(event, sourcetype="ninja:agent:hook")
+        except Exception:
+            logger.debug("HEC hook write failed for %s -- continuing", hook_name)
+
+    asyncio.create_task(_send())
+
+
 # ── Constants ────────────────────────────────────────────────────────────────
 
 PIPELINE_STEPS = ["Builder", "Optimizer", "Viz Tuner", "Theme Builder", "Validator", "Deploy"]
@@ -673,17 +707,93 @@ def _make_can_use_tool(session: SessionInfo):
 # ── SDK hook factory (COM-02) ────────────────────────────────────────────────
 
 def _make_hooks(session: SessionInfo) -> dict:
-    """Create SDK hook callbacks bound to a specific session (COM-02).
+    """Create SDK hook callbacks bound to a specific session (COM-02, HOOK-01/02/03).
 
-    Returns a hooks dict for ClaudeAgentOptions.hooks with:
-    - SubagentStart: emits agent_start SSE event when a sub-agent spawns
-    - SubagentStop: emits agent_complete SSE event when a sub-agent finishes
-    - PreToolUse: empty placeholder (preserved for future use)
+    Returns a hooks dict for ClaudeAgentOptions.hooks with all 9 SDK hooks:
+    - PreToolUse:         records tool start time (HOOK-02)
+    - PostToolUse:        computes tool_duration_ms via tool_use_id pairing (HOOK-02)
+    - PostToolUseFailure: computes tool_duration_ms + captures error (HOOK-02)
+    - SubagentStart:      emits agent_start SSE + records step start time (HOOK-03)
+    - SubagentStop:       emits agent_complete SSE + computes step_duration_ms (HOOK-03)
+    - PreCompact:         logs context compaction trigger
+    - Stop:               logs session stop intent
+    - Notification:       logs CLI notifications
+    - UserPromptSubmit:   logs initial prompt (truncated)
+
+    Each hook writes a structured event to HEC as sourcetype="ninja:agent:hook"
+    via _hec_write_hook (fire-and-forget, never blocks SSE delivery).
 
     Hooks are supplementary to keyword heuristics in _route_sdk_message.
-    SubagentStop may not fire on abnormal exit — frontend terminal cleanup
+    SubagentStop may not fire on abnormal exit -- frontend terminal cleanup
     handles that case.
     """
+
+    # Per-tool timing tracker (HOOK-02) -- keyed by tool_use_id
+    tool_start_times: dict[str, float] = {}
+    # Per-subagent timing tracker (HOOK-03) -- keyed by agent_id
+    subagent_start_times: dict[str, float] = {}
+
+    # ── Tool hooks (HOOK-02) ─────────────────────────────────────────────
+
+    async def on_pre_tool_use(input_data, tool_use_id, context):
+        tid = input_data.get("tool_use_id", "") or (tool_use_id or "")
+        tool_name = input_data.get("tool_name", "unknown")
+        tool_input = input_data.get("tool_input", "")
+
+        # Record start time for duration calculation
+        if tid:
+            tool_start_times[tid] = time.time()
+
+        _hec_write_hook(session, "pre_tool_use", {
+            "tool_name": tool_name,
+            "tool_use_id": tid,
+            "tool_input_preview": str(tool_input)[:500],
+            "tool_input_size": len(str(tool_input)),
+            "agent_id": input_data.get("agent_id"),
+            "agent_type": input_data.get("agent_type"),
+        })
+        return {}
+
+    async def on_post_tool_use(input_data, tool_use_id, context):
+        tid = input_data.get("tool_use_id", "") or (tool_use_id or "")
+        tool_name = input_data.get("tool_name", "unknown")
+        tool_response = str(input_data.get("tool_response", ""))
+
+        # Compute duration by pairing with pre_tool_use
+        start = tool_start_times.pop(tid, None) if tid else None
+        tool_duration_ms = int((time.time() - start) * 1000) if start else None
+
+        _hec_write_hook(session, "post_tool_use", {
+            "tool_name": tool_name,
+            "tool_use_id": tid,
+            "tool_response_preview": tool_response[:500],
+            "tool_response_size": len(tool_response),
+            "tool_duration_ms": tool_duration_ms,
+            "agent_id": input_data.get("agent_id"),
+            "agent_type": input_data.get("agent_type"),
+        })
+        return {}
+
+    async def on_post_tool_failure(input_data, tool_use_id, context):
+        tid = input_data.get("tool_use_id", "") or (tool_use_id or "")
+        tool_name = input_data.get("tool_name", "unknown")
+
+        # Compute duration by pairing with pre_tool_use
+        start = tool_start_times.pop(tid, None) if tid else None
+        tool_duration_ms = int((time.time() - start) * 1000) if start else None
+
+        _hec_write_hook(session, "post_tool_failure", {
+            "tool_name": tool_name,
+            "tool_use_id": tid,
+            "error": input_data.get("error", ""),
+            "is_interrupt": input_data.get("is_interrupt", False),
+            "tool_duration_ms": tool_duration_ms,
+            "agent_id": input_data.get("agent_id"),
+            "agent_type": input_data.get("agent_type"),
+        })
+        return {}
+
+    # ── Subagent hooks (HOOK-03) ─────────────────────────────────────────
 
     async def on_subagent_start(input_data, tool_use_id, context):
         agent_type = input_data.get("agent_type", "unknown")
@@ -702,9 +812,22 @@ def _make_hooks(session: SessionInfo) -> dict:
             "Session %s: SubagentStart hook — agent_type=%s, step=%s",
             session.session_id, agent_type, step or "unmapped",
         )
+
+        # Existing SSE emission (Phase 37) -- preserved unchanged
         await _enqueue_event(session, "agent_start", {
             "step": step or agent_type,
             "agent": agent_type,
+        })
+
+        # Record start time for step duration calculation (HOOK-03)
+        if agent_id:
+            subagent_start_times[agent_id] = time.time()
+
+        # HEC telemetry write (Phase 38)
+        _hec_write_hook(session, "subagent_start", {
+            "subagent_id": agent_id,
+            "subagent_type": agent_type,
+            "pipeline_step": step or agent_type,
         })
         return {}
 
@@ -721,17 +844,69 @@ def _make_hooks(session: SessionInfo) -> dict:
             "Session %s: SubagentStop hook — agent_type=%s, step=%s",
             session.session_id, agent_type, step or "unmapped",
         )
+
+        # Existing SSE emission (Phase 37) -- preserved unchanged
         await _enqueue_event(session, "agent_complete", {
             "step": step or agent_type,
             "agent": agent_type,
             "is_error": False,
         })
+
+        # Compute step duration by pairing with subagent_start (HOOK-03)
+        start = subagent_start_times.pop(agent_id, None) if agent_id else None
+        step_duration_ms = int((time.time() - start) * 1000) if start else None
+
+        # HEC telemetry write (Phase 38)
+        _hec_write_hook(session, "subagent_stop", {
+            "subagent_id": agent_id,
+            "subagent_type": agent_type,
+            "pipeline_step": step or agent_type,
+            "subagent_transcript_path": input_data.get("agent_transcript_path", ""),
+            "step_duration_ms": step_duration_ms,
+        })
+        return {}
+
+    # ── Lifecycle hooks ──────────────────────────────────────────────────
+
+    async def on_pre_compact(input_data, tool_use_id, context):
+        _hec_write_hook(session, "pre_compact", {
+            "trigger": input_data.get("trigger"),
+            "custom_instructions": input_data.get("custom_instructions"),
+        })
+        return {}
+
+    async def on_stop(input_data, tool_use_id, context):
+        _hec_write_hook(session, "stop", {
+            "stop_hook_active": input_data.get("stop_hook_active"),
+        })
+        return {}
+
+    async def on_notification(input_data, tool_use_id, context):
+        _hec_write_hook(session, "notification", {
+            "notification_type": input_data.get("notification_type", ""),
+            "title": input_data.get("title"),
+            "message": input_data.get("message", ""),
+        })
+        return {}
+
+    async def on_user_prompt_submit(input_data, tool_use_id, context):
+        prompt = input_data.get("prompt", "")
+        _hec_write_hook(session, "user_prompt_submit", {
+            "prompt_preview": prompt[:500],
+            "prompt_length": len(prompt),
+        })
         return {}
 
     return {
-        "SubagentStart": [HookMatcher(matcher=None, hooks=[on_subagent_start])],
-        "SubagentStop": [HookMatcher(matcher=None, hooks=[on_subagent_stop])],
-        "PreToolUse": [HookMatcher(matcher=None, hooks=[])],
+        "PreToolUse":         [HookMatcher(matcher=None, hooks=[on_pre_tool_use])],
+        "PostToolUse":        [HookMatcher(matcher=None, hooks=[on_post_tool_use])],
+        "PostToolUseFailure": [HookMatcher(matcher=None, hooks=[on_post_tool_failure])],
+        "SubagentStart":      [HookMatcher(matcher=None, hooks=[on_subagent_start])],
+        "SubagentStop":       [HookMatcher(matcher=None, hooks=[on_subagent_stop])],
+        "PreCompact":         [HookMatcher(matcher=None, hooks=[on_pre_compact])],
+        "Stop":               [HookMatcher(matcher=None, hooks=[on_stop])],
+        "Notification":       [HookMatcher(matcher=None, hooks=[on_notification])],
+        "UserPromptSubmit":   [HookMatcher(matcher=None, hooks=[on_user_prompt_submit])],
     }
 
 
