@@ -236,8 +236,8 @@ export function useWorkflowSSE(
             }
           })
 
-          const usage = (event as Record<string, unknown>).usage as UsageStats | undefined
-          const deployUrl = (event as Record<string, unknown>).deploy_url as string | undefined
+          const usage = (event as unknown as Record<string, unknown>).usage as UsageStats | undefined
+          const deployUrl = (event as unknown as Record<string, unknown>).deploy_url as string | undefined
           completeSession(event.output_files ?? [], usage ?? null, argumentInput, deployUrl ?? null)
           if (event.step) updateStep(event.step, 'complete')
           saveRunHistory({

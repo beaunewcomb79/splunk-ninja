@@ -137,41 +137,8 @@ export function DashboardsView() {
     }
   }, [gatewayUrl, gwStatus, authToken, setProjectList, setIndexList, setDashboardList])
 
-  // ── SYNC-01: Sync built dashboards to Splunk on page load ────────────────
-  useEffect(() => {
-    if (!gatewayUrl || gwStatus !== 'connected') return
-
-    let cancelled = false
-
-    // Fetch build records, then sync each to Splunk
-    fetch(`${gatewayUrl}/ui/builds`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      signal: AbortSignal.timeout(10000),
-    })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((builds: Array<{ file_path?: string }>) => {
-        if (cancelled || !Array.isArray(builds) || builds.length === 0) return
-
-        const dashboards = builds
-          .filter((b) => b.file_path && b.file_path.endsWith('.json'))
-          .map((b) => ({ json_file: b.file_path! }))
-
-        if (dashboards.length === 0) return
-
-        // Fire-and-forget sync -- errors are non-fatal
-        fetch(`${gatewayUrl}/ui/sync`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-          },
-          body: JSON.stringify({ dashboards }),
-        }).catch(() => {})
-      })
-      .catch(() => {})
-
-    return () => { cancelled = true }
-  }, [gatewayUrl, gwStatus, authToken])
+  // Builds list now sourced from GET /ui/builds which merges Splunk view registry
+  // with KV Store metadata — no separate sync/backfill call needed on page load
 
   // ── Connect SSE stream ────────────────────────────────────────────────────
   useWorkflowSSE(gatewayUrl, sessionId, authToken, selectedCommand)

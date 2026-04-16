@@ -123,6 +123,7 @@ export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
 export interface BuildRecord {
   hash_id: string
   dashboard_name: string
+  view_name?: string        // Splunk view name (may differ from dashboard_name)
   version: string
   theme: string
   timestamp: string
@@ -131,6 +132,8 @@ export interface BuildRecord {
   final_prompt?: string    // full user prompt text (not truncated)
   file_path: string
   splunk_app_target: string
+  splunk_url?: string      // direct link: /en-US/app/Splunk_Ninja/<view_name>
+  needs_deploy?: boolean   // true if on filesystem but not yet deployed to Splunk
   input_tokens?: number
   output_tokens?: number
   cost_usd?: number

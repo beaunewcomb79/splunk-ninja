@@ -598,40 +598,142 @@ async def get_history(request: Request) -> list[dict]:
 
 @ui_router.get("/builds", dependencies=[Depends(_verify_ui_token)])
 async def get_builds(request: Request) -> list[dict]:
-    """Return dashboard build records from KV Store (authenticated).
+    """Return all dashboards in the Splunk_Ninja app, enriched with KV Store metadata.
 
-    Queries the ninja_dashboard_builds KV Store collection and returns up to
-    100 most-recent entries sorted by timestamp descending (BLD-03).
+    Primary source: Splunk view registry (data/ui/views) — the authoritative list
+    of every dashboard deployed to the app, regardless of how it was created.
+    Enrichment: KV Store ninja_dashboard_builds — adds prompt, tokens, cost, theme
+    metadata for dashboards built through Splunk Ninja workflows.
+
     Returns [] on error so the UI degrades gracefully.
     """
+    import re
+
     settings = get_settings()
-    kv_url = (
-        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
-        f"/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
-    )
-    try:
-        async with httpx.AsyncClient(verify=False) as client:
+    base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+    auth = (settings.splunk.username, settings.splunk.password)
+
+    views: list[dict] = []
+    kv_records: dict[str, dict] = {}  # keyed by dashboard_name for joining
+
+    async with httpx.AsyncClient(verify=False) as client:
+        # 1. Query Splunk view registry — authoritative list
+        try:
             resp = await client.get(
-                kv_url,
-                auth=(settings.splunk.username, settings.splunk.password),
+                f"{base}/servicesNS/nobody/Splunk_Ninja/data/ui/views",
+                auth=auth,
                 params={
                     "output_mode": "json",
-                    "sort": "timestamp",
-                    "sort_dir": "desc",
-                    "count": "100",
+                    "count": "200",
+                    "search": "isDashboard=1 AND isVisible=1",
                 },
                 timeout=10.0,
             )
-            if resp.status_code != 200:
-                return []
-            data = resp.json()
-            if isinstance(data, list):
-                return data
-            if isinstance(data, dict) and "entry" in data:
-                return [e.get("content", {}) for e in data["entry"]]
-            return []
-    except Exception:
-        return []
+            if resp.status_code == 200:
+                data = resp.json()
+                for entry in data.get("entry", []):
+                    name = entry.get("name", "")
+                    content = entry.get("content", {})
+                    updated = entry.get("updated", "")
+                    views.append({
+                        "dashboard_name": name,
+                        "splunk_url": f"/en-US/app/Splunk_Ninja/{name}",
+                        "updated": updated,
+                        "label": content.get("label", name),
+                    })
+        except Exception:
+            pass
+
+        # 2. Query KV Store for enrichment metadata
+        try:
+            kv_url = f"{base}/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
+            resp = await client.get(
+                kv_url, auth=auth,
+                params={"output_mode": "json", "count": "500"},
+                timeout=10.0,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                records = data if isinstance(data, list) else []
+                for r in records:
+                    # Index by dashboard_name for joining with views
+                    dn = r.get("dashboard_name", "")
+                    if dn:
+                        # If multiple records for same name, keep the latest
+                        existing = kv_records.get(dn)
+                        if not existing or r.get("timestamp", "") > existing.get("timestamp", ""):
+                            kv_records[dn] = r
+        except Exception:
+            pass
+
+    # 3. Merge: views as primary, KV Store as enrichment
+    # Also scan filesystem for dashboards with JSON files but no deployed view
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    import pathlib
+    project_root = pathlib.Path(manager._project_root)
+    projects_dir = project_root / "projects"
+
+    # Build set of view names already in Splunk
+    deployed_names = {v["dashboard_name"] for v in views}
+
+    # Add undeployed dashboards from filesystem (projects/*/dashboards/*.json)
+    if projects_dir.is_dir():
+        for proj_child in sorted(projects_dir.iterdir()):
+            dash_dir = proj_child / "dashboards"
+            if not dash_dir.is_dir():
+                continue
+            for json_file in sorted(dash_dir.glob("*.json")):
+                stem = json_file.stem
+                if stem not in deployed_names:
+                    views.append({
+                        "dashboard_name": stem,
+                        "splunk_url": f"/en-US/app/Splunk_Ninja/{stem}",
+                        "updated": "",
+                        "label": stem,
+                        "needs_deploy": True,
+                        "file_path": f"projects/{proj_child.name}/dashboards/{json_file.name}",
+                    })
+                    deployed_names.add(stem)
+
+    # 4. Enrich each view with KV Store metadata
+    results: list[dict] = []
+    for view in views:
+        name = view["dashboard_name"]
+        kv = kv_records.get(name, {})
+
+        # Parse name for theme/version if no KV record
+        parts = name.split("--")
+        fallback_theme = parts[1] if len(parts) >= 2 else ""
+        fallback_version = "1"
+        if len(parts) >= 3:
+            v_match = re.match(r"v(\d+)", parts[2])
+            if v_match:
+                fallback_version = v_match.group(1)
+
+        results.append({
+            "dashboard_name": parts[0] if parts else name,
+            "view_name": name,
+            "version": kv.get("version", fallback_version),
+            "theme": kv.get("theme", fallback_theme),
+            "timestamp": kv.get("timestamp", view.get("updated", "")),
+            "project": kv.get("project", "Splunk_Ninja"),
+            "prompt_summary": kv.get("prompt_summary", ""),
+            "final_prompt": kv.get("final_prompt", ""),
+            "file_path": kv.get("file_path", view.get("file_path", "")),
+            "splunk_app_target": kv.get("splunk_app_target", "Splunk_Ninja"),
+            "splunk_url": view["splunk_url"],
+            "input_tokens": kv.get("input_tokens"),
+            "output_tokens": kv.get("output_tokens"),
+            "cost_usd": kv.get("cost_usd"),
+            "duration_ms": kv.get("duration_ms"),
+            "model": kv.get("model"),
+            "hash_id": kv.get("hash_id", ""),
+            "needs_deploy": view.get("needs_deploy", False),
+        })
+
+    # Sort by timestamp descending, undated last
+    results.sort(key=lambda r: r.get("timestamp") or "", reverse=True)
+    return results
 
 
 @ui_router.post("/builds", dependencies=[Depends(_verify_ui_token)])
@@ -672,6 +774,7 @@ async def save_build(body: BuildRecord, request: Request) -> dict:
             status_code=500,
             detail=f"KV Store write failed: {exc}",
         ) from exc
+
 
 
 @ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
