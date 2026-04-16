@@ -1,30 +1,6 @@
-<!DOCTYPE html>
-<html class="dark" lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Splunk Ninja Control Plane</title>
-  <link rel="shortcut icon" href="${make_url('/static/img/favicon.ico', appendcachebust=True)}" />
-  <link rel="stylesheet" href="${make_url('/static/app/Splunk_Ninja/ui/assets/main.css', appendcachebust=True)}" />
-  <style>
-    /* Hide Splunk's default app bar and footer but keep the top header */
-    .app-bar { display: none !important; }
-    footer, .footer { display: none !important; }
-    /* Push our content below the Splunk header */
-    #root { padding: 0; }
-  </style>
-</head>
-<body>
-  <!-- Splunk bootstrap: config, i18n, and splunkd context -->
-  <script src="${make_url('/config?autoload=1', appendcachebust=True)}"></script>
-  <script src="${make_url('/static/js/i18n.js', appendcachebust=True)}"></script>
-  <script src="${make_url('/i18ncatalog?autoload=1', appendcachebust=True)}"></script>
-  <script>__splunkd_partials__ = ${json_decode(splunkd)};</script>
+<%inherit file="/splunk/search_mrsparkle/templates/pages/page.html" />
 
-  <!-- Splunk top bar (header chrome) -->
-  <%include file="/%s:/templates/header.html" args="__splunkd_partials__=__splunkd_partials__" />
+<link rel="stylesheet" href="${make_url('/static/app/Splunk_Ninja/ui/assets/main.css')}" />
 
-  <div id="root"></div>
-  <script src="${make_url('/static/app/Splunk_Ninja/ui/assets/main.js', appendcachebust=True)}" type="module"></script>
-</body>
-</html>
+<div id="root"></div>
+<script src="${make_url('/static/app/Splunk_Ninja/ui/assets/main.js')}" type="module"></script>
