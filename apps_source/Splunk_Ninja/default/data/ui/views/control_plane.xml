@@ -1,4 +1,8 @@
-<?xml version="1.0"?>
-<view template="Splunk_Ninja:/template/control_plane.html" type="html">
+<dashboard script="ui/assets/main.js" stylesheet="ui/assets/main.css">
   <label>Control Plane</label>
-</view>
+  <row>
+    <html>
+      <div id="root"></div>
+    </html>
+  </row>
+</dashboard>
