@@ -33,14 +33,14 @@ if _sdk_mock is None:
     _sdk_mock = ModuleType("claude_agent_sdk")
     sys.modules["claude_agent_sdk"] = _sdk_mock
 
-# Basic SDK types that don't need isinstance checks -- MagicMock is fine
+# Basic SDK types as MagicMock (same pattern as test_hook_callbacks.py)
 for _name in [
     "ClaudeAgentOptions", "ClaudeSDKClient",
-    "StreamEvent",
+    "AssistantMessage", "UserMessage", "StreamEvent",
     "PermissionResultAllow", "PermissionResultDeny",
     "ToolPermissionContext",
 ]:
-    if not hasattr(_sdk_mock, _name):
+    if not hasattr(_sdk_mock, _name) or not isinstance(getattr(_sdk_mock, _name), type):
         setattr(_sdk_mock, _name, MagicMock)
 
 # HookMatcher needs to be instantiable
@@ -185,21 +185,6 @@ from src.ui.session import (  # noqa: E402
     _hec_write_message,
     _route_sdk_message,
 )
-
-# Patch session module's type references so isinstance() works even when
-# test_hook_callbacks.py loaded first and injected MagicMock stubs.
-session_module.AssistantMessage = _MockAssistantMessage
-session_module.UserMessage = _MockUserMessage
-session_module.ResultMessage = _MockResultMessage
-session_module.TextBlock = _MockTextBlock
-session_module.ToolUseBlock = _MockToolUseBlock
-session_module.ThinkingBlock = _MockThinkingBlock
-session_module.ToolResultBlock = _MockToolResultBlock
-session_module.SystemMessage = _MockSystemMessage
-session_module.TaskStartedMessage = _MockTaskStartedMessage
-session_module.TaskProgressMessage = _MockTaskProgressMessage
-session_module.TaskNotificationMessage = _MockTaskNotificationMessage
-session_module.RateLimitEvent = _MockRateLimitEvent
 
 
 # ---------------------------------------------------------------------------
