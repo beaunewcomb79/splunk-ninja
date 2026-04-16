@@ -120,7 +120,7 @@
 - [x] **Phase 38: SDK Hook Callbacks** - All 9 hook callbacks write structured events to HEC with per-tool and per-step timing (completed 2026-04-16)
 - [x] **Phase 39: Message Routing Expansion** - ThinkingBlock, ToolResultBlock, Task*, RateLimitEvent, enhanced ResultMessage all logged to HEC (completed 2026-04-16)
 - [x] **Phase 40: Session Lifecycle + Gateway Logging** - Session start/end bookends, context usage snapshots, HECLoggingHandler wired to all gateway modules and SDK logger (completed 2026-04-16)
-- [ ] **Phase 41: Verbosity Control** - SSE-to-HEC dual-write becomes configurable (off by default), only structured telemetry events reach HEC when verbose is off
+- [x] **Phase 41: Verbosity Control** - SSE-to-HEC dual-write becomes configurable (off by default), only structured telemetry events reach HEC when verbose is off (completed 2026-04-16)
 - [ ] **Phase 42: UI Sub-Agent Progress** - TaskProgressMessage surfaced as SSE events, chat bubbles show sub-agent activity during silent build periods
 
 ## Phase Details
@@ -174,9 +174,9 @@ Plans:
   1. With `HEC_VERBOSE` unset or set to `false`, running a build produces hook/message/lifecycle events in their respective sourcetypes but does NOT produce mirrored SSE events in `sourcetype="ninja:activity"` — the activity index is quiet unless verbose is on
   2. Setting `HEC_VERBOSE=true` (env var or gateway config) restores the original D-33 behavior: every SSE event is also written to HEC as `ninja:activity` — the toggle is runtime-configurable without gateway restart
   3. The structured telemetry events (ninja:agent:hook, ninja:agent:message, ninja:agent:lifecycle) always flow to HEC regardless of the verbose setting — verbosity only controls the SSE mirror, not the new telemetry
-**Plans:** 2/2 plans complete
+**Plans:** 1/1 plans complete
 Plans:
-- [ ] 41-01-PLAN.md — Add hec_verbose config field and guard D-33 dual-writes
+- [x] 41-01-PLAN.md — Add hec_verbose config field and guard D-33 dual-writes
 
 ### Phase 42: UI Sub-Agent Progress
 **Goal**: TaskProgressMessage events from the SDK are surfaced in the browser as real-time sub-agent activity indicators, filling the previously-silent build periods with meaningful status updates in chat bubbles
@@ -235,5 +235,5 @@ Plans:
 | 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 39. Message Routing Expansion | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 2/2 | Complete    | 2026-04-16 |
-| 41. Verbosity Control | v3.0 | 0/1 | Not started | - |
+| 41. Verbosity Control | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 42. UI Sub-Agent Progress | v3.0 | 0/1 | Not started | - |
