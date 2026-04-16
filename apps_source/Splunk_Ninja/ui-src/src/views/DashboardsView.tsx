@@ -15,6 +15,7 @@ import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
 import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
+import { ConstructionPreview } from '@/components/workflow/ConstructionPreview'
 import { BuildStatsCard } from '@/components/workflow/BuildStatsCard'
 import { NinjaInterviewOverlay } from '@/components/interview/NinjaInterviewOverlay'
 import type { CommandMeta } from '@/stores/workflowStore'
@@ -352,18 +353,22 @@ export function DashboardsView() {
               animate="animate"
               exit="exit"
             >
-              {/* Form layer — blurred when running or interviewing */}
+              {/* Background layer -- form (normal), construction preview (running), or blurred form (interviewing) */}
               <div className={pageState === 'running' || pageState === 'interviewing' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
-                <FormComponent
-                  key={selectedCommand.name}
-                  command={selectedCommand}
-                  onBack={() => {
-                    setSelectedCommand(null)
-                    setPageState('grid')
-                  }}
-                  onRun={handleRun}
-                  {...(selectedCommand.name === 'dash:studio:create' ? { onInterview: handleInterviewStart } : {})}
-                />
+                {pageState === 'running' ? (
+                  <ConstructionPreview />
+                ) : (
+                  <FormComponent
+                    key={selectedCommand.name}
+                    command={selectedCommand}
+                    onBack={() => {
+                      setSelectedCommand(null)
+                      setPageState('grid')
+                    }}
+                    onRun={handleRun}
+                    {...(selectedCommand.name === 'dash:studio:create' ? { onInterview: handleInterviewStart } : {})}
+                  />
+                )}
               </div>
 
               {/* Interview overlay — floats on top of the blurred form */}
