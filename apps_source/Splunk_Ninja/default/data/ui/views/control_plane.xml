@@ -1,8 +1,10 @@
-<dashboard script="ui/assets/main.js" stylesheet="ui/assets/main.css">
+<dashboard version="1.1" script="js/bundle.js" stylesheet="css/bundle.css">
   <label>Control Plane</label>
   <row>
-    <html>
-      <div id="root"></div>
-    </html>
+    <panel>
+      <html>
+        <div id="ninja-root">Loading Splunk Ninja...</div>
+      </html>
+    </panel>
   </row>
 </dashboard>

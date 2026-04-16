@@ -5,19 +5,21 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  base: process.env.NODE_ENV === 'development' ? '/' : '/static/app/Splunk_Ninja/ui/',
+  base: process.env.NODE_ENV === 'development' ? '/' : '/static/app/Splunk_Ninja/',
   build: {
-    outDir: '../appserver/static/ui',
-    emptyOutDir: true,
+    outDir: '../appserver/static',
+    emptyOutDir: false,
     rollupOptions: {
       output: {
-        entryFileNames: 'assets/main.js',
-        chunkFileNames: 'assets/[name]-[hash].js',
+        // Splunk dashboard script= and stylesheet= paths are relative to appserver/static/
+        entryFileNames: 'js/bundle.js',
+        chunkFileNames: 'js/[name]-[hash].js',
         assetFileNames: (assetInfo) => {
-          // Rename the CSS entry to main.css for stable Mako template reference
           const name = assetInfo.names?.[0] ?? assetInfo.name ?? ''
-          if (name === 'index.css') return 'assets/main.css'
-          return 'assets/[name][extname]'
+          if (name === 'index.css') return 'css/bundle.css'
+          // Keep fonts/images in their own directory
+          if (/\.(woff2?|ttf|eot|otf)$/.test(name)) return 'css/[name][extname]'
+          return 'css/[name][extname]'
         },
       },
     },

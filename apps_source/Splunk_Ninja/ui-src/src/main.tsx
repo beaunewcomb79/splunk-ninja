@@ -1,20 +1,12 @@
 import React from 'react'
-import ReactDOM from 'react-dom/client'
+import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import App from './App'
 import './index.css'
 
-function mount() {
-  // Find #root — may be in Splunk's HTML panel or at document level
-  let root = document.getElementById('root')
-  if (!root) {
-    // Splunk Simple XML: create root inside .dashboard-body or body
-    const container = document.querySelector('.dashboard-body') ?? document.body
-    root = document.createElement('div')
-    root.id = 'root'
-    container.appendChild(root)
-  }
-  ReactDOM.createRoot(root).render(
+function mount(container: HTMLElement) {
+  container.textContent = ''
+  createRoot(container).render(
     <React.StrictMode>
       <HashRouter>
         <App />
@@ -23,9 +15,30 @@ function mount() {
   )
 }
 
-// Wait for DOM — Splunk may load our script before the HTML panel renders
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', mount)
-} else {
-  mount()
+// Splunk's dashboard renderer injects <html> panel content asynchronously.
+// MutationObserver waits for #ninja-root to appear before mounting React.
+function waitForElement(id: string, timeout = 10000): Promise<HTMLElement> {
+  return new Promise((resolve, reject) => {
+    const el = document.getElementById(id)
+    if (el) return resolve(el)
+
+    const observer = new MutationObserver(() => {
+      const found = document.getElementById(id)
+      if (found) {
+        observer.disconnect()
+        resolve(found)
+      }
+    })
+
+    observer.observe(document.body, { childList: true, subtree: true })
+
+    setTimeout(() => {
+      observer.disconnect()
+      reject(new Error(`#${id} not found within ${timeout}ms`))
+    }, timeout)
+  })
 }
+
+waitForElement('ninja-root')
+  .then(mount)
+  .catch((err) => console.error('Splunk Ninja:', err.message))
