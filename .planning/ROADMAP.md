@@ -107,7 +107,7 @@
 - [x] **Phase 34: Atomic app→project Rename** - Filesystem mv, gateway code, frontend code, agent .md files, backward compat — one atomic commit (completed 2026-04-16)
 - [x] **Phase 35: Build UX Fixes + Sync** - Fix builds list, View link, stats card, deploy→view, final prompt storage, dashboard sync (completed 2026-04-16)
 - [x] **Phase 36: Animated Construction Preview** - Skeleton panels with theme colors, 5-phase state machine (completed 2026-04-16)
-- [ ] **Phase 37: Agent Communication Upgrade** - SDK hooks for structured events, hide low-level bash from chat bubbles
+- [x] **Phase 37: Agent Communication Upgrade** - SDK hooks for structured events, hide low-level bash from chat bubbles (completed 2026-04-16)
 
 ## Phase Details
 
@@ -293,8 +293,8 @@ Plans:
   2. Inspecting the deployed page source shows the SVG content inline in the React component tree — no `<img src>` or external URL references exist for the illustration
 **Plans**: 2 plans
 Plans:
-- [ ] 37-01-PLAN.md — Bash subprocess filtering (hide python3 -c, bash -c, curl from chat bubbles)
-- [ ] 37-02-PLAN.md — SDK SubagentStart/SubagentStop hooks + frontend terminal cleanup
+- [x] 37-01-PLAN.md — Bash subprocess filtering (hide python3 -c, bash -c, curl from chat bubbles)
+- [x] 37-02-PLAN.md — SDK SubagentStart/SubagentStop hooks + frontend terminal cleanup
 **UI hint**: yes
 
 ### Phase 23: SDK Foundation + Q&A Plumbing
@@ -532,4 +532,4 @@ Plans:
 | 34. Atomic app→project Rename | v2.3 | 3/3 | Complete    | 2026-04-16 |
 | 35. Build UX Fixes + Sync | v2.3 | 3/3 | Complete    | 2026-04-16 |
 | 36. Animated Construction Preview | v2.3 | 2/2 | Complete    | 2026-04-16 |
-| 37. Agent Communication Upgrade | v2.3 | 0/0 | Not started | - |
+| 37. Agent Communication Upgrade | v2.3 | 2/2 | Complete    | 2026-04-16 |
