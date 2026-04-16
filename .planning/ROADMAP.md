@@ -105,7 +105,7 @@
 **Milestone Goal:** Rename app→project throughout the entire stack as one atomic change, fix build list failures and View in Splunk links, auto-deploy dashboards to Splunk on page load, show an animated themed skeleton preview during builds, upgrade agent messages to hide low-level bash noise.
 
 - [x] **Phase 34: Atomic app→project Rename** - Filesystem mv, gateway code, frontend code, agent .md files, backward compat — one atomic commit (completed 2026-04-16)
-- [ ] **Phase 35: Build UX Fixes + Sync** - Fix builds list, View link, stats card, deploy→view, final prompt storage, dashboard sync
+- [x] **Phase 35: Build UX Fixes + Sync** - Fix builds list, View link, stats card, deploy→view, final prompt storage, dashboard sync (completed 2026-04-16)
 - [ ] **Phase 36: Animated Construction Preview** - Skeleton panels with theme colors, 5-phase state machine
 - [ ] **Phase 37: Agent Communication Upgrade** - SDK hooks for structured events, hide low-level bash from chat bubbles
 
@@ -460,9 +460,9 @@ Plans:
   5. On Dashboards page load, any built dashboard not yet deployed to Splunk_Ninja is automatically pushed — "View in Splunk" links in the builds list are always valid without manual deploy steps
 **Plans**: 3 plans
 Plans:
-- [ ] 35-01-PLAN.md — Gateway auto-deploy, upsert fix, sync endpoint, BuildRecord final_prompt
-- [ ] 35-02-PLAN.md — Frontend state fixes: workflowStore, useWorkflowSSE, BuildsSection re-fetch
-- [ ] 35-03-PLAN.md — BuildStatsCard UI, BuildDetailPopup prompt, page-load sync wiring
+- [x] 35-01-PLAN.md — Gateway auto-deploy, upsert fix, sync endpoint, BuildRecord final_prompt
+- [x] 35-02-PLAN.md — Frontend state fixes: workflowStore, useWorkflowSSE, BuildsSection re-fetch
+- [x] 35-03-PLAN.md — BuildStatsCard UI, BuildDetailPopup prompt, page-load sync wiring
 **UI hint**: yes
 
 ### Phase 36: Animated Construction Preview
@@ -524,6 +524,6 @@ Plans:
 | 32. Builds List | v2.2 | 0/0 | Complete | 2026-04-16 |
 | 33. Build Detail Popup | v2.2 | 0/0 | Complete | 2026-04-16 |
 | 34. Atomic app→project Rename | v2.3 | 3/3 | Complete    | 2026-04-16 |
-| 35. Build UX Fixes + Sync | v2.3 | 0/0 | Not started | - |
+| 35. Build UX Fixes + Sync | v2.3 | 3/3 | Complete    | 2026-04-16 |
 | 36. Animated Construction Preview | v2.3 | 0/0 | Not started | - |
 | 37. Agent Communication Upgrade | v2.3 | 0/0 | Not started | - |
