@@ -121,6 +121,25 @@ def _generate_build_hash(dashboard_name: str, theme: str, timestamp: float) -> s
 # Low-level tools: nested under current action in audit log, hidden from bubbles
 _LOW_LEVEL_TOOLS = frozenset({"Read", "Grep", "Glob", "Edit", "LS"})
 
+# Subprocess invocation patterns — hide raw commands from chat bubbles (COM-01)
+# Each tuple: (compiled regex matching start of command, human-readable label)
+_SUBPROCESS_PATTERNS: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"python3?\s+-c\s+"), "Running Python script"),
+    (re.compile(r"bash\s+-c\s+"), "Running shell script"),
+    (re.compile(r"sh\s+-c\s+"), "Running shell script"),
+    (re.compile(r"node\s+-e\s+"), "Running Node script"),
+    (re.compile(r"ruby\s+-[eE]\s+"), "Running Ruby script"),
+    (re.compile(r"perl\s+-[eE]\s+"), "Running Perl script"),
+    (re.compile(r"curl\s+"), "Making HTTP request"),
+    (re.compile(r"wget\s+"), "Downloading file"),
+]
+
+# Combined regex for quick classification in _is_meaningful_tool (COM-01)
+_SUBPROCESS_CMD_RE = re.compile(
+    r"^(?:python3?\s+-c|bash\s+-c|sh\s+-c|node\s+-e|ruby\s+-[eE]|perl\s+-[eE]|curl\s|wget\s)"
+)
+
+
 def _is_meaningful_tool(tool_name: str, tool_input: Any) -> bool:
     """Classify a tool call as meaningful (bubble-worthy) or low-level (nested only).
 
@@ -129,6 +148,11 @@ def _is_meaningful_tool(tool_name: str, tool_input: Any) -> bool:
     """
     if tool_name in _LOW_LEVEL_TOOLS:
         return False
+    # Demote subprocess invocations to detail level (COM-01)
+    if tool_name in ("Bash", "bash", "computer"):
+        cmd = str(tool_input.get("command", "") if isinstance(tool_input, dict) else "")
+        if _SUBPROCESS_CMD_RE.match(cmd.strip()):
+            return False
     return True
 
 
@@ -175,6 +199,11 @@ def _format_tool_message(tool_name: str, tool_input: Any) -> str:
             return "Building production assets"
         if "apply-theme" in cmd:
             return "Applying theme"
+        # Subprocess patterns — hide raw invocations (COM-01)
+        stripped = cmd.strip()
+        for pattern, label in _SUBPROCESS_PATTERNS:
+            if pattern.match(stripped):
+                return label
         # Generic: show first meaningful part of command
         clean = cmd.strip().split("\n")[0][:80]
         return f"Running: {clean}" if clean else "Running command"
