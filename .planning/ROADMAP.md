@@ -473,7 +473,10 @@ Plans:
   1. From the moment the first SSE event arrives, the running overlay background shows a skeleton dashboard (3 KPI panels, 1 chart, 1 table) with a CSS shimmer animation — the user sees this immediately, not after a delay
   2. The skeleton panels use the theme colors selected in the build form from the first render — the color palette is visually recognizable as the chosen theme before any agent has finished
   3. As agents complete (Builder done → STRUCTURED, Theme Builder done → THEMED, Validator done → VALIDATED, workflow complete → COMPLETE), the skeleton visually progresses through each state: panels sharpen, colors saturate, a validation badge appears — the state machine has exactly 5 states and advances only forward
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 36-01-PLAN.md — Construction phase utilities (state machine, theme extraction, CSS shimmer)
+- [ ] 36-02-PLAN.md — ConstructionPreview component + DashboardsView wiring
 **UI hint**: yes
 
 ### Phase 37: Agent Communication Upgrade
