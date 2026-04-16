@@ -228,6 +228,14 @@ export function useWorkflowSSE(
           break
 
         case 'complete': {
+          // Terminal cleanup: mark any still-running steps as complete (COM-02)
+          // Required because SubagentStop may not fire on abnormal exit
+          steps.forEach((s) => {
+            if (s.status === 'running') {
+              updateStep(s.name, 'complete')
+            }
+          })
+
           const usage = (event as Record<string, unknown>).usage as UsageStats | undefined
           const deployUrl = (event as Record<string, unknown>).deploy_url as string | undefined
           completeSession(event.output_files ?? [], usage ?? null, argumentInput, deployUrl ?? null)
@@ -274,6 +282,13 @@ export function useWorkflowSSE(
         }
 
         case 'error':
+          // Terminal cleanup: mark any still-running steps as error (COM-02)
+          steps.forEach((s) => {
+            if (s.status === 'running') {
+              updateStep(s.name, 'error')
+            }
+          })
+
           failSession(event.message ?? 'Unknown error')
           if (event.step) updateStep(event.step, 'error', event.message)
           saveRunHistory({
