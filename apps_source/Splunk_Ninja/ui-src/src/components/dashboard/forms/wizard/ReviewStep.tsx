@@ -10,7 +10,7 @@ import type { ThemeData } from '@/stores/workflowStore'
 
 interface ReviewStepProps {
   wizardData: {
-    selectedApp: string | null
+    selectedProject: string | null
     isNewApp: boolean
     selectedTheme: string | null
     selectedLayout: 'grid' | 'absolute'
@@ -60,11 +60,11 @@ export function ReviewStep({ wizardData, themes, onEdit, onBuild, buildDisabled,
         {/* App section */}
         <div className="flex items-start justify-between gap-[12px] p-[16px]">
           <div className="flex flex-col gap-[4px]">
-            <span className="text-[12px] font-semibold text-foreground uppercase tracking-wide">App</span>
+            <span className="text-[12px] font-semibold text-foreground uppercase tracking-wide">Project</span>
             <div className="flex items-center gap-[6px]">
-              {wizardData.selectedApp ? (
+              {wizardData.selectedProject ? (
                 <>
-                  <span className="text-[14px] text-foreground">{wizardData.selectedApp}</span>
+                  <span className="text-[14px] text-foreground">{wizardData.selectedProject}</span>
                   {wizardData.isNewApp && (
                     <Badge variant="secondary" className="text-[11px] px-[6px] py-0 h-[18px]">New</Badge>
                   )}

@@ -19,7 +19,7 @@ interface SmartFormProps {
 }
 
 interface WizardData {
-  selectedApp: string | null
+  selectedProject: string | null
   isNewApp: boolean
   selectedTheme: string | null
   selectedLayout: 'grid' | 'absolute'
@@ -46,13 +46,13 @@ const PROMPT_TIPS = [
  * Replaces the multi-step wizard — all context visible at once for faster iteration.
  */
 export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormProps) {
-  const storeApp = useWorkflowStore((s) => s.selectedApp)
-  const appList = useWorkflowStore((s) => s.appList)
+  const storeProject = useWorkflowStore((s) => s.selectedProject)
+  const projectList = useWorkflowStore((s) => s.projectList)
   const themeList = useWorkflowStore((s) => s.themeList)
-  const setSelectedApp = useWorkflowStore((s) => s.setSelectedApp)
+  const setSelectedProject = useWorkflowStore((s) => s.setSelectedProject)
 
   const [wizardData, setWizardData] = useState<WizardData>({
-    selectedApp: storeApp,
+    selectedProject: storeProject,
     isNewApp: false,
     selectedTheme: null,
     selectedLayout: 'absolute',
@@ -64,7 +64,7 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
 
   function buildFinalArgs(): string {
     let args = wizardData.prompt.trim()
-    if (wizardData.selectedApp) args += ` --app ${wizardData.selectedApp}`
+    if (wizardData.selectedProject) args += ` --project ${wizardData.selectedProject}`
     if (wizardData.selectedTheme) args += ` --theme ${wizardData.selectedTheme}`
     if (wizardData.selectedLayout === 'absolute') args += ` --layout absolute`
     return args
@@ -100,11 +100,11 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
       <div className="grid grid-cols-1 md:grid-cols-2 gap-[24px]">
         {/* App selector */}
         <AppCombobox
-          apps={appList}
-          value={wizardData.selectedApp}
+          apps={projectList}
+          value={wizardData.selectedProject}
           onChange={(app, isNew) => {
-            setWizardData(prev => ({ ...prev, selectedApp: app, isNewApp: isNew }))
-            setSelectedApp(app)
+            setWizardData(prev => ({ ...prev, selectedProject: app, isNewApp: isNew }))
+            setSelectedProject(app)
           }}
         />
 

@@ -41,10 +41,10 @@ interface CommandFormProps {
 export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
   const [args, setArgs] = useState('')
   const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
-  const [selectedApp, setSelectedApp] = useState<string | null>(null)
+  const [selectedProject, setSelectedProject] = useState<string | null>(null)
   const [selectedIndex, setSelectedIndex] = useState<string | null>(null)
   const themeList = useWorkflowStore((s) => s.themeList)
-  const appList = useWorkflowStore((s) => s.appList)
+  const projectList = useWorkflowStore((s) => s.projectList)
   const indexList = useWorkflowStore((s) => s.indexList)
   const formRef = useRef<HTMLDivElement>(null)
 
@@ -58,8 +58,8 @@ export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
 
   function buildFinalArgs(): string {
     let result = args.trim()
-    if (selectedApp) {
-      result = result ? `${result} --app ${selectedApp}` : `--app ${selectedApp}`
+    if (selectedProject) {
+      result = result ? `${result} --project ${selectedProject}` : `--project ${selectedProject}`
     }
     if (selectedTheme) {
       result = result ? `${result} --theme ${selectedTheme}` : `--theme ${selectedTheme}`
@@ -127,26 +127,26 @@ export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
           </p>
         </div>
 
-        {/* App name dropdown — only when app names are available (per DB-05) */}
-        {appList.length > 0 && (
+        {/* Project name dropdown — only when project names are available (per DB-05) */}
+        {projectList.length > 0 && (
           <div className="flex flex-col gap-[4px]">
-            <Label htmlFor="command-app" className="text-[12px] text-muted-foreground">
-              App
+            <Label htmlFor="command-project" className="text-[12px] text-muted-foreground">
+              Project
             </Label>
             <Select
-              value={selectedApp ?? ''}
-              onValueChange={(val) => setSelectedApp(val || null)}
+              value={selectedProject ?? ''}
+              onValueChange={(val) => setSelectedProject(val || null)}
             >
               <SelectTrigger
-                id="command-app"
+                id="command-project"
                 className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <SelectValue placeholder="Select app..." />
+                <SelectValue placeholder="Select project..." />
               </SelectTrigger>
               <SelectContent className="glass-panel border-border">
-                {appList.map((app) => (
-                  <SelectItem key={app} value={app}>
-                    {app}
+                {projectList.map((project) => (
+                  <SelectItem key={project} value={project}>
+                    {project}
                   </SelectItem>
                 ))}
               </SelectContent>

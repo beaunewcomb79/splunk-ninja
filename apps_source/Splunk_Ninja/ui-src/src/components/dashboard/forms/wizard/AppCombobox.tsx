@@ -6,15 +6,15 @@ import { cn } from '@/lib/utils'
 // ── Validation ────────────────────────────────────────────────────────────────
 
 /**
- * Friendly app name validation — allows spaces, caps, numbers, hyphens, underscores.
+ * Friendly project name validation — allows spaces, caps, numbers, hyphens, underscores.
  * Guards against shell injection and overly long names, but not restrictive.
  */
-const APP_NAME_REGEX = /^[A-Za-z0-9 _-]{1,64}$/
+const PROJECT_NAME_REGEX = /^[A-Za-z0-9 _-]{1,64}$/
 
-function validateAppName(name: string): string | null {
-  if (!name.trim()) return 'App name cannot be empty'
-  if (name.length > 64) return 'App name must be 64 characters or less'
-  if (!APP_NAME_REGEX.test(name)) return 'App names can contain letters, numbers, spaces, hyphens, and underscores'
+function validateProjectName(name: string): string | null {
+  if (!name.trim()) return 'Project name cannot be empty'
+  if (name.length > 64) return 'Project name must be 64 characters or less'
+  if (!PROJECT_NAME_REGEX.test(name)) return 'Project names can contain letters, numbers, spaces, hyphens, and underscores'
   return null
 }
 
@@ -36,7 +36,7 @@ interface NewAppDialogProps {
 
 function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
   const [name, setName] = useState('')
-  const error = name.trim() ? validateAppName(name.trim()) : null
+  const error = name.trim() ? validateProjectName(name.trim()) : null
 
   if (!open) return null
 
@@ -49,11 +49,11 @@ function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
       <div className="glass-modal relative rounded-xl p-[24px] w-[480px] max-w-[90vw] flex flex-col gap-[16px]">
         <div className="flex items-center gap-[8px]">
           <FolderPlus size={20} className="text-primary shrink-0" />
-          <h3 className="text-[18px] font-semibold text-foreground">Create New App</h3>
+          <h3 className="text-[18px] font-semibold text-foreground">Create New Project</h3>
         </div>
 
         <p className="text-[14px] text-muted-foreground leading-[1.5]">
-          Ninja apps are different than Splunk Apps. They contain:
+          Ninja projects are different than Splunk Apps. They contain:
         </p>
 
         <ul className="text-[14px] text-foreground leading-[1.6] list-disc pl-[20px] space-y-[4px]">
@@ -65,12 +65,12 @@ function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
         </ul>
 
         <div className="flex flex-col gap-[8px] mt-[8px]">
-          <label className="text-[14px] font-semibold text-foreground">App Name</label>
+          <label className="text-[14px] font-semibold text-foreground">Project Name</label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="My Dashboard App"
+            placeholder="My Dashboard Project"
             autoFocus
             className={cn(
               'w-full rounded-lg border px-[12px] py-[8px] text-[14px] text-foreground',
@@ -103,7 +103,7 @@ function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
             disabled={!name.trim() || !!error}
             className="px-[16px] py-[8px] text-[14px] rounded-lg bg-primary text-primary-foreground font-semibold hover:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Create App
+            Create Project
           </button>
         </div>
       </div>
@@ -114,13 +114,13 @@ function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 /**
- * Controlled combobox for Splunk app selection with "New App..." dialog.
+ * Controlled combobox for project selection with "New Project..." dialog.
  * Uses @base-ui/react Combobox primitives for accessible keyboard navigation.
  *
- * - Filters existing apps by typed input (case-insensitive)
- * - "New App..." option at the bottom opens a creation dialog
- * - Dialog explains what Ninja apps contain and accepts a friendly name
- * - App names allow spaces, caps, numbers, hyphens, underscores (max 64 chars)
+ * - Filters existing projects by typed input (case-insensitive)
+ * - "New Project..." option at the bottom opens a creation dialog
+ * - Dialog explains what Ninja projects contain and accepts a friendly name
+ * - Project names allow spaces, caps, numbers, hyphens, underscores (max 64 chars)
  */
 export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
   const [inputValue, setInputValue] = useState(value ?? '')
@@ -163,10 +163,10 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
       {/* Label */}
       <div className="flex flex-col gap-[4px]">
         <label className="text-[14px] font-semibold text-foreground">
-          Target App
+          Target Project
         </label>
         <p className="text-[12px] text-muted-foreground">
-          Select an existing app or create a new one.
+          Select an existing project or create a new one.
         </p>
       </div>
 
@@ -179,7 +179,7 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
       >
         <div className="relative flex items-center">
           <Combobox.Input
-            placeholder="Search apps..."
+            placeholder="Search projects..."
             className={cn(
               'w-full rounded-lg border border-input bg-transparent px-[12px] py-[8px] pr-[64px]',
               'text-[14px] text-foreground placeholder:text-muted-foreground',
@@ -190,7 +190,7 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
 
           <Combobox.Trigger
             className="absolute right-[8px] flex items-center justify-center rounded p-[4px] text-muted-foreground hover:text-foreground transition-colors focus-visible:ring-1 focus-visible:ring-ring outline-none"
-            aria-label="Open app list"
+            aria-label="Open project list"
           >
             {value ? (
               <button
@@ -225,7 +225,7 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
               <Combobox.List className="p-[4px]">
                 {filteredApps.length === 0 && (
                   <div className="px-[12px] py-[8px] text-[13px] text-muted-foreground text-center">
-                    No apps found
+                    No projects found
                   </div>
                 )}
 
@@ -256,7 +256,7 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
                   )}
                 >
                   <FolderPlus size={14} />
-                  New App...
+                  New Project...
                 </Combobox.Item>
               </Combobox.List>
             </Combobox.Popup>

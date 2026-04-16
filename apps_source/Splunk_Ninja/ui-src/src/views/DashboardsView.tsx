@@ -66,7 +66,7 @@ export function DashboardsView() {
     sessionStartedAt,
     argumentInput,
     setCommands,
-    setAppList,
+    setProjectList,
     setIndexList,
     setDashboardList,
     startSession,
@@ -114,9 +114,9 @@ export function DashboardsView() {
           if (!res.ok) throw new Error(`HTTP ${res.status}`)
           return res.json()
         })
-        .then((data: { apps?: string[]; indexes?: string[]; dashboards?: string[] } | undefined) => {
+        .then((data: { projects?: string[]; indexes?: string[]; dashboards?: string[] } | undefined) => {
           if (cancelled) return
-          if (data?.apps) setAppList(data.apps)
+          if (data?.projects) setProjectList(data.projects)
           if (data?.indexes) setIndexList(data.indexes)
           if (data?.dashboards) setDashboardList(data.dashboards)
         })
@@ -134,7 +134,7 @@ export function DashboardsView() {
       cancelled = true
       if (retryTimer) clearTimeout(retryTimer)
     }
-  }, [gatewayUrl, gwStatus, authToken, setAppList, setIndexList, setDashboardList])
+  }, [gatewayUrl, gwStatus, authToken, setProjectList, setIndexList, setDashboardList])
 
   // ── Connect SSE stream ────────────────────────────────────────────────────
   useWorkflowSSE(gatewayUrl, sessionId, authToken, selectedCommand)
@@ -216,7 +216,7 @@ export function DashboardsView() {
     abortControllerRef.current = controller
 
     // Parse structured fields from the assembled args string
-    const appMatch = args.match(/--app\s+(\S+)/)
+    const projectMatch = args.match(/--project\s+(\S+)/)
     const themeMatch = args.match(/--theme\s+(\S+)/)
     const layoutMatch = args.match(/--layout\s+(\S+)/)
 
@@ -229,7 +229,7 @@ export function DashboardsView() {
         },
         body: JSON.stringify({
           prompt,
-          app: appMatch?.[1] ?? null,
+          app: projectMatch?.[1] ?? null,
           theme: themeMatch?.[1] ?? null,
           layout: layoutMatch?.[1] ?? null,
         }),

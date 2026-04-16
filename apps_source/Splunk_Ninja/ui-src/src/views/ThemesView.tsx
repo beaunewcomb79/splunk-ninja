@@ -68,7 +68,7 @@ export function ThemesView() {
     errorMessage,
     sessionStartedAt,
     argumentInput,
-    setAppList,
+    setProjectList,
     setIndexList,
     startSession,
     failSession,
@@ -91,14 +91,14 @@ export function ThemesView() {
         if (!res.ok) return
         return res.json()
       })
-      .then((data: { apps?: string[]; indexes?: string[] } | undefined) => {
-        if (data?.apps) setAppList(data.apps)
+      .then((data: { projects?: string[]; indexes?: string[] } | undefined) => {
+        if (data?.projects) setProjectList(data.projects)
         if (data?.indexes) setIndexList(data.indexes)
       })
       .catch(() => {
         // Gateway unreachable or endpoint missing — dropdowns omitted gracefully
       })
-  }, [gatewayUrl, gwStatus, authToken, setAppList, setIndexList])
+  }, [gatewayUrl, gwStatus, authToken, setProjectList, setIndexList])
 
   // ── Connect SSE stream ────────────────────────────────────────────────────
   // selectedCommand is null — theme runs don't require a CommandMeta reference
