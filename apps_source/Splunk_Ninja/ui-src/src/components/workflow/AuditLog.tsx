@@ -93,50 +93,67 @@ function AgentSection({ agentName, entries, status, defaultOpen = false }: Agent
       {/* Entry list — visible when open */}
       {isOpen && (
         <div className="pl-[36px] pr-[12px] pb-[8px]">
-          {entries.map((entry, idx) => (
-            <div key={idx} className="flex items-start gap-[8px] py-[2px]">
-              {/* Timestamp */}
-              <span className="text-[12px] text-muted-foreground font-mono w-[72px] shrink-0">
-                {formatTime(entry.ts)}
-              </span>
+          {entries.map((entry, idx) => {
+            const isDetail = entry.type === 'detail'
+            return (
+              <div
+                key={idx}
+                className={[
+                  'flex items-start gap-[8px] py-[2px]',
+                  isDetail ? 'pl-[16px] opacity-50' : '',
+                ].join(' ')}
+              >
+                {/* Timestamp */}
+                <span className="text-[12px] text-muted-foreground font-mono w-[72px] shrink-0">
+                  {formatTime(entry.ts)}
+                </span>
 
-              {/* Type badge for tool_use / tool_start entries */}
-              {(entry.type === 'tool_use' || entry.type === 'tool_start') && (
-                <Badge variant="outline" className="shrink-0 text-[11px]">
-                  tool
-                </Badge>
-              )}
-              {entry.type === 'tool_end' && (
-                <Badge variant="outline" className="shrink-0 text-[11px]">
-                  result
-                </Badge>
-              )}
-
-              {/* Message — formatted (tables get monospace, key results get highlight) */}
-              <span className="text-[13px] text-foreground break-words min-w-0">
-                {entry.message.includes('|') && entry.message.includes('---') ? (
-                  <pre className="text-[12px] font-mono bg-secondary/30 rounded px-[8px] py-[4px] mt-[2px] overflow-x-auto whitespace-pre">
-                    {entry.message}
-                  </pre>
-                ) : /(?:pass(?:ed)?|success|complete|done)\b/i.test(entry.message) ? (
-                  <span className="text-[var(--color-step-complete)]">{entry.message}</span>
-                ) : /(?:fail(?:ed)?|error|blocked)\b/i.test(entry.message) ? (
-                  <span className="text-destructive">{entry.message}</span>
-                ) : (
-                  entry.message
+                {/* Type badge */}
+                {(entry.type === 'tool_use' || entry.type === 'tool_start') && (
+                  <Badge variant="outline" className="shrink-0 text-[11px]">
+                    tool
+                  </Badge>
                 )}
-              </span>
+                {entry.type === 'tool_end' && (
+                  <Badge variant="outline" className="shrink-0 text-[11px]">
+                    result
+                  </Badge>
+                )}
+                {isDetail && (
+                  <Badge variant="outline" className="shrink-0 text-[11px] opacity-70">
+                    ···
+                  </Badge>
+                )}
 
-              {/* Duration badge for tool_end entries */}
-              {entry.duration_ms != null && (
-                <Badge variant="outline" className="shrink-0 text-[11px] text-muted-foreground ml-auto">
-                  {entry.duration_ms < 1000
-                    ? `${entry.duration_ms}ms`
-                    : `${(entry.duration_ms / 1000).toFixed(1)}s`}
-                </Badge>
-              )}
-            </div>
-          ))}
+                {/* Message */}
+                <span className={[
+                  'break-words min-w-0',
+                  isDetail ? 'text-[11px] text-muted-foreground' : 'text-[13px] text-foreground',
+                ].join(' ')}>
+                  {entry.message.includes('|') && entry.message.includes('---') ? (
+                    <pre className="text-[12px] font-mono bg-secondary/30 rounded px-[8px] py-[4px] mt-[2px] overflow-x-auto whitespace-pre">
+                      {entry.message}
+                    </pre>
+                  ) : /(?:pass(?:ed)?|success|complete|done)\b/i.test(entry.message) ? (
+                    <span className="text-[var(--color-step-complete)]">{entry.message}</span>
+                  ) : /(?:fail(?:ed)?|error|blocked)\b/i.test(entry.message) ? (
+                    <span className="text-destructive">{entry.message}</span>
+                  ) : (
+                    entry.message
+                  )}
+                </span>
+
+                {/* Duration badge */}
+                {entry.duration_ms != null && (
+                  <Badge variant="outline" className="shrink-0 text-[11px] text-muted-foreground ml-auto">
+                    {entry.duration_ms < 1000
+                      ? `${entry.duration_ms}ms`
+                      : `${(entry.duration_ms / 1000).toFixed(1)}s`}
+                  </Badge>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

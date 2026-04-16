@@ -146,21 +146,20 @@ export function useWorkflowSSE(
             if (currentRunning && currentRunning.name !== event.step) {
               updateStep(currentRunning.name, 'complete')
             }
-            // Low-level file reads: show in audit log but NOT in chat bubbles
-            const tool = event.tool ?? ''
-            const isLowLevel = tool === 'Read' || tool === 'Grep' || tool === 'Glob' || tool === 'Edit'
-            if (!isLowLevel) {
+            // Use server-side level classification: "action" = bubble-worthy, "detail" = nested only
+            const isAction = (event.level ?? 'detail') === 'action'
+            if (isAction) {
               const bubbleMsg = event.message ?? parseBubbleMessage(event) ?? undefined
               updateStep(event.step, 'running', undefined, bubbleMsg)
             } else {
-              // Still mark step as running but don't update the bubble text
+              // Detail-level: mark step running but don't update bubble text
               updateStep(event.step, 'running')
             }
-            // Always populate per-agent audit log
+            // Always populate per-agent audit log — detail items get a "detail" type for nesting
             appendAgentLog(event.step, {
               ts: Date.now(),
-              type: 'tool_use',
-              message: event.message ?? `${tool}: ${(event.input ?? '').slice(0, 120)}`,
+              type: isAction ? 'tool_use' : 'detail',
+              message: event.message ?? `${event.tool ?? 'unknown'}: ${(event.input ?? '').slice(0, 120)}`,
             } satisfies AgentLogEntry)
           }
           break

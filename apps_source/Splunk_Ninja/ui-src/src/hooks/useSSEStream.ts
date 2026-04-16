@@ -23,6 +23,7 @@ export interface SSEEvent {
   agent?: string          // Agent display name (agent_start, agent_complete)
   duration_ms?: number    // Tool execution time in ms (tool_end)
   is_error?: boolean      // Error flag (agent_complete, tool_end)
+  level?: 'action' | 'detail'  // Tool importance: action = bubble-worthy, detail = nested only
 }
 
 const SSE_EVENT_TYPES = [

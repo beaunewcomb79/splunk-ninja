@@ -111,6 +111,23 @@ def _generate_build_hash(dashboard_name: str, theme: str, timestamp: float) -> s
     return hashlib.sha256(raw.encode()).hexdigest()[:8]
 
 
+# ── Tool classification ───────────────────────────────────────────────────────
+
+# Meaningful tools: shown in chat bubbles + top-level audit log
+# Low-level tools: nested under current action in audit log, hidden from bubbles
+_LOW_LEVEL_TOOLS = frozenset({"Read", "Grep", "Glob", "Edit", "LS"})
+
+def _is_meaningful_tool(tool_name: str, tool_input: Any) -> bool:
+    """Classify a tool call as meaningful (bubble-worthy) or low-level (nested only).
+
+    Meaningful: Agent dispatch, Bash scripts, Write (output files), Splunk MCP, WebFetch
+    Low-level: Read, Grep, Glob, Edit (file inspection, not user-facing actions)
+    """
+    if tool_name in _LOW_LEVEL_TOOLS:
+        return False
+    return True
+
+
 # ── Tool message formatting (MSG-01) ─────────────────────────────────────────
 
 def _format_tool_message(tool_name: str, tool_input: Any) -> str:
@@ -391,6 +408,7 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                 if tool_name == "AskUserQuestion":
                     continue
 
+                meaningful = _is_meaningful_tool(tool_name, tool_input)
                 await _enqueue_event(
                     session,
                     "tool_use",
@@ -399,6 +417,7 @@ async def _route_sdk_message(message: Any, session: SessionInfo) -> None:
                         "tool": tool_name,
                         "input": str(tool_input)[:200],
                         "message": _format_tool_message(tool_name, tool_input),
+                        "level": "action" if meaningful else "detail",
                     },
                 )
 
