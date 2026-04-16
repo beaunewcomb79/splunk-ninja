@@ -95,7 +95,7 @@
 **Milestone Goal:** Track every dashboard built through Splunk Ninja with metadata, expose a Builds section on the Dashboards page, and provide a lifecycle detail popup with action buttons.
 
 - [x] **Phase 30: Build Tracking Infrastructure** - KV Store collection, transforms.conf, gateway complete event with file paths, hash-based filenames (completed 2026-04-16)
-- [ ] **Phase 31: Build Completion UX** - Splunk link shown on build completion, auto-save metadata to KV Store
+- [x] **Phase 31: Build Completion UX** - Splunk link shown on build completion, auto-save metadata to KV Store (completed 2026-04-16)
 - [ ] **Phase 32: Builds List** - Builds section below command grid with filter/sort, hash not visible
 - [ ] **Phase 33: Build Detail Popup** - Glass-modal with Ninja hero, full metadata, View/Update/Fix/Publish buttons
 
@@ -394,9 +394,9 @@ Plans:
   1. After a build completes, the workflow runner panel shows a "View Dashboard" link that opens the deployed Splunk dashboard in the same browser tab — the link is correctly constructed from the app target and dashboard name received in the complete event
   2. Immediately after a successful build, a corresponding record appears in the `ninja_dashboard_builds` KV Store collection — no user action is required to trigger the save
   3. The auto-saved KV Store record contains the correct dashboard_name, version, theme, timestamp, and file_path as received from the complete event — no fields are blank or undefined
-**Plans:** 1 plan
+**Plans:** 1/1 plans complete
 Plans:
-- [ ] 31-01-PLAN.md — View in Splunk link + auto-save build metadata to KV Store
+- [x] 31-01-PLAN.md — View in Splunk link + auto-save build metadata to KV Store
 **UI hint**: yes
 
 ### Phase 32: Builds List
@@ -456,6 +456,6 @@ Plans:
 | 28. Server-Side Message Formatting | v2.1 | 0/0 | Not started | - |
 | 29. Interview Fix | v2.1 | 0/0 | Not started | - |
 | 30. Build Tracking Infrastructure | v2.2 | 2/2 | Complete    | 2026-04-16 |
-| 31. Build Completion UX | v2.2 | 0/0 | Not started | - |
+| 31. Build Completion UX | v2.2 | 1/1 | Complete    | 2026-04-16 |
 | 32. Builds List | v2.2 | 0/0 | Not started | - |
 | 33. Build Detail Popup | v2.2 | 0/0 | Not started | - |
