@@ -134,7 +134,9 @@
   2. Every `post_tool_use` event contains a `tool_duration_ms` field computed by pairing with the corresponding `pre_tool_use` event via `tool_use_id` — the duration is a positive integer, not null or zero
   3. Every `subagent_stop` event contains a `step_duration_ms` field computed by pairing with the corresponding `subagent_start` event via `agent_id` — per-step timing is queryable in Splunk
   4. Existing functionality (Q&A flow via canUseTool, pipeline DAG transitions, chat bubbles) continues to work unchanged — hook callbacks are additive, not replacing any existing behavior
-**Plans**: TBD
+**Plans:** 1 plan
+Plans:
+- [ ] 38-01-PLAN.md — Implement all 9 SDK hook callbacks with _hec_write_hook helper and per-tool/per-step timing
 
 ### Phase 39: Message Routing Expansion
 **Goal**: Every SDK message type that was previously silently discarded is now logged to HEC as a structured event, providing complete visibility into agent reasoning, tool results, sub-agent tasks, rate limits, and enhanced result metrics
@@ -221,7 +223,7 @@
 | 35. Build UX Fixes + Sync | v2.3 | 3/3 | Complete | 2026-04-16 |
 | 36. Animated Construction Preview | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 37. Agent Communication Upgrade | v2.3 | 2/2 | Complete | 2026-04-16 |
-| 38. SDK Hook Callbacks | v3.0 | 0/0 | Not started | - |
+| 38. SDK Hook Callbacks | v3.0 | 0/1 | Not started | - |
 | 39. Message Routing Expansion | v3.0 | 0/0 | Not started | - |
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 0/0 | Not started | - |
 | 41. Verbosity Control | v3.0 | 0/0 | Not started | - |
