@@ -71,40 +71,45 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Dashboard builds tracked in KV Store with hash-based IDs — v2.2
 - ✓ Builds section + detail popup + View in Splunk link — v2.2
 - ✓ Per-user token usage tracking end-to-end — v2.2
+- ✓ Rename "app" to "project" throughout UI, gateway, file paths — v2.3
+- ✓ Dashboard sync from gateway to search head on startup — v2.3
+- ✓ Animated dashboard construction preview during build — v2.3
+- ✓ Agent communication upgrade — meaningful chat bubble messages — v2.3
+- ✓ Build completion stats card (replaces output file list) — v2.3
+- ✓ View in Splunk link + deploy button replaced — v2.3
+- ✓ Final prompt stored with dashboard metadata — v2.3
 
 ### Active
 
-- [ ] Rename "app" to "project" throughout UI, gateway, file paths
-- [ ] Dashboard sync from gateway to search head on page load
-- [ ] Animated dashboard construction preview during build
-- [ ] Agent communication upgrade — meaningful chat bubble messages
-- [ ] Build completion stats card (replaces output file list)
-- [ ] Fix View in Splunk link + replace Deploy button
-- [ ] Store final prompt with dashboard metadata
+- [ ] All 9 SDK hook callbacks logged to HEC (ninja:agent:hook)
+- [ ] All SDK message types logged to HEC (ninja:agent:message)
+- [ ] Session lifecycle events logged to HEC (ninja:agent:lifecycle)
+- [ ] SSE→HEC dual-write made configurable (verbose setting, off by default)
+- [ ] All gateway Python modules log to Splunk via HECLoggingHandler
+- [ ] TaskProgressMessage surfaced in UI as real-time sub-agent activity
+- [ ] Splunk analysis searches for cost, timing, failures, rate limits
 
-## Current Milestone: v2.3 Projects, Sync, Live Preview & Polish
+## Current Milestone: v3.0 Comprehensive Agent Telemetry
 
-**Goal:** Rename app→project, sync dashboards to SH, animated construction preview, better agent messages, build stats card, fix Splunk links, store final prompts.
+**Goal:** Full observability of agent execution — structured hook/message/lifecycle events to HEC, configurable verbosity for SSE dual-write, and all gateway Python components logging to Splunk.
 
 **Target features:**
-- Gateway passes dashboard filename through SSE complete event
-- Dashboard files saved to Splunk_Ninja app (read/write by all)
-- KV Store ninja_dashboard_builds collection with hash ID, name, version, theme, timestamp, project
-- Builds section below command grid — filterable/sortable list
-- Build detail popup with Ninja hero + metadata + View/Update/Fix/Publish buttons
-- Structured lifecycle events: tool_start, tool_end, agent_start, agent_complete
-- Pipeline DAG driven by real events, not keyword heuristics
-- Real-time tool-level progress visible to user
-- Interview unified into Agent SDK framework
-- Context caching optimized via persistent Agent instances
+- 9 SDK hook callbacks → ninja:agent:hook (per-tool + per-step timing)
+- All SDK message types → ninja:agent:message (thinking, tool results, task progress, rate limits)
+- Session lifecycle → ninja:agent:lifecycle (start, end, context usage)
+- SSE→HEC dual-write becomes configurable (HEC_VERBOSE or similar) — off by default
+- All gateway modules (router, interview, introspect, session, main) log through HECLoggingHandler
+- TaskProgressMessage surfaced in UI as real-time sub-agent activity
+- Splunk analysis searches for cost, timing, failures, rate limits
 
 ### Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| ML suite UI (drift, anomaly, data quality, model lifecycle) | Deferred to v2 milestone |
+| ML suite UI (drift, anomaly, data quality, model lifecycle) | Deferred to future milestone |
 | Mobile-responsive layout | Splunk is a desktop tool; no mobile users |
-| Multi-user collaboration (shared sessions) | Single-user control plane for v1 |
+| Multi-user collaboration (shared sessions) | Single-user control plane |
+| Token-level streaming (StreamEvent) | High volume, deferred behind STREAM_LOGGING flag |
 | Custom agent creation from UI | Agents are complex markdown files; UI editor adds risk |
 | OAuth/SSO for gateway | Token-based auth sufficient for v1 |
 | Animated scene illustrations per agent | Lucide icons as visual metaphors; ninja hero is the exception for the interview overlay |
