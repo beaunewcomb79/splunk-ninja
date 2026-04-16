@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect } from 'react'
 import { AppShell } from '@/components/layout/AppShell'
+import { OverviewView } from '@/views/OverviewView'
 import { DashboardsView } from '@/views/DashboardsView'
 import { ThemesView } from '@/views/ThemesView'
 import { LogsView } from '@/views/LogsView'
@@ -34,11 +35,12 @@ function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
+        <Route path="/overview" element={<OverviewView />} />
         <Route path="/dashboards" element={<DashboardsView />} />
         <Route path="/themes" element={<ThemesView />} />
         <Route path="/logs" element={<LogsView />} />
         <Route path="/settings" element={<SettingsView />} />
-        <Route path="*" element={<Navigate to="/dashboards" replace />} />
+        <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>
   )

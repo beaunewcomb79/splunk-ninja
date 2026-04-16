@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { NavLink } from 'react-router-dom'
 import { LayoutGrid, Palette, ScrollText, Settings } from 'lucide-react'
 import { NavItem } from './NavItem'
 import { HealthDot } from '@/components/health/HealthDot'
@@ -23,8 +24,31 @@ export function Sidebar() {
         collapsed ? 'w-[56px]' : 'w-[220px]',
       ].join(' ')}
     >
-      {/* Nav — pushed to top */}
-      <nav aria-label="Main navigation" className="flex flex-col gap-1 px-1 pt-[16px] flex-1">
+      {/* Ninja icon — links to Overview, above nav items */}
+      <NavLink
+        to="/overview"
+        aria-label="Splunk Ninja Overview"
+        title={collapsed ? 'Splunk Ninja' : undefined}
+        className={({ isActive }) => [
+          'flex items-center gap-[8px] min-h-[56px] px-[10px] transition-colors',
+          'border-b border-white/5',
+          isActive ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50',
+        ].join(' ')}
+      >
+        <img
+          src="/static/app/Splunk_Ninja/images/ninja-icon.png"
+          alt="Splunk Ninja"
+          className="w-[36px] h-[36px] rounded-full object-cover shrink-0"
+        />
+        {!collapsed && (
+          <span className="text-foreground font-semibold text-sm whitespace-nowrap">
+            Splunk Ninja
+          </span>
+        )}
+      </NavLink>
+
+      {/* Nav items */}
+      <nav aria-label="Main navigation" className="flex flex-col gap-1 px-1 pt-[8px] flex-1">
         {NAV_ITEMS.map((item) => (
           <NavItem
             key={item.to}
@@ -36,23 +60,8 @@ export function Sidebar() {
         ))}
       </nav>
 
-      {/* Ninja branding + health — pinned to bottom */}
-      <div className="flex flex-col gap-[8px] px-2 pb-4">
-        {/* Ninja icon + name */}
-        <div className="flex items-center min-h-[40px]">
-          <img
-            src="/static/app/Splunk_Ninja/images/ninja-icon.png"
-            alt="Splunk Ninja"
-            className="w-[32px] h-[32px] rounded-full object-cover shrink-0"
-          />
-          {!collapsed && (
-            <span className="ml-2 text-foreground font-semibold text-sm whitespace-nowrap">
-              Splunk Ninja
-            </span>
-          )}
-        </div>
-
-        {/* Health indicator */}
+      {/* Health indicator — pinned to bottom */}
+      <div className="px-4 pb-4">
         <HealthDot collapsed={collapsed} />
       </div>
     </aside>
