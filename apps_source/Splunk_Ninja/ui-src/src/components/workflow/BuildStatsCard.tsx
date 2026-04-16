@@ -102,7 +102,8 @@ export function BuildStatsCard() {
         {deployUrl && (
           <a
             href={deployUrl}
-            target="_self"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-accent text-accent-foreground text-[13px] font-medium hover:opacity-90 transition-opacity"
           >
             <ExternalLink className="h-[14px] w-[14px]" />
