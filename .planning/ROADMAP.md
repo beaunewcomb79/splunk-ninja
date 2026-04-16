@@ -380,7 +380,11 @@ Plans:
   2. The SSE `complete` event payload includes an `output_files` field listing the JSON and XML file paths — the frontend can read these paths without any additional API call
   3. The `ninja_dashboard_builds` KV Store collection exists in Splunk, backed by entries in `collections.conf` and `transforms.conf` with the correct field schema (hash_id, dashboard_name, version, theme, timestamp, project, prompt_summary, file_path, splunk_app_target)
   4. Writing a test record to the KV Store via the REST API and reading it back returns all defined fields with their correct types
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 30-01-PLAN.md — Hash generation utility + _FILE_PATH_RE regex update for hash-suffixed filenames
+- [ ] 30-02-PLAN.md — KV Store collection definition + gateway GET/POST /ui/builds endpoints
+**UI hint**: no
 
 ### Phase 31: Build Completion UX
 **Goal**: When a workflow run finishes, the user sees a clickable Splunk link to the deployed dashboard in the UI, and the build metadata is automatically persisted to the KV Store without any manual action
@@ -449,7 +453,7 @@ Plans:
 | 27. Agent SDK Rewrite | v2.1 | 0/2 | Planned | - |
 | 28. Server-Side Message Formatting | v2.1 | 0/0 | Not started | - |
 | 29. Interview Fix | v2.1 | 0/0 | Not started | - |
-| 30. Build Tracking Infrastructure | v2.2 | 0/0 | Not started | - |
+| 30. Build Tracking Infrastructure | v2.2 | 0/2 | Planned | - |
 | 31. Build Completion UX | v2.2 | 0/0 | Not started | - |
 | 32. Builds List | v2.2 | 0/0 | Not started | - |
 | 33. Build Detail Popup | v2.2 | 0/0 | Not started | - |
