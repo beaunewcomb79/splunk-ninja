@@ -3,60 +3,76 @@
 **Defined:** 2026-04-16
 **Core Value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
 
-## v2.2 Requirements
+## v2.3 Requirements
 
-### Build Tracking Infrastructure
+### Rename app → project
 
-- [ ] **BLD-01**: Gateway SSE `complete` event includes `output_files` with dashboard JSON/XML filenames — frontend receives file paths on build completion
-- [ ] **BLD-02**: Dashboard files saved to Splunk_Ninja app directory with hash in filename (e.g., `my-dash--ocean-glass--v1--a3f8b2.json`) — hash ensures uniqueness, not surfaced in UI
-- [ ] **BLD-03**: KV Store `ninja_dashboard_builds` collection stores build metadata: hash_id, dashboard_name, version, theme, timestamp, project/workspace, prompt_summary, file_path, splunk_app_target
-- [ ] **BLD-04**: `collections.conf` and `transforms.conf` updated with the new collection schema
+- [ ] **REN-01**: `apps/` directory renamed to `projects/` on the filesystem
+- [ ] **REN-02**: All gateway code references updated atomically (session.py _FILE_PATH_RE, router.py path validators, /ui/context endpoint)
+- [ ] **REN-03**: All frontend references updated (parseDashboardPath, store fields appList→projectList, form labels "App"→"Project", arg flags --app→--project)
+- [ ] **REN-04**: Agent command .md files updated with new path references
+- [ ] **REN-05**: Backward compatibility: parseDashboardPath handles both `apps/` and `projects/` prefixes for existing KV Store records
+
+### Dashboard Sync
+
+- [ ] **SYNC-01**: On Dashboards page load, gateway returns project dashboard list and frontend pushes any missing dashboards to Splunk_Ninja app as views
+- [ ] **SYNC-02**: Every built dashboard is automatically deployed to Splunk_Ninja app (not just saved to projects/ directory) so View in Splunk links always work
+
+### Animated Construction Preview
+
+- [ ] **PREV-01**: During build, the blurred background shows a dashboard skeleton with themed panels being assembled (CSS shimmer → panels appear as agents complete)
+- [ ] **PREV-02**: Skeleton panels use the selected theme colors (known at build start) for immediate visual connection
+- [ ] **PREV-03**: 5-phase state machine: skeleton → structured (Builder done) → themed (Theme Builder done) → validated (Validator done) → complete
+
+### Agent Communication
+
+- [ ] **COM-01**: Hide "Running: python3 -c" and similar low-level Bash commands from chat bubbles — surface only meaningful agent actions
+- [ ] **COM-02**: Agent SDK hooks (SubagentStart/SubagentStop) provide structured agent lifecycle events
 
 ### Build Completion UX
 
-- [ ] **BLD-05**: When a build completes, the UI shows a clickable Splunk link to the deployed dashboard
-- [ ] **BLD-06**: Build metadata automatically saved to KV Store on workflow completion (frontend or gateway-side)
+- [ ] **UX-01**: Build completion shows a stats card (duration, tokens, cost, theme, panel count, validation result) instead of raw output file list
+- [ ] **UX-02**: View in Splunk link fixed — correct URL with /en-US/ prefix, pointing to Splunk_Ninja app
+- [ ] **UX-03**: Deploy button replaced with View in Splunk link
+- [ ] **UX-04**: Final prompt (full text, not truncated) stored in KV Store and displayed in build detail popup
 
-### Builds List
+### Build List Fix
 
-- [ ] **BLD-07**: "Builds" section displayed below the command grid on the Dashboards page — shows a table/list of all dashboards built with Splunk Ninja
-- [ ] **BLD-08**: Builds list is filterable by project, theme, and date range
-- [ ] **BLD-09**: Builds list is sortable by name, version, theme, date
-- [ ] **BLD-10**: Build rows show: dashboard name, version, theme, date, project — hash NOT visible
-
-### Build Detail Popup
-
-- [ ] **BLD-11**: Clicking a build row opens a glass-modal popup with Ninja hero + full metadata (name, version, theme, project, prompt summary, file path, date, Splunk link)
-- [ ] **BLD-12**: Popup has 4 action buttons: View (active — opens Splunk dashboard), Update (grayed), Fix (grayed), Publish (grayed)
+- [ ] **UX-05**: Dashboard builds actually appear in the builds list after creation (fix the silent failure in saveBuildRecord chain)
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Screenshot previews on hover | Deferred — add in future milestone |
-| Update/Fix/Publish button functionality | Grayed out — future milestone |
-| Multi-user build history (per-user filtering) | Single build list for now |
+| Template-aware skeleton (actual panel count from prompt) | Hardcoded default skeleton is sufficient for v2.3 |
+| Per-user build filtering | Single build list for now |
+| Update/Fix/Publish button functionality | Still grayed out |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| BLD-01 | Phase 30 | Pending |
-| BLD-02 | Phase 30 | Pending |
-| BLD-03 | Phase 30 | Pending |
-| BLD-04 | Phase 30 | Pending |
-| BLD-05 | Phase 31 | Pending |
-| BLD-06 | Phase 31 | Pending |
-| BLD-07 | Phase 32 | Pending |
-| BLD-08 | Phase 32 | Pending |
-| BLD-09 | Phase 32 | Pending |
-| BLD-10 | Phase 32 | Pending |
-| BLD-11 | Phase 33 | Pending |
-| BLD-12 | Phase 33 | Pending |
+| REN-01 | Phase 34 | Pending |
+| REN-02 | Phase 34 | Pending |
+| REN-03 | Phase 34 | Pending |
+| REN-04 | Phase 34 | Pending |
+| REN-05 | Phase 34 | Pending |
+| SYNC-01 | Phase 35 | Pending |
+| SYNC-02 | Phase 35 | Pending |
+| PREV-01 | Phase 36 | Pending |
+| PREV-02 | Phase 36 | Pending |
+| PREV-03 | Phase 36 | Pending |
+| COM-01 | Phase 37 | Pending |
+| COM-02 | Phase 37 | Pending |
+| UX-01 | Phase 35 | Pending |
+| UX-02 | Phase 35 | Pending |
+| UX-03 | Phase 35 | Pending |
+| UX-04 | Phase 35 | Pending |
+| UX-05 | Phase 35 | Pending |
 
 **Coverage:**
-- v2.2 requirements: 12 total
-- Mapped to phases: 12
+- v2.3 requirements: 17 total
+- Mapped to phases: 17
 - Unmapped: 0
 
 ---
