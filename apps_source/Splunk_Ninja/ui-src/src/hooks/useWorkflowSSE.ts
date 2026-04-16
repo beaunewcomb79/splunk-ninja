@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 import { useWorkflowStore } from '@/stores/workflowStore'
-import { useGatewayStore } from '@/stores/gatewayStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
 import { saveRunHistory, saveBuildRecord, parseDashboardPath } from '@/lib/splunk'
 import type { CommandMeta, AgentLogEntry } from '@/stores/workflowStore'
@@ -108,8 +107,6 @@ export function useWorkflowSSE(
     completeSession,
     failSession,
   } = useWorkflowStore()
-
-  const { gatewayUrl, authToken } = useGatewayStore()
 
   const handleSSEEvent = useCallback(
     (event: SSEEvent) => {

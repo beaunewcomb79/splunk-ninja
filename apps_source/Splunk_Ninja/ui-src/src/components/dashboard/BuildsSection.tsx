@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { BuildRecord } from '@/lib/splunk'
+import { BuildDetailPopup } from '@/components/dashboard/BuildDetailPopup'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,6 +37,7 @@ function formatDate(iso: string): string {
 export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
   const [builds, setBuilds] = useState<BuildRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [selectedBuild, setSelectedBuild] = useState<BuildRecord | null>(null)
 
   // Filter state
   const [filterProject, setFilterProject] = useState('')
@@ -251,7 +253,12 @@ export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
               {filteredBuilds.map((build) => (
                 <tr
                   key={build.hash_id}
-                  className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.03] transition-colors"
+                  className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  onClick={() => setSelectedBuild(build)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedBuild(build) }}
+                  aria-label={`View details for ${build.dashboard_name}`}
                 >
                   <td className="px-[12px] py-[10px] text-foreground">
                     {build.dashboard_name}
@@ -273,6 +280,14 @@ export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Build detail popup */}
+      {selectedBuild && (
+        <BuildDetailPopup
+          build={selectedBuild}
+          onClose={() => setSelectedBuild(null)}
+        />
       )}
     </div>
   )
