@@ -115,9 +115,11 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
 
         {/* Metadata grid */}
         <div className="p-[24px] flex flex-col gap-[16px]">
-          {build.prompt_summary && (
-            <MetaRow label="Prompt summary">
-              <span className="text-muted-foreground">{build.prompt_summary}</span>
+          {(build.final_prompt || build.prompt_summary) && (
+            <MetaRow label="Prompt">
+              <span className="text-muted-foreground whitespace-pre-wrap">
+                {build.final_prompt || build.prompt_summary}
+              </span>
             </MetaRow>
           )}
 
