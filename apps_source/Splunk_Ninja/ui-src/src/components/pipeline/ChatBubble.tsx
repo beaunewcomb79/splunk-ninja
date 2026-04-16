@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { FileText, Terminal, Search, Globe } from 'lucide-react'
+import { FileText, Terminal, Search, Globe, Activity } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -9,6 +9,7 @@ interface ChatBubbleProps {
   agentName: string
   message: string
   ttl?: number  // auto-dismiss after N ms (default 30000)
+  variant?: 'primary' | 'subagent'  // Visual style (default: 'primary')
 }
 
 // ── Tool icon picker ─────────────────────────────────────────────────────────
@@ -42,7 +43,7 @@ const bubbleVariants = {
  * - Agent name header in var(--color-link-blue)
  * - Message body: single line, truncated
  */
-export function ChatBubble({ agentName, message, ttl = 30000 }: ChatBubbleProps) {
+export function ChatBubble({ agentName, message, ttl = 30000, variant = 'primary' }: ChatBubbleProps) {
   const [visible, setVisible] = useState(true)
 
   useEffect(() => {
@@ -53,13 +54,24 @@ export function ChatBubble({ agentName, message, ttl = 30000 }: ChatBubbleProps)
 
   if (!visible) return null
 
+  // Variant-conditional styles: subagent = muted, smaller, italic
+  const isSubagent = variant === 'subagent'
+  const borderColor = isSubagent ? 'var(--color-muted-foreground)' : 'var(--color-link-blue)'
+  const nameColor = isSubagent ? 'var(--color-muted-foreground)' : 'var(--color-link-blue)'
+  const nameSize = isSubagent ? '11px' : '12px'
+  const msgSize = isSubagent ? '12px' : '14px'
+  const msgStyle = isSubagent ? 'italic' : 'normal'
+  const msgColor = isSubagent ? 'var(--color-muted-foreground)' : undefined
+  const maxW = isSubagent ? '220px' : '280px'
+
   return (
     <motion.div
       role="status"
       aria-live="polite"
       style={{
-        maxWidth: '280px',
+        maxWidth: maxW,
         width: 'max-content',
+        opacity: isSubagent ? 0.85 : 1,
       }}
       variants={bubbleVariants}
       initial="hidden"
@@ -69,7 +81,7 @@ export function ChatBubble({ agentName, message, ttl = 30000 }: ChatBubbleProps)
     >
       <div
         className="glass-tooltip rounded px-[8px] py-[4px]"
-        style={{ border: '1px solid var(--color-link-blue)' }}
+        style={{ border: `1px solid ${borderColor}` }}
       >
         {/* Upward triangle pointer at TOP pointing toward node above */}
         <div
@@ -82,23 +94,33 @@ export function ChatBubble({ agentName, message, ttl = 30000 }: ChatBubbleProps)
             height: 0,
             borderLeft: '6px solid transparent',
             borderRight: '6px solid transparent',
-            borderBottom: '8px solid var(--color-link-blue)',
+            borderBottom: `8px solid ${borderColor}`,
           }}
         />
 
         {/* Agent name header */}
         <span
-          className="text-[12px] font-semibold block"
-          style={{ color: 'var(--color-link-blue)' }}
+          className="font-semibold block"
+          style={{ color: nameColor, fontSize: nameSize }}
         >
           {agentName}
         </span>
 
         {/* Message body */}
-        <span className="text-[14px] text-foreground block whitespace-pre-wrap">
+        <span
+          className="block whitespace-pre-wrap"
+          style={{
+            fontSize: msgSize,
+            fontStyle: msgStyle,
+            ...(msgColor ? { color: msgColor } : {}),
+          }}
+        >
           {(() => {
             const ToolIcon = getToolIcon(message)
-            return ToolIcon ? <ToolIcon size={12} className="inline mr-[4px] text-muted-foreground" /> : null
+            if (ToolIcon) return <ToolIcon size={12} className="inline mr-[4px] text-muted-foreground" />
+            // Sub-agent variant: show Activity icon as fallback when no tool icon matched
+            if (isSubagent) return <Activity size={10} className="inline mr-[4px] text-muted-foreground" />
+            return null
           })()}
           {message}
         </span>
