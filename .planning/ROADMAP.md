@@ -408,7 +408,9 @@ Plans:
   2. Filter controls for project, theme, and date range are present above the list; applying any filter reduces the visible rows to only matching builds — clearing filters restores the full list
   3. Clicking column headers for name, version, theme, or date re-sorts the list in ascending then descending order on successive clicks
   4. Every row displays dashboard name, version, theme, date, and project — no hash ID, file path, or internal identifier is visible in the row
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 32-01-PLAN.md — BuildsSection component with fetch, filter, sort, table; wired into DashboardsView
 **UI hint**: yes
 
 ### Phase 33: Build Detail Popup
