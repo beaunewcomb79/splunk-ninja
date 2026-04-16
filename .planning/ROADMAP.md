@@ -106,7 +106,7 @@
 
 - [x] **Phase 34: Atomic app→project Rename** - Filesystem mv, gateway code, frontend code, agent .md files, backward compat — one atomic commit (completed 2026-04-16)
 - [x] **Phase 35: Build UX Fixes + Sync** - Fix builds list, View link, stats card, deploy→view, final prompt storage, dashboard sync (completed 2026-04-16)
-- [ ] **Phase 36: Animated Construction Preview** - Skeleton panels with theme colors, 5-phase state machine
+- [x] **Phase 36: Animated Construction Preview** - Skeleton panels with theme colors, 5-phase state machine (completed 2026-04-16)
 - [ ] **Phase 37: Agent Communication Upgrade** - SDK hooks for structured events, hide low-level bash from chat bubbles
 
 ## Phase Details
@@ -475,8 +475,8 @@ Plans:
   3. As agents complete (Builder done → STRUCTURED, Theme Builder done → THEMED, Validator done → VALIDATED, workflow complete → COMPLETE), the skeleton visually progresses through each state: panels sharpen, colors saturate, a validation badge appears — the state machine has exactly 5 states and advances only forward
 **Plans**: 2 plans
 Plans:
-- [ ] 36-01-PLAN.md — Construction phase utilities (state machine, theme extraction, CSS shimmer)
-- [ ] 36-02-PLAN.md — ConstructionPreview component + DashboardsView wiring
+- [x] 36-01-PLAN.md — Construction phase utilities (state machine, theme extraction, CSS shimmer)
+- [x] 36-02-PLAN.md — ConstructionPreview component + DashboardsView wiring
 **UI hint**: yes
 
 ### Phase 37: Agent Communication Upgrade
@@ -528,5 +528,5 @@ Plans:
 | 33. Build Detail Popup | v2.2 | 0/0 | Complete | 2026-04-16 |
 | 34. Atomic app→project Rename | v2.3 | 3/3 | Complete    | 2026-04-16 |
 | 35. Build UX Fixes + Sync | v2.3 | 3/3 | Complete    | 2026-04-16 |
-| 36. Animated Construction Preview | v2.3 | 0/0 | Not started | - |
+| 36. Animated Construction Preview | v2.3 | 2/2 | Complete    | 2026-04-16 |
 | 37. Agent Communication Upgrade | v2.3 | 0/0 | Not started | - |
