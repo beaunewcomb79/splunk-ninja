@@ -104,7 +104,7 @@
 
 **Milestone Goal:** Rename app→project throughout the entire stack as one atomic change, fix build list failures and View in Splunk links, auto-deploy dashboards to Splunk on page load, show an animated themed skeleton preview during builds, upgrade agent messages to hide low-level bash noise.
 
-- [ ] **Phase 34: Atomic app→project Rename** - Filesystem mv, gateway code, frontend code, agent .md files, backward compat — one atomic commit
+- [x] **Phase 34: Atomic app→project Rename** - Filesystem mv, gateway code, frontend code, agent .md files, backward compat — one atomic commit (completed 2026-04-16)
 - [ ] **Phase 35: Build UX Fixes + Sync** - Fix builds list, View link, stats card, deploy→view, final prompt storage, dashboard sync
 - [ ] **Phase 36: Animated Construction Preview** - Skeleton panels with theme colors, 5-phase state machine
 - [ ] **Phase 37: Agent Communication Upgrade** - SDK hooks for structured events, hide low-level bash from chat bubbles
@@ -442,11 +442,11 @@ Plans:
   3. The frontend form label "App" reads "Project", the Zustand store field `appList` is `projectList`, and the `--app` CLI flag argument is assembled as `--project` in the run args string
   4. Agent command `.md` files (dash:studio/*) reference `projects/` paths in their examples — no agent instruction file still shows `apps/` in path examples
   5. A KV Store build record written before the rename (containing an `apps/`-prefixed file path) still renders a working View in Splunk link — `parseDashboardPath` handles both `apps/` and `projects/` prefixes without throwing
-**Plans:** 3 plans
+**Plans:** 3/3 plans complete
 Plans:
-- [ ] 34-01-PLAN.md — Gateway Python + core TypeScript contracts (store, path parsers, backward compat)
-- [ ] 34-02-PLAN.md — Frontend form components (10 forms, views, CommandForm, labels, --project flag)
-- [ ] 34-03-PLAN.md — Agent/command .md files, CLAUDE.md, .gitignore, scripts, git mv, atomic commit
+- [x] 34-01-PLAN.md — Gateway Python + core TypeScript contracts (store, path parsers, backward compat)
+- [x] 34-02-PLAN.md — Frontend form components (10 forms, views, CommandForm, labels, --project flag)
+- [x] 34-03-PLAN.md — Agent/command .md files, CLAUDE.md, .gitignore, scripts, git mv, atomic commit
 
 ### Phase 35: Build UX Fixes + Sync
 **Goal**: Dashboard builds reliably appear in the builds list after creation, the View in Splunk link works with the correct URL, the post-build stats card replaces the raw file list, the final prompt is stored and displayable, and every built dashboard is auto-deployed to the Splunk_Ninja app so links are always valid
@@ -519,7 +519,7 @@ Plans:
 | 31. Build Completion UX | v2.2 | 1/1 | Complete | 2026-04-16 |
 | 32. Builds List | v2.2 | 0/0 | Complete | 2026-04-16 |
 | 33. Build Detail Popup | v2.2 | 0/0 | Complete | 2026-04-16 |
-| 34. Atomic app→project Rename | v2.3 | 0/0 | Not started | - |
+| 34. Atomic app→project Rename | v2.3 | 3/3 | Complete    | 2026-04-16 |
 | 35. Build UX Fixes + Sync | v2.3 | 0/0 | Not started | - |
 | 36. Animated Construction Preview | v2.3 | 0/0 | Not started | - |
 | 37. Agent Communication Upgrade | v2.3 | 0/0 | Not started | - |
