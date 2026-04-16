@@ -3,77 +3,77 @@
 **Defined:** 2026-04-16
 **Core Value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
 
-## v2.3 Requirements
+## v3.0 Requirements
 
-### Rename app → project
+### SDK Hook Logging
 
-- [ ] **REN-01**: `apps/` directory renamed to `projects/` on the filesystem
-- [ ] **REN-02**: All gateway code references updated atomically (session.py _FILE_PATH_RE, router.py path validators, /ui/context endpoint)
-- [ ] **REN-03**: All frontend references updated (parseDashboardPath, store fields appList→projectList, form labels "App"→"Project", arg flags --app→--project)
-- [ ] **REN-04**: Agent command .md files updated with new path references
-- [ ] **REN-05**: Backward compatibility: parseDashboardPath handles both `apps/` and `projects/` prefixes for existing KV Store records
+- [ ] **HOOK-01**: All 9 SDK hook callbacks (PreToolUse, PostToolUse, PostToolUseFailure, SubagentStart, SubagentStop, PreCompact, Stop, Notification, UserPromptSubmit) write structured events to HEC as `ninja:agent:hook`
+- [ ] **HOOK-02**: Per-tool timing — `pre_tool_use` records start timestamp, `post_tool_use` computes `tool_duration_ms` via pairing by `tool_use_id`
+- [ ] **HOOK-03**: Per-step timing — `subagent_start` records start timestamp, `subagent_stop` computes `step_duration_ms` via pairing by `agent_id`
 
-### Dashboard Sync
+### SDK Message Logging
 
-- [ ] **SYNC-01**: On Dashboards page load, gateway returns project dashboard list and frontend pushes any missing dashboards to Splunk_Ninja app as views
-- [ ] **SYNC-02**: Every built dashboard is automatically deployed to Splunk_Ninja app (not just saved to projects/ directory) so View in Splunk links always work
+- [ ] **MSG-01**: ThinkingBlock content logged to HEC as `ninja:agent:message` with `thinking_preview` (first 500 chars)
+- [ ] **MSG-02**: ToolResultBlock logged with `result_preview`, `result_size`, `is_error` — currently silently discarded
+- [ ] **MSG-03**: TaskStartedMessage, TaskProgressMessage, TaskNotificationMessage logged with task metadata
+- [ ] **MSG-04**: RateLimitEvent logged with `status`, `utilization`, `resets_at`
+- [ ] **MSG-05**: ResultMessage enhanced with full fields (`num_turns`, `stop_reason`, `total_cost_usd`, `duration_api_ms`)
 
-### Animated Construction Preview
+### Session Lifecycle
 
-- [ ] **PREV-01**: During build, the blurred background shows a dashboard skeleton with themed panels being assembled (CSS shimmer → panels appear as agents complete)
-- [ ] **PREV-02**: Skeleton panels use the selected theme colors (known at build start) for immediate visual connection
-- [ ] **PREV-03**: 5-phase state machine: skeleton → structured (Builder done) → themed (Theme Builder done) → validated (Validator done) → complete
+- [ ] **LIFE-01**: `session_start` event emitted on session creation with command, arguments, SDK/gateway versions
+- [ ] **LIFE-02**: `session_end` event emitted on terminal state with total duration, cost, tokens, steps completed
+- [ ] **LIFE-03**: `context_usage` snapshots emitted periodically or on step transitions
 
-### Agent Communication
+### Gateway Logging
 
-- [ ] **COM-01**: Hide "Running: python3 -c" and similar low-level Bash commands from chat bubbles — surface only meaningful agent actions
-- [ ] **COM-02**: Agent SDK hooks (SubagentStart/SubagentStop) provide structured agent lifecycle events
+- [ ] **GW-01**: All gateway Python modules (router, interview, introspect, session, main) log through HECLoggingHandler to Splunk
+- [ ] **GW-02**: Claude Agent SDK Python logger wired to HECLoggingHandler
 
-### Build Completion UX
+### Verbosity Control
 
-- [ ] **UX-01**: Build completion shows a stats card (duration, tokens, cost, theme, panel count, validation result) instead of raw output file list
-- [ ] **UX-02**: View in Splunk link fixed — correct URL with /en-US/ prefix, pointing to Splunk_Ninja app
-- [ ] **UX-03**: Deploy button replaced with View in Splunk link
-- [ ] **UX-04**: Final prompt (full text, not truncated) stored in KV Store and displayed in build detail popup
+- [ ] **VERB-01**: SSE→HEC dual-write (current D-33 pattern) becomes configurable — off by default, enabled via `HEC_VERBOSE` env var or gateway config
+- [ ] **VERB-02**: When verbose is off, only hook/message/lifecycle events go to HEC — SSE mirror events are suppressed
 
-### Build List Fix
+### UI Progress
 
-- [ ] **UX-05**: Dashboard builds actually appear in the builds list after creation (fix the silent failure in saveBuildRecord chain)
+- [ ] **UI-01**: TaskProgressMessage surfaced as SSE `subagent_progress` events showing what the sub-agent is doing right now
+- [ ] **UI-02**: Chat bubbles display sub-agent activity during previously-silent build periods
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Template-aware skeleton (actual panel count from prompt) | Hardcoded default skeleton is sufficient for v2.3 |
-| Per-user build filtering | Single build list for now |
-| Update/Fix/Publish button functionality | Still grayed out |
+| Token-level streaming (StreamEvent) | High volume, behind STREAM_LOGGING flag — future |
+| Custom Splunk dashboard for telemetry | Use ad-hoc searches first, build dashboard if needed |
+| Alert actions on telemetry events | Wait for sufficient data volume to tune thresholds |
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| REN-01 | Phase 34 | Pending |
-| REN-02 | Phase 34 | Pending |
-| REN-03 | Phase 34 | Pending |
-| REN-04 | Phase 34 | Pending |
-| REN-05 | Phase 34 | Pending |
-| SYNC-01 | Phase 35 | Pending |
-| SYNC-02 | Phase 35 | Pending |
-| PREV-01 | Phase 36 | Pending |
-| PREV-02 | Phase 36 | Pending |
-| PREV-03 | Phase 36 | Pending |
-| COM-01 | Phase 37 | Pending |
-| COM-02 | Phase 37 | Pending |
-| UX-01 | Phase 35 | Pending |
-| UX-02 | Phase 35 | Pending |
-| UX-03 | Phase 35 | Pending |
-| UX-04 | Phase 35 | Pending |
-| UX-05 | Phase 35 | Pending |
+| HOOK-01 | TBD | Pending |
+| HOOK-02 | TBD | Pending |
+| HOOK-03 | TBD | Pending |
+| MSG-01 | TBD | Pending |
+| MSG-02 | TBD | Pending |
+| MSG-03 | TBD | Pending |
+| MSG-04 | TBD | Pending |
+| MSG-05 | TBD | Pending |
+| LIFE-01 | TBD | Pending |
+| LIFE-02 | TBD | Pending |
+| LIFE-03 | TBD | Pending |
+| GW-01 | TBD | Pending |
+| GW-02 | TBD | Pending |
+| VERB-01 | TBD | Pending |
+| VERB-02 | TBD | Pending |
+| UI-01 | TBD | Pending |
+| UI-02 | TBD | Pending |
 
 **Coverage:**
-- v2.3 requirements: 17 total
-- Mapped to phases: 17
-- Unmapped: 0
+- v3.0 requirements: 17 total
+- Mapped to phases: 0
+- Unmapped: 17
 
 ---
 *Requirements defined: 2026-04-16*
