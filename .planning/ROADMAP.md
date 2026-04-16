@@ -117,7 +117,7 @@
 
 **Milestone Goal:** Full observability of agent execution — structured hook/message/lifecycle events to HEC, configurable verbosity for SSE dual-write, all gateway Python components logging to Splunk, and sub-agent activity surfaced in the UI.
 
-- [ ] **Phase 38: SDK Hook Callbacks** - All 9 hook callbacks write structured events to HEC with per-tool and per-step timing
+- [x] **Phase 38: SDK Hook Callbacks** - All 9 hook callbacks write structured events to HEC with per-tool and per-step timing (completed 2026-04-16)
 - [ ] **Phase 39: Message Routing Expansion** - ThinkingBlock, ToolResultBlock, Task*, RateLimitEvent, enhanced ResultMessage all logged to HEC
 - [ ] **Phase 40: Session Lifecycle + Gateway Logging** - Session start/end bookends, context usage snapshots, HECLoggingHandler wired to all gateway modules and SDK logger
 - [ ] **Phase 41: Verbosity Control** - SSE-to-HEC dual-write becomes configurable (off by default), only structured telemetry events reach HEC when verbose is off
@@ -134,9 +134,9 @@
   2. Every `post_tool_use` event contains a `tool_duration_ms` field computed by pairing with the corresponding `pre_tool_use` event via `tool_use_id` — the duration is a positive integer, not null or zero
   3. Every `subagent_stop` event contains a `step_duration_ms` field computed by pairing with the corresponding `subagent_start` event via `agent_id` — per-step timing is queryable in Splunk
   4. Existing functionality (Q&A flow via canUseTool, pipeline DAG transitions, chat bubbles) continues to work unchanged — hook callbacks are additive, not replacing any existing behavior
-**Plans:** 1 plan
+**Plans:** 1/1 plans complete
 Plans:
-- [ ] 38-01-PLAN.md — Implement all 9 SDK hook callbacks with _hec_write_hook helper and per-tool/per-step timing
+- [x] 38-01-PLAN.md — Implement all 9 SDK hook callbacks with _hec_write_hook helper and per-tool/per-step timing
 
 ### Phase 39: Message Routing Expansion
 **Goal**: Every SDK message type that was previously silently discarded is now logged to HEC as a structured event, providing complete visibility into agent reasoning, tool results, sub-agent tasks, rate limits, and enhanced result metrics
@@ -223,7 +223,7 @@ Plans:
 | 35. Build UX Fixes + Sync | v2.3 | 3/3 | Complete | 2026-04-16 |
 | 36. Animated Construction Preview | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 37. Agent Communication Upgrade | v2.3 | 2/2 | Complete | 2026-04-16 |
-| 38. SDK Hook Callbacks | v3.0 | 0/1 | Not started | - |
+| 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 39. Message Routing Expansion | v3.0 | 0/0 | Not started | - |
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 0/0 | Not started | - |
 | 41. Verbosity Control | v3.0 | 0/0 | Not started | - |
