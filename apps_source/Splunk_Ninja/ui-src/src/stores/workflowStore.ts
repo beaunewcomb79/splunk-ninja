@@ -102,16 +102,16 @@ export interface WorkflowState {
   setThemeList: (themes: ThemeData[]) => void
 
   // Context data (for command form dropdowns)
-  appList: string[]
-  setAppList: (apps: string[]) => void
+  projectList: string[]
+  setProjectList: (projects: string[]) => void
   indexList: string[]
   setIndexList: (indexes: string[]) => void
   dashboardList: string[]
   setDashboardList: (list: string[]) => void
 
   // Sticky form selections — persist across command switches (FRM-22)
-  selectedApp: string | null
-  setSelectedApp: (app: string | null) => void
+  selectedProject: string | null
+  setSelectedProject: (project: string | null) => void
   selectedDashboard: string | null
   setSelectedDashboard: (dashboard: string | null) => void
 
@@ -160,16 +160,16 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   setThemeList: (themes) => set({ themeList: themes }),
 
   // Context data (for command form dropdowns)
-  appList: [],
-  setAppList: (apps) => set({ appList: apps }),
+  projectList: [],
+  setProjectList: (projects) => set({ projectList: projects }),
   indexList: [],
   setIndexList: (indexes) => set({ indexList: indexes }),
   dashboardList: [],
   setDashboardList: (list) => set({ dashboardList: list }),
 
   // Sticky form selections — persist across command switches (FRM-22)
-  selectedApp: null,
-  setSelectedApp: (app) => set({ selectedApp: app }),
+  selectedProject: null,
+  setSelectedProject: (project) => set({ selectedProject: project }),
   selectedDashboard: null,
   setSelectedDashboard: (dashboard) => set({ selectedDashboard: dashboard }),
 
@@ -261,7 +261,7 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       outputFiles: [],
       errorMessage: null,
       deployUrl: null,
-      selectedApp: null,
+      selectedProject: null,
       selectedDashboard: null,
     }),
 }))

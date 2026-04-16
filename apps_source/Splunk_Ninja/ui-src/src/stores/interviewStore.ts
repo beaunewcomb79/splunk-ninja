@@ -23,7 +23,7 @@ export interface InterviewState {
   currentQuestionIndex: number          // which question is currently shown (one at a time)
   refinedPrompt: string | null          // final refined prompt text from gateway or assembled
   originalPrompt: string               // the raw prompt from the wizard, preserved for Skip
-  originalArgs: string                 // the full args string (prompt + --app X --theme Y)
+  originalArgs: string                 // the full args string (prompt + --project X --theme Y)
   errorMessage: string | null
 
   // Actions

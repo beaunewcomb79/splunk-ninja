@@ -139,10 +139,11 @@ export interface BuildRecord {
 
 /**
  * Parse a dashboard file path into structured metadata.
- * Handles format: apps/{app}/dashboards/{name}--{theme}--v{N}[--{hash}].json
+ * Handles format: projects/{project}/dashboards/{name}--{theme}--v{N}[--{hash}].json
+ * Also supports legacy format: apps/{app}/dashboards/... for existing KV Store records.
  *
  * Returns:
- *   app           — segment after "apps/" (e.g., "Splunk_Ninja")
+ *   app           — segment after "projects/" or "apps/" (e.g., "Splunk_Ninja")
  *   dashboardName — base name portion (e.g., "splunk-usage-stats")
  *   theme         — theme part (e.g., "ocean-glass") or "" if missing
  *   version       — version number without "v" prefix (e.g., "1") or "1" if missing
@@ -160,9 +161,10 @@ export function parseDashboardPath(filePath: string): {
   const normalized = filePath.replace(/\\/g, '/')
   const parts = normalized.split('/')
 
-  // Extract app: segment after "apps/"
-  const appsIdx = parts.indexOf('apps')
-  const app = appsIdx !== -1 && parts[appsIdx + 1] ? (parts[appsIdx + 1] ?? '') : ''
+  // Extract app: segment after "projects/" (current) or "apps/" (legacy KV Store records)
+  let prefixIdx = parts.indexOf('projects')
+  if (prefixIdx === -1) prefixIdx = parts.indexOf('apps')
+  const app = prefixIdx !== -1 && parts[prefixIdx + 1] ? (parts[prefixIdx + 1] ?? '') : ''
 
   // Extract filename stem (strip directory and extension)
   const filename = parts[parts.length - 1] ?? ''
