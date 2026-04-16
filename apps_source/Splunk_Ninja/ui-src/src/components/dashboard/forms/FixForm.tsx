@@ -26,41 +26,41 @@ interface SmartFormProps {
 
 /**
  * Smart form for dash:studio:fix.
- * Renders a DashboardFilePicker (required) and a target app dropdown (required).
+ * Renders a DashboardFilePicker (required) and a target project dropdown (required).
  * No theme dropdown — fix applies to the existing dashboard as-is.
- * Assembles args as: `${selectedFile} --app ${selectedApp}`.
+ * Assembles args as: `${selectedFile} --project ${selectedProject}`.
  *
- * FRM-25: FixForm — dashboard file (required), app (required), no theme.
+ * FRM-25: FixForm — dashboard file (required), project (required), no theme.
  */
 export function FixForm({ command, onBack, onRun }: SmartFormProps) {
-  const storeApp = useWorkflowStore((s) => s.selectedApp)
+  const storeProject = useWorkflowStore((s) => s.selectedProject)
   const storeDashboard = useWorkflowStore((s) => s.selectedDashboard)
-  const setStoreApp = useWorkflowStore((s) => s.setSelectedApp)
+  const setStoreProject = useWorkflowStore((s) => s.setSelectedProject)
   const setStoreDashboard = useWorkflowStore((s) => s.setSelectedDashboard)
-  const appList = useWorkflowStore((s) => s.appList)
+  const projectList = useWorkflowStore((s) => s.projectList)
 
   const [selectedFile, setSelectedFile] = useState<string | null>(storeDashboard)
-  const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
+  const [selectedProject, setSelectedProject] = useState<string | null>(storeProject)
 
   function handleFileChange(path: string | null) {
     setSelectedFile(path)
     setStoreDashboard(path)
   }
 
-  function handleAppChange(val: string | null) {
-    setSelectedApp(val || null)
-    setStoreApp(val || null)
+  function handleProjectChange(val: string | null) {
+    setSelectedProject(val || null)
+    setStoreProject(val || null)
   }
 
   function buildFinalArgs(): string {
-    return `${selectedFile} --app ${selectedApp}`
+    return `${selectedFile} --project ${selectedProject}`
   }
 
   function handleRun() {
     onRun(command.name, buildFinalArgs())
   }
 
-  const isDisabled = !selectedFile || !selectedApp
+  const isDisabled = !selectedFile || !selectedProject
 
   return (
     <div className="flex flex-col gap-[16px]">
@@ -93,25 +93,25 @@ export function FixForm({ command, onBack, onRun }: SmartFormProps) {
           required
         />
 
-        {/* Target app dropdown — required */}
+        {/* Target project dropdown — required */}
         <div className="flex flex-col gap-[4px]">
-          <Label htmlFor="fix-app" className="text-[12px] text-muted-foreground">
-            Target App
+          <Label htmlFor="fix-project" className="text-[12px] text-muted-foreground">
+            Target Project
           </Label>
           <Select
-            value={selectedApp ?? ''}
-            onValueChange={handleAppChange}
+            value={selectedProject ?? ''}
+            onValueChange={handleProjectChange}
           >
             <SelectTrigger
-              id="fix-app"
+              id="fix-project"
               className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
             >
-              <SelectValue placeholder="Select app..." />
+              <SelectValue placeholder="Select project..." />
             </SelectTrigger>
             <SelectContent className="glass-panel border-border">
-              {appList.map((app) => (
-                <SelectItem key={app} value={app}>
-                  {app}
+              {projectList.map((project) => (
+                <SelectItem key={project} value={project}>
+                  {project}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -27,29 +27,29 @@ interface SmartFormProps {
 
 /**
  * Smart form for dash:studio:create.
- * Renders a prompt textarea, optional app dropdown, and optional theme dropdown
+ * Renders a prompt textarea, optional project dropdown, and optional theme dropdown
  * with color swatches. Assembles a CLI args string and calls onRun.
  *
- * FRM-03: CreateForm — prompt (required), app (optional), theme (optional).
+ * FRM-03: CreateForm — prompt (required), project (optional), theme (optional).
  */
 export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
-  const storeApp = useWorkflowStore((s) => s.selectedApp)
-  const setStoreApp = useWorkflowStore((s) => s.setSelectedApp)
-  const appList = useWorkflowStore((s) => s.appList)
+  const storeProject = useWorkflowStore((s) => s.selectedProject)
+  const setStoreProject = useWorkflowStore((s) => s.setSelectedProject)
+  const projectList = useWorkflowStore((s) => s.projectList)
   const themeList = useWorkflowStore((s) => s.themeList)
 
   const [prompt, setPrompt] = useState('')
-  const [selectedApp, setSelectedApp] = useState<string | null>(storeApp)
+  const [selectedProject, setSelectedProject] = useState<string | null>(storeProject)
   const [selectedTheme, setSelectedTheme] = useState<string | null>(null)
 
-  function handleAppChange(val: string | null) {
-    setSelectedApp(val || null)
-    setStoreApp(val || null)
+  function handleProjectChange(val: string | null) {
+    setSelectedProject(val || null)
+    setStoreProject(val || null)
   }
 
   function buildFinalArgs(): string {
     let result = prompt.trim()
-    if (selectedApp) result += ` --app ${selectedApp}`
+    if (selectedProject) result += ` --project ${selectedProject}`
     if (selectedTheme) result += ` --theme ${selectedTheme}`
     return result
   }
@@ -98,26 +98,26 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
           />
         </div>
 
-        {/* App dropdown — only when apps are available */}
-        {appList.length > 0 && (
+        {/* Project dropdown — only when projects are available */}
+        {projectList.length > 0 && (
           <div className="flex flex-col gap-[4px]">
-            <Label htmlFor="create-app" className="text-[12px] text-muted-foreground">
-              App
+            <Label htmlFor="create-project" className="text-[12px] text-muted-foreground">
+              Project
             </Label>
             <Select
-              value={selectedApp ?? ''}
-              onValueChange={handleAppChange}
+              value={selectedProject ?? ''}
+              onValueChange={handleProjectChange}
             >
               <SelectTrigger
-                id="create-app"
+                id="create-project"
                 className="glass-input border-border text-foreground focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <SelectValue placeholder="Select app..." />
+                <SelectValue placeholder="Select project..." />
               </SelectTrigger>
               <SelectContent className="glass-panel border-border">
-                {appList.map((app) => (
-                  <SelectItem key={app} value={app}>
-                    {app}
+                {projectList.map((project) => (
+                  <SelectItem key={project} value={project}>
+                    {project}
                   </SelectItem>
                 ))}
               </SelectContent>
