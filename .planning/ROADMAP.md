@@ -442,7 +442,11 @@ Plans:
   3. The frontend form label "App" reads "Project", the Zustand store field `appList` is `projectList`, and the `--app` CLI flag argument is assembled as `--project` in the run args string
   4. Agent command `.md` files (dash:studio/*) reference `projects/` paths in their examples — no agent instruction file still shows `apps/` in path examples
   5. A KV Store build record written before the rename (containing an `apps/`-prefixed file path) still renders a working View in Splunk link — `parseDashboardPath` handles both `apps/` and `projects/` prefixes without throwing
-**Plans**: TBD
+**Plans:** 3 plans
+Plans:
+- [ ] 34-01-PLAN.md — Gateway Python + core TypeScript contracts (store, path parsers, backward compat)
+- [ ] 34-02-PLAN.md — Frontend form components (10 forms, views, CommandForm, labels, --project flag)
+- [ ] 34-03-PLAN.md — Agent/command .md files, CLAUDE.md, .gitignore, scripts, git mv, atomic commit
 
 ### Phase 35: Build UX Fixes + Sync
 **Goal**: Dashboard builds reliably appear in the builds list after creation, the View in Splunk link works with the correct URL, the post-build stats card replaces the raw file list, the final prompt is stored and displayable, and every built dashboard is auto-deployed to the Splunk_Ninja app so links are always valid
