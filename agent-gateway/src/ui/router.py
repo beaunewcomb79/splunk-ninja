@@ -89,6 +89,20 @@ class DeployRequest(BaseModel):
     dashboard_name: str  # view name for Splunk REST
 
 
+class BuildRecord(BaseModel):
+    """Body for POST /ui/builds — save a dashboard build record."""
+
+    hash_id: str              # 8-char SHA256 prefix
+    dashboard_name: str       # e.g., "splunk-usage-stats"
+    version: str              # e.g., "1"
+    theme: str = ""           # e.g., "ocean-glass"
+    timestamp: str            # ISO 8601 string
+    project: str = ""         # workspace/project name
+    prompt_summary: str = ""  # first 200 chars of user prompt
+    file_path: str            # e.g., "apps/Splunk_Ninja/dashboards/my-dash--ocean-glass--v1--a3f8b2c1.json"
+    splunk_app_target: str    # e.g., "Splunk_Ninja"
+
+
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 @ui_router.get("/health")
@@ -482,6 +496,84 @@ async def get_history(request: Request) -> list[dict]:
             return []
     except Exception:
         return []
+
+
+@ui_router.get("/builds", dependencies=[Depends(_verify_ui_token)])
+async def get_builds(request: Request) -> list[dict]:
+    """Return dashboard build records from KV Store (authenticated).
+
+    Queries the ninja_dashboard_builds KV Store collection and returns up to
+    100 most-recent entries sorted by timestamp descending (BLD-03).
+    Returns [] on error so the UI degrades gracefully.
+    """
+    settings = get_settings()
+    kv_url = (
+        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        f"/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
+    )
+    try:
+        async with httpx.AsyncClient(verify=False) as client:
+            resp = await client.get(
+                kv_url,
+                auth=(settings.splunk.username, settings.splunk.password),
+                params={
+                    "output_mode": "json",
+                    "sort": "timestamp",
+                    "sort_dir": "desc",
+                    "count": "100",
+                },
+                timeout=10.0,
+            )
+            if resp.status_code != 200:
+                return []
+            data = resp.json()
+            if isinstance(data, list):
+                return data
+            if isinstance(data, dict) and "entry" in data:
+                return [e.get("content", {}) for e in data["entry"]]
+            return []
+    except Exception:
+        return []
+
+
+@ui_router.post("/builds", dependencies=[Depends(_verify_ui_token)])
+async def save_build(body: BuildRecord, request: Request) -> dict:
+    """Save a dashboard build record to KV Store (authenticated).
+
+    Uses hash_id as the _key for idempotent upserts (BLD-03).
+    Returns the saved record on success, 500 on KV Store error.
+    """
+    settings = get_settings()
+    kv_url = (
+        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        f"/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
+    )
+    record = {
+        "_key": body.hash_id,
+        **body.model_dump(),
+    }
+    try:
+        async with httpx.AsyncClient(verify=False) as client:
+            resp = await client.post(
+                kv_url,
+                auth=(settings.splunk.username, settings.splunk.password),
+                json=record,
+                headers={"Content-Type": "application/json"},
+                timeout=10.0,
+            )
+            if resp.status_code not in (200, 201):
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"KV Store write failed: {resp.status_code} {resp.text[:200]}",
+                )
+            return {"status": "saved", "hash_id": body.hash_id}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"KV Store write failed: {exc}",
+        ) from exc
 
 
 @ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
