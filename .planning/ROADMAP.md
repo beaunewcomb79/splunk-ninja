@@ -94,7 +94,7 @@
 
 **Milestone Goal:** Track every dashboard built through Splunk Ninja with metadata, expose a Builds section on the Dashboards page, and provide a lifecycle detail popup with action buttons.
 
-- [ ] **Phase 30: Build Tracking Infrastructure** - KV Store collection, transforms.conf, gateway complete event with file paths, hash-based filenames
+- [x] **Phase 30: Build Tracking Infrastructure** - KV Store collection, transforms.conf, gateway complete event with file paths, hash-based filenames (completed 2026-04-16)
 - [ ] **Phase 31: Build Completion UX** - Splunk link shown on build completion, auto-save metadata to KV Store
 - [ ] **Phase 32: Builds List** - Builds section below command grid with filter/sort, hash not visible
 - [ ] **Phase 33: Build Detail Popup** - Glass-modal with Ninja hero, full metadata, View/Update/Fix/Publish buttons
@@ -382,8 +382,8 @@ Plans:
   4. Writing a test record to the KV Store via the REST API and reading it back returns all defined fields with their correct types
 **Plans**: 2 plans
 Plans:
-- [ ] 30-01-PLAN.md — Hash generation utility + _FILE_PATH_RE regex update for hash-suffixed filenames
-- [ ] 30-02-PLAN.md — KV Store collection definition + gateway GET/POST /ui/builds endpoints
+- [x] 30-01-PLAN.md — Hash generation utility + _FILE_PATH_RE regex update for hash-suffixed filenames
+- [x] 30-02-PLAN.md — KV Store collection definition + gateway GET/POST /ui/builds endpoints
 **UI hint**: no
 
 ### Phase 31: Build Completion UX
@@ -453,7 +453,7 @@ Plans:
 | 27. Agent SDK Rewrite | v2.1 | 0/2 | Planned | - |
 | 28. Server-Side Message Formatting | v2.1 | 0/0 | Not started | - |
 | 29. Interview Fix | v2.1 | 0/0 | Not started | - |
-| 30. Build Tracking Infrastructure | v2.2 | 0/2 | Planned | - |
+| 30. Build Tracking Infrastructure | v2.2 | 2/2 | Complete    | 2026-04-16 |
 | 31. Build Completion UX | v2.2 | 0/0 | Not started | - |
 | 32. Builds List | v2.2 | 0/0 | Not started | - |
 | 33. Build Detail Popup | v2.2 | 0/0 | Not started | - |
