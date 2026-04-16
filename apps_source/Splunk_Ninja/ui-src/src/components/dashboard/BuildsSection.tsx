@@ -1,0 +1,279 @@
+import { useState, useEffect, useMemo } from 'react'
+import { ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Separator } from '@/components/ui/separator'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import type { BuildRecord } from '@/lib/splunk'
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+interface BuildsSectionProps {
+  gatewayUrl: string
+  authToken: string
+}
+
+type SortKey = 'dashboard_name' | 'version' | 'theme' | 'timestamp'
+type SortDir = 'asc' | 'desc'
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function formatDate(iso: string): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return '—'
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
+export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
+  const [builds, setBuilds] = useState<BuildRecord[]>([])
+  const [loading, setLoading] = useState(true)
+
+  // Filter state
+  const [filterProject, setFilterProject] = useState('')
+  const [filterTheme, setFilterTheme] = useState('')
+  const [filterDateFrom, setFilterDateFrom] = useState('')
+  const [filterDateTo, setFilterDateTo] = useState('')
+
+  // Sort state
+  const [sortKey, setSortKey] = useState<SortKey>('timestamp')
+  const [sortDir, setSortDir] = useState<SortDir>('desc')
+
+  // ── Fetch on mount ──────────────────────────────────────────────────────────
+  useEffect(() => {
+    setLoading(true)
+    fetch(`${gatewayUrl}/ui/builds`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+      signal: AbortSignal.timeout(10000),
+    })
+      .then((res) => {
+        if (!res.ok) return []
+        return res.json() as Promise<BuildRecord[]>
+      })
+      .then((data) => {
+        setBuilds(Array.isArray(data) ? data : [])
+      })
+      .catch(() => {
+        setBuilds([])
+      })
+      .finally(() => {
+        setLoading(false)
+      })
+  }, [gatewayUrl, authToken])
+
+  // ── Unique theme options derived from actual build data ─────────────────────
+  const uniqueThemes = useMemo(
+    () => Array.from(new Set(builds.map((b) => b.theme).filter(Boolean))).sort(),
+    [builds]
+  )
+
+  // ── Sort handler ────────────────────────────────────────────────────────────
+  function handleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      setSortDir('asc')
+    }
+  }
+
+  // ── Sort icon helper ────────────────────────────────────────────────────────
+  function SortIcon({ col }: { col: SortKey }) {
+    const isActive = sortKey === col
+    const iconClass = `ml-[4px] inline-block ${isActive ? 'text-foreground' : 'text-muted-foreground'}`
+    if (!isActive) return <ArrowUpDown size={14} className={iconClass} aria-hidden="true" />
+    if (sortDir === 'asc') return <ArrowUp size={14} className={iconClass} aria-hidden="true" />
+    return <ArrowDown size={14} className={iconClass} aria-hidden="true" />
+  }
+
+  // ── Filtered + sorted rows ──────────────────────────────────────────────────
+  const filteredBuilds = useMemo(() => {
+    let result = builds.slice()
+
+    // Project substring filter (case-insensitive)
+    if (filterProject.trim()) {
+      const needle = filterProject.trim().toLowerCase()
+      result = result.filter((b) => (b.project ?? '').toLowerCase().includes(needle))
+    }
+
+    // Theme exact match filter
+    if (filterTheme) {
+      result = result.filter((b) => b.theme === filterTheme)
+    }
+
+    // Date from filter
+    if (filterDateFrom) {
+      result = result.filter((b) => b.timestamp >= filterDateFrom)
+    }
+
+    // Date to filter
+    if (filterDateTo) {
+      result = result.filter((b) => b.timestamp <= filterDateTo + 'T23:59:59')
+    }
+
+    // Sort
+    result.sort((a, b) => {
+      let cmp = 0
+      if (sortKey === 'version') {
+        cmp = parseInt(a.version, 10) - parseInt(b.version, 10)
+      } else if (sortKey === 'timestamp') {
+        cmp = a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0
+      } else {
+        cmp = (a[sortKey] ?? '').localeCompare(b[sortKey] ?? '')
+      }
+      return sortDir === 'asc' ? cmp : -cmp
+    })
+
+    return result
+  }, [builds, filterProject, filterTheme, filterDateFrom, filterDateTo, sortKey, sortDir])
+
+  // ── Shared th class ─────────────────────────────────────────────────────────
+  const thClass =
+    'text-left px-[12px] py-[8px] text-[11px] font-medium text-muted-foreground uppercase tracking-wider cursor-pointer select-none hover:text-foreground transition-colors'
+
+  const thStaticClass =
+    'text-left px-[12px] py-[8px] text-[11px] font-medium text-muted-foreground uppercase tracking-wider'
+
+  // ── Render ──────────────────────────────────────────────────────────────────
+  return (
+    <div>
+      <Separator className="my-[24px]" />
+      <h2 className="text-[16px] font-semibold text-foreground mb-[16px]">Builds</h2>
+
+      {/* Filter bar */}
+      <div className="glass-panel rounded-lg p-[12px] mb-[16px] flex flex-wrap items-end gap-[12px]">
+        {/* Project text filter */}
+        <div className="flex flex-col gap-[4px]">
+          <label className="text-[11px] text-muted-foreground">Project</label>
+          <Input
+            type="text"
+            value={filterProject}
+            onChange={(e) => setFilterProject(e.target.value)}
+            placeholder="Filter by project"
+            className="glass-input border-border text-foreground text-[13px] placeholder:text-muted-foreground h-[32px] w-[180px]"
+          />
+        </div>
+
+        {/* Theme dropdown */}
+        <div className="flex flex-col gap-[4px]">
+          <label className="text-[11px] text-muted-foreground">Theme</label>
+          <Select
+            value={filterTheme}
+            onValueChange={(val) => setFilterTheme(val === '__all__' ? '' : (val ?? ''))}
+          >
+            <SelectTrigger className="glass-input border-border text-foreground h-[32px] w-[160px]">
+              <SelectValue placeholder="All themes" />
+            </SelectTrigger>
+            <SelectContent className="glass-panel border-border">
+              <SelectItem value="__all__">All themes</SelectItem>
+              {uniqueThemes.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Date from */}
+        <div className="flex flex-col gap-[4px]">
+          <label className="text-[11px] text-muted-foreground">From</label>
+          <Input
+            type="date"
+            value={filterDateFrom}
+            onChange={(e) => setFilterDateFrom(e.target.value)}
+            className="glass-input border-border text-foreground text-[13px] h-[32px] w-[148px]"
+          />
+        </div>
+
+        {/* Date to */}
+        <div className="flex flex-col gap-[4px]">
+          <label className="text-[11px] text-muted-foreground">To</label>
+          <Input
+            type="date"
+            value={filterDateTo}
+            onChange={(e) => setFilterDateTo(e.target.value)}
+            className="glass-input border-border text-foreground text-[13px] h-[32px] w-[148px]"
+          />
+        </div>
+      </div>
+
+      {/* Table or empty state */}
+      {loading ? (
+        <p className="text-[13px] text-muted-foreground">Loading builds...</p>
+      ) : filteredBuilds.length === 0 ? (
+        <p className="text-[14px] text-muted-foreground">
+          {builds.length === 0
+            ? 'No dashboards built yet. Use the Create command to get started.'
+            : 'No builds match the current filters.'}
+        </p>
+      ) : (
+        <div className="glass-panel rounded-lg overflow-hidden">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="border-b border-white/8">
+                <th
+                  className={thClass}
+                  onClick={() => handleSort('dashboard_name')}
+                >
+                  Name <SortIcon col="dashboard_name" />
+                </th>
+                <th
+                  className={thClass}
+                  onClick={() => handleSort('version')}
+                >
+                  Version <SortIcon col="version" />
+                </th>
+                <th
+                  className={thClass}
+                  onClick={() => handleSort('theme')}
+                >
+                  Theme <SortIcon col="theme" />
+                </th>
+                <th
+                  className={thClass}
+                  onClick={() => handleSort('timestamp')}
+                >
+                  Date <SortIcon col="timestamp" />
+                </th>
+                <th className={thStaticClass}>Project</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredBuilds.map((build) => (
+                <tr
+                  key={build.hash_id}
+                  className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.03] transition-colors"
+                >
+                  <td className="px-[12px] py-[10px] text-foreground">
+                    {build.dashboard_name}
+                  </td>
+                  <td className="px-[12px] py-[10px] text-foreground">
+                    <Badge variant="secondary">v{build.version}</Badge>
+                  </td>
+                  <td className="px-[12px] py-[10px] text-foreground">
+                    <Badge variant="outline">{build.theme || 'default'}</Badge>
+                  </td>
+                  <td className="px-[12px] py-[10px] text-foreground">
+                    {formatDate(build.timestamp)}
+                  </td>
+                  <td className="px-[12px] py-[10px] text-foreground">
+                    {build.project || '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
