@@ -171,7 +171,9 @@ Plans:
   1. With `HEC_VERBOSE` unset or set to `false`, running a build produces hook/message/lifecycle events in their respective sourcetypes but does NOT produce mirrored SSE events in `sourcetype="ninja:activity"` — the activity index is quiet unless verbose is on
   2. Setting `HEC_VERBOSE=true` (env var or gateway config) restores the original D-33 behavior: every SSE event is also written to HEC as `ninja:activity` — the toggle is runtime-configurable without gateway restart
   3. The structured telemetry events (ninja:agent:hook, ninja:agent:message, ninja:agent:lifecycle) always flow to HEC regardless of the verbose setting — verbosity only controls the SSE mirror, not the new telemetry
-**Plans**: TBD
+**Plans:** 1 plan
+Plans:
+- [ ] 41-01-PLAN.md — Add hec_verbose config field and guard D-33 dual-writes
 
 ### Phase 42: UI Sub-Agent Progress
 **Goal**: TaskProgressMessage events from the SDK are surfaced in the browser as real-time sub-agent activity indicators, filling the previously-silent build periods with meaningful status updates in chat bubbles
@@ -228,5 +230,5 @@ Plans:
 | 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 39. Message Routing Expansion | v3.0 | 1/1 | Complete    | 2026-04-16 |
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 0/0 | Not started | - |
-| 41. Verbosity Control | v3.0 | 0/0 | Not started | - |
+| 41. Verbosity Control | v3.0 | 0/1 | Not started | - |
 | 42. UI Sub-Agent Progress | v3.0 | 0/0 | Not started | - |
