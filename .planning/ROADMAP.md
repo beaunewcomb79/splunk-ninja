@@ -148,7 +148,9 @@ Plans:
   3. TaskStartedMessage, TaskProgressMessage, and TaskNotificationMessage each produce events with their respective task metadata (task_id, description, token counts, status) — sub-agent spawn/progress/completion events are queryable
   4. RateLimitEvent produces events with `status`, `utilization`, and `resets_at` fields — rate limit state changes are visible in Splunk rather than silently swallowed
   5. The ResultMessage event now includes `num_turns`, `stop_reason`, `total_cost_usd`, and `duration_api_ms` alongside existing token and cost fields — a single Splunk search can answer "how much did this build cost and how many turns did it take"
-**Plans**: TBD
+**Plans:** 1 plan
+Plans:
+- [ ] 39-01-PLAN.md — Add _hec_write_message helper, expand _route_sdk_message for all message types, enhance ResultMessage
 
 ### Phase 40: Session Lifecycle + Gateway Logging
 **Goal**: Session-level bookend events and context usage snapshots provide end-to-end session telemetry, and all gateway Python modules route their log output through HECLoggingHandler so every component is observable in Splunk
@@ -224,7 +226,7 @@ Plans:
 | 36. Animated Construction Preview | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 37. Agent Communication Upgrade | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete    | 2026-04-16 |
-| 39. Message Routing Expansion | v3.0 | 0/0 | Not started | - |
+| 39. Message Routing Expansion | v3.0 | 0/1 | Not started | - |
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 0/0 | Not started | - |
 | 41. Verbosity Control | v3.0 | 0/0 | Not started | - |
 | 42. UI Sub-Agent Progress | v3.0 | 0/0 | Not started | - |
