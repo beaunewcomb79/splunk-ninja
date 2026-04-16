@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select'
 import type { BuildRecord } from '@/lib/splunk'
 import { BuildDetailPopup } from '@/components/dashboard/BuildDetailPopup'
+import { useWorkflowStore } from '@/stores/workflowStore'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -35,6 +36,7 @@ function formatDate(iso: string): string {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
+  const buildListVersion = useWorkflowStore((s) => s.buildListVersion)
   const [builds, setBuilds] = useState<BuildRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedBuild, setSelectedBuild] = useState<BuildRecord | null>(null)
@@ -69,7 +71,7 @@ export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
       .finally(() => {
         setLoading(false)
       })
-  }, [gatewayUrl, authToken])
+  }, [gatewayUrl, authToken, buildListVersion])
 
   // ── Unique theme options derived from actual build data ─────────────────────
   const uniqueThemes = useMemo(

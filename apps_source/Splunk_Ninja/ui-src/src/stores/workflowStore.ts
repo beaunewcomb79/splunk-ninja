@@ -25,6 +25,14 @@ export interface AgentLogEntry {
   duration_ms?: number  // Tool execution time in ms (from tool_end events)
 }
 
+export interface UsageStats {
+  model?: string
+  input_tokens?: number
+  output_tokens?: number
+  cost_usd?: number
+  duration_ms?: number
+}
+
 export interface ThemeData {
   name: string
   description?: string
@@ -92,6 +100,9 @@ export interface WorkflowState {
   errorMessage: string | null
   deployUrl: string | null
   sessionStartedAt: number | null
+  buildUsage: UsageStats | null
+  finalPrompt: string | null
+  buildListVersion: number
 
   // Run history
   runHistory: RunHistoryItem[]
@@ -124,7 +135,7 @@ export interface WorkflowState {
   appendAgentLog: (stepName: string, entry: AgentLogEntry) => void
   updateStep: (stepName: string, status: StepStatus, error?: string, actionText?: string) => void
   setQuestion: (q: QuestionPayload | null) => void
-  completeSession: (files: string[]) => void
+  completeSession: (files: string[], usage?: UsageStats | null, finalPrompt?: string | null, deployUrl?: string | null) => void
   failSession: (error: string) => void
   cancelSession: () => void
   setDeployUrl: (url: string) => void
@@ -150,6 +161,9 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   errorMessage: null,
   deployUrl: null,
   sessionStartedAt: null,
+  buildUsage: null,
+  finalPrompt: null,
+  buildListVersion: 0,
 
   // Run history
   runHistory: [],
@@ -194,6 +208,8 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       outputFiles: [],
       errorMessage: null,
       deployUrl: null,
+      buildUsage: null,
+      finalPrompt: null,
     }),
 
   appendLogLine: (line) =>
@@ -238,8 +254,16 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   setQuestion: (q) =>
     set({ currentQuestion: q, phase: q ? 'paused' : 'running' }),
 
-  completeSession: (files) =>
-    set({ outputFiles: files, phase: 'complete', sessionId: null }),
+  completeSession: (files, usage, finalPrompt, deployUrl) =>
+    set((state) => ({
+      outputFiles: files,
+      buildUsage: usage ?? null,
+      finalPrompt: finalPrompt ?? null,
+      deployUrl: deployUrl ?? state.deployUrl,
+      phase: 'complete',
+      sessionId: null,
+      buildListVersion: state.buildListVersion + 1,
+    })),
 
   failSession: (error) =>
     set({ errorMessage: error, phase: 'error', sessionId: null }),
@@ -261,6 +285,9 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       outputFiles: [],
       errorMessage: null,
       deployUrl: null,
+      buildUsage: null,
+      finalPrompt: null,
+      // buildListVersion intentionally NOT reset — it's a monotonic counter
       selectedProject: null,
       selectedDashboard: null,
     }),

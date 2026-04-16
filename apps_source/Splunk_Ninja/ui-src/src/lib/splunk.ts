@@ -128,6 +128,7 @@ export interface BuildRecord {
   timestamp: string
   project: string
   prompt_summary: string
+  final_prompt?: string    // full user prompt text (not truncated)
   file_path: string
   splunk_app_target: string
   input_tokens?: number
