@@ -10,6 +10,7 @@
 - ✅ **v1.5 Ninja AI Interview** — Phases 20-22 (shipped 2026-04-15)
 - ✅ **v2.0 Agent SDK Migration** — Phases 23-26 (shipped 2026-04-15)
 - 🚧 **v2.1 Agent SDK Integration + Message Quality** — Phases 27-29 (in progress)
+- 📋 **v2.2 Dashboard Builds & Lifecycle** — Phases 30-33 (planned)
 
 ## Phases
 
@@ -88,6 +89,15 @@
 - [ ] **Phase 27: Agent SDK Rewrite** - Rewrite session.py with claude-agent-sdk, Python 3.11, canUseTool Q&A, MCP wiring
 - [ ] **Phase 28: Server-Side Message Formatting** - _format_tool_message(), formatted SSE events, chat bubbles show human-readable text
 - [ ] **Phase 29: Interview Fix** - Interview overlay dismisses on Build click, pageState transitions correctly
+
+### v2.2 Dashboard Builds & Lifecycle (Planned)
+
+**Milestone Goal:** Track every dashboard built through Splunk Ninja with metadata, expose a Builds section on the Dashboards page, and provide a lifecycle detail popup with action buttons.
+
+- [ ] **Phase 30: Build Tracking Infrastructure** - KV Store collection, transforms.conf, gateway complete event with file paths, hash-based filenames
+- [ ] **Phase 31: Build Completion UX** - Splunk link shown on build completion, auto-save metadata to KV Store
+- [ ] **Phase 32: Builds List** - Builds section below command grid with filter/sort, hash not visible
+- [ ] **Phase 33: Build Detail Popup** - Glass-modal with Ninja hero, full metadata, View/Update/Fix/Publish buttons
 
 ## Phase Details
 
@@ -361,6 +371,51 @@ Plans:
 **Plans**: TBD
 **UI hint**: yes
 
+### Phase 30: Build Tracking Infrastructure
+**Goal**: Every dashboard build produces a hash-suffixed output file saved into the Splunk_Ninja app, a complete event carries the file paths to the frontend over SSE, and a KV Store collection backed by transforms.conf holds the build metadata
+**Depends on**: Phase 29
+**Requirements**: BLD-01, BLD-02, BLD-03, BLD-04
+**Success Criteria** (what must be TRUE):
+  1. A completed build produces dashboard files with names in the format `<name>--<theme>--v<N>--<hash>.json` and `.xml` inside the Splunk_Ninja app directory — the hash ensures filename uniqueness across builds
+  2. The SSE `complete` event payload includes an `output_files` field listing the JSON and XML file paths — the frontend can read these paths without any additional API call
+  3. The `ninja_dashboard_builds` KV Store collection exists in Splunk, backed by entries in `collections.conf` and `transforms.conf` with the correct field schema (hash_id, dashboard_name, version, theme, timestamp, project, prompt_summary, file_path, splunk_app_target)
+  4. Writing a test record to the KV Store via the REST API and reading it back returns all defined fields with their correct types
+**Plans**: TBD
+
+### Phase 31: Build Completion UX
+**Goal**: When a workflow run finishes, the user sees a clickable Splunk link to the deployed dashboard in the UI, and the build metadata is automatically persisted to the KV Store without any manual action
+**Depends on**: Phase 30
+**Requirements**: BLD-05, BLD-06
+**Success Criteria** (what must be TRUE):
+  1. After a build completes, the workflow runner panel shows a "View Dashboard" link that opens the deployed Splunk dashboard in the same browser tab — the link is correctly constructed from the app target and dashboard name received in the complete event
+  2. Immediately after a successful build, a corresponding record appears in the `ninja_dashboard_builds` KV Store collection — no user action is required to trigger the save
+  3. The auto-saved KV Store record contains the correct dashboard_name, version, theme, timestamp, and file_path as received from the complete event — no fields are blank or undefined
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 32: Builds List
+**Goal**: A "Builds" section appears below the command grid on the Dashboards page, showing all dashboards built through Splunk Ninja in a filterable, sortable list — with no internal hash IDs exposed to the user
+**Depends on**: Phase 31
+**Requirements**: BLD-07, BLD-08, BLD-09, BLD-10
+**Success Criteria** (what must be TRUE):
+  1. Scrolling down on the Dashboards page reveals a "Builds" section containing a list of past builds — the section is present even when no filters are applied and at least one build exists in the KV Store
+  2. Filter controls for project, theme, and date range are present above the list; applying any filter reduces the visible rows to only matching builds — clearing filters restores the full list
+  3. Clicking column headers for name, version, theme, or date re-sorts the list in ascending then descending order on successive clicks
+  4. Every row displays dashboard name, version, theme, date, and project — no hash ID, file path, or internal identifier is visible in the row
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 33: Build Detail Popup
+**Goal**: Clicking any build row opens a glass-modal popup featuring the Ninja hero illustration alongside full build metadata and four lifecycle action buttons — with View active and the rest grayed for future milestones
+**Depends on**: Phase 32
+**Requirements**: BLD-11, BLD-12
+**Success Criteria** (what must be TRUE):
+  1. Clicking a row in the Builds list opens a modal overlay with glass styling — the Ninja hero illustration is visible in the modal alongside the build's name, version, theme, project, prompt summary, file path, date, and Splunk link
+  2. The modal contains four buttons: View, Update, Fix, and Publish — View is active and opens the dashboard URL in the browser; Update, Fix, and Publish are visually grayed and non-interactive
+  3. The modal is dismissible by clicking outside it or pressing Escape — dismissing returns the user to the Builds list without any state change
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -394,3 +449,7 @@ Plans:
 | 27. Agent SDK Rewrite | v2.1 | 0/2 | Planned | - |
 | 28. Server-Side Message Formatting | v2.1 | 0/0 | Not started | - |
 | 29. Interview Fix | v2.1 | 0/0 | Not started | - |
+| 30. Build Tracking Infrastructure | v2.2 | 0/0 | Not started | - |
+| 31. Build Completion UX | v2.2 | 0/0 | Not started | - |
+| 32. Builds List | v2.2 | 0/0 | Not started | - |
+| 33. Build Detail Popup | v2.2 | 0/0 | Not started | - |
