@@ -54,6 +54,13 @@ class GatewayConfig(BaseSettings):
         alias="GATEWAY_CORS_ORIGINS",
         description="Allowed CORS origins for Splunk Web cross-origin requests to the gateway",
     )
+    hec_verbose: bool = Field(
+        default=False,
+        alias="HEC_VERBOSE",
+        description="Mirror SSE events to HEC as ninja:activity (D-33 dual-write). "
+                    "Off by default — structured telemetry (hook/message/lifecycle) "
+                    "always flows regardless of this setting.",
+    )
 
     @field_validator("cors_origins", mode="before")
     @classmethod
