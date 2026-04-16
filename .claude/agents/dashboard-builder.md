@@ -246,14 +246,14 @@ Works with: singlevalue, singlevalueradial, singlevalueicon, line, area, column,
 | `\|u$` | URL encoding | In drilldown URLs |
 | `\|n$` | No escaping | Numeric values |
 
-**Never use `|s$` inside `| where` clauses** — `where` handles its own quoting. Use plain `$tok$` in where clauses.
-
-**"All" option filter pattern:**
+**"All" option filter pattern — use `| search` with `|s$`:**
 ```spl
-index=main
-| where (host="$host_tok$" OR "$host_tok$"="*")
+index=main host="$host_tok|s$"
 | stats count by host
 ```
+When the dropdown value is `*` (All), `| search` treats it as a wildcard and matches everything. Move the filter into the initial search command (before the first pipe) when possible — Splunk pushes it down to the index level for better performance.
+
+**Never use `|s$` inside `| where` clauses** — `|s$` adds quotes that break `where` evaluation. Use `| where` only for complex boolean logic or calculated expressions with plain `$tok$` tokens.
 
 ### Event Handlers / Drilldown
 
@@ -378,8 +378,7 @@ index=main sourcetype=access_combined | head 1000 | fieldsummary | where count >
 
 -- Metrics token-filtered base search:
 | mstats sum(metric.total) as total sum(metric.count) as count WHERE index=metrics_idx BY group, region span=1h
-| where (group="$group_tok$" OR "$group_tok$"="*")
-| where (region="$region_tok$" OR "$region_tok$"="*")
+| search group="$group_tok|s$" region="$region_tok|s$"
 ```
 
 ---
@@ -706,22 +705,18 @@ Even if it seems efficient to chain off an existing base search, `ds.chain` for 
   | search user="$user_tok|s$"
   ```
 
-- **`| where` commands** — use plain `$tok$` (NO `|s$`). The `where` command handles quoting via its own `"..."` syntax:
+- **`| where` commands** — use plain `$tok$` (NO `|s$`). Only use `| where` for complex boolean logic or calculated expressions that `| search` can't express:
   ```spl
-  | where (user="$user_tok$" OR "$user_tok$"="*")
+  | where count > $threshold$ AND (status="error" OR status="critical")
   ```
 
-**Why `|s$` breaks `where`:** The `|s$` filter wraps the token value in quotes (e.g., `*` becomes `"*"`). Inside a `where` clause that already has `"..."`, this creates nested/broken quoting. When the token value is `*`, Splunk interprets it as the multiplication operator instead of a string, producing: `Error in 'where' command: Type checking failed. '*' only takes numbers.`
-
-**Wrong:**
+**For simple dropdown "All or specific" filtering, always prefer `| search`:**
 ```spl
-| where (user="$user_tok|s$" OR "$user_tok$"="*")
+| search user="$user_tok|s$"
 ```
+The `search` command treats `*` as a wildcard natively — no `OR` clause needed. Move the filter into the initial search command when possible for index-level pushdown.
 
-**Right:**
-```spl
-| where (user="$user_tok$" OR "$user_tok$"="*")
-```
+**Why `|s$` breaks `where`:** The `|s$` filter wraps the token value in quotes. Inside a `where` clause that already has `"..."`, this creates nested/broken quoting, producing: `Error in 'where' command: Type checking failed. '*' only takes numbers.`
 
 #### Build Order
 
@@ -729,7 +724,7 @@ Build sections in this order:
 
 1. **dataSources** — Base searches first, then chains. Every visualization should use a chain search where possible. **Naming rule**: Data source `name` values (the display name, not the ID key) can only contain letters, numbers, spaces, dashes, underscores, and periods. No colons, slashes, parentheses, or special characters — Dashboard Studio silently fails or shows errors with invalid name characters.
 2. **visualizations** — Reference data sources by ID. Use exact type names from the schema reference. For EVERY viz, consult the schema and enable all options that add value (see "Visualization Feature Maximization" below). Do NOT set colors — use `#000000` placeholders; the Theme Builder handles all color decisions. Focus on sparklines, trends, formatting, legends, axis labels, table options, conditional coloring thresholds (with placeholder colors), and `seriesColorsByField` structure where series have semantic meaning.
-3. **inputs** — Prefer dynamic dropdowns over static whenever the values come from data. Use the `context` DSL pattern (NOT `encoding`). For "All" options, use `| where` filtering in SPL. See "Dropdown Search Strategy" below for how to power them efficiently. **CRITICAL:** The `statics` array in the DSL context must use columnar format `[["All"], ["*"]]` (each inner array is a column), NOT row format `[["All", "*"]]`. Row format breaks the `formattedStatics` pipeline and causes blank dropdowns.
+3. **inputs** — Prefer dynamic dropdowns over static whenever the values come from data. Use the `context` DSL pattern (NOT `encoding`). For "All" options, use `| search field="$tok|s$"` filtering — `*` is a native wildcard. See "Dropdown Search Strategy" below for how to power them efficiently. **CRITICAL:** The `statics` array in the DSL context must use columnar format `[["All"], ["*"]]` (each inner array is a column), NOT row format `[["All", "*"]]`. Row format breaks the `formattedStatics` pipeline and causes blank dropdowns.
 4. **defaults** — MUST include the global time token binding:
    ```json
    "defaults": {

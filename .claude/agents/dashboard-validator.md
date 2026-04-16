@@ -96,7 +96,7 @@ CROSS-REFERENCE (1)
 
 SPL / TOKEN SYNTAX (1)
   ds_host_filter chain query: | where (host="$host_tok|s$" ...) uses |s$ in where clause
-         Fix: change to | where (host="$host_tok$" OR "$host_tok$"="*")
+         Fix: change to | search host="$host_tok|s$" (search handles * as wildcard natively)
 
 ANTI-PATTERN (1)
   ds_dropdown_hosts is a ds.chain — dropdown input "input_host" must use ds.search

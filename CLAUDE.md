@@ -403,8 +403,8 @@ Before building anything, discover available data:
 ### SPL Best Practices
 
 - Use `|s$` token filter for string tokens in `search` commands (e.g., `| search field="$tok|s$"`)
-- **Never** use `|s$` inside `| where` clauses — the `where` command handles its own quoting via `"..."`, and `|s$` adds extra quotes that break evaluation (causes `'*' only takes numbers` errors)
-- Use `| where (field="$tok$" OR "$tok$"="*")` for "All" option filtering — note: plain `$tok$`, not `$tok|s$`
+- For dropdown filters with an "All" (`*`) option, use `| search field="$tok|s$"` — the `search` command treats `*` as a wildcard natively, no `OR` clause needed. When possible, move the filter into the initial search command (before the first pipe) for index-level pushdown.
+- **Never** use `|s$` inside `| where` clauses — `|s$` adds quotes that break `where` evaluation. Use `| where` only for complex boolean logic, calculated expressions, or comparisons that `search` can't express — with plain `$tok$` tokens.
 - Use base+chain data source pattern to avoid repeating expensive searches
 - Always include `global_time` token binding in `defaults`
 - Never use custom token handlers in defaults — use `| where` clauses instead
