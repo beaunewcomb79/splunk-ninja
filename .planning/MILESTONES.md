@@ -1,5 +1,24 @@
 # Milestones
 
+## v2.3 Projects, Sync, Live Preview & Polish (Shipped: 2026-04-16)
+
+**Phases completed:** 4 phases, 10 plans, 20 tasks
+
+**Key accomplishments:**
+
+- 1. [Rule 1 - Bug] Stale docstring references in router.py
+- DashboardsView.tsx:
+- Updated 22 files across agent commands, agent instructions, CLAUDE.md, .gitignore, and scripts, then renamed apps/ to projects/ via git mv
+- 1. [Rule 3 - Blocking] Added httpx import to session.py
+- Commit:
+- Commit:
+- Pure state machine with 5 construction phases (SKELETON through COMPLETE) plus GPU-composited CSS shimmer animation
+- 5-panel skeleton dashboard preview with CSS-only phase transitions, wired into DashboardsView blurred background layer
+- Commit:
+- Commit:
+
+---
+
 ## v2.2 Dashboard Builds & Lifecycle (Shipped: 2026-04-16)
 
 **Phases completed:** 25 phases, 44 plans, 39 tasks
