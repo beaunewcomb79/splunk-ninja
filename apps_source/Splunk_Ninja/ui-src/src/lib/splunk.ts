@@ -118,6 +118,87 @@ export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
   })
 }
 
+// ── Dashboard Build Records (BLD-05, BLD-06) ──
+
+export interface BuildRecord {
+  hash_id: string
+  dashboard_name: string
+  version: string
+  theme: string
+  timestamp: string
+  project: string
+  prompt_summary: string
+  file_path: string
+  splunk_app_target: string
+}
+
+/**
+ * Parse a dashboard file path into structured metadata.
+ * Handles format: apps/{app}/dashboards/{name}--{theme}--v{N}[--{hash}].json
+ *
+ * Returns:
+ *   app           — segment after "apps/" (e.g., "Splunk_Ninja")
+ *   dashboardName — base name portion (e.g., "splunk-usage-stats")
+ *   theme         — theme part (e.g., "ocean-glass") or "" if missing
+ *   version       — version number without "v" prefix (e.g., "1") or "1" if missing
+ *   hash          — 8-char hash suffix if present (e.g., "a3f8b2c1") or ""
+ *   viewName      — full filename stem used as Splunk view name
+ */
+export function parseDashboardPath(filePath: string): {
+  app: string
+  dashboardName: string
+  theme: string
+  version: string
+  hash: string
+  viewName: string
+} {
+  const normalized = filePath.replace(/\\/g, '/')
+  const parts = normalized.split('/')
+
+  // Extract app: segment after "apps/"
+  const appsIdx = parts.indexOf('apps')
+  const app = appsIdx !== -1 && parts[appsIdx + 1] ? (parts[appsIdx + 1] ?? '') : ''
+
+  // Extract filename stem (strip directory and extension)
+  const filename = parts[parts.length - 1] ?? ''
+  const viewName = filename.replace(/\.(json|xml)$/, '')
+
+  // Split stem on "--" to extract name, theme, version, hash
+  const segments = viewName.split('--')
+  const dashboardName = segments[0] ?? viewName
+  const theme = segments[1] ?? ''
+  const rawVersion = segments[2] ?? ''
+  const version = rawVersion ? rawVersion.replace(/^v/i, '') : '1'
+  const hash = segments[3] ?? ''
+
+  return { app, dashboardName, theme, version, hash, viewName }
+}
+
+/**
+ * POST a BuildRecord to the gateway /ui/builds endpoint.
+ * Fire-and-forget — errors are swallowed so callers don't need to handle failures.
+ *
+ * @param record     - The build metadata to persist
+ * @param gatewayUrl - Base URL of the gateway API (e.g., "http://hostname:8443")
+ * @param authToken  - Bearer token for gateway authentication
+ */
+export async function saveBuildRecord(
+  record: BuildRecord,
+  gatewayUrl: string,
+  authToken: string,
+): Promise<void> {
+  try {
+    await fetch(`${gatewayUrl}/ui/builds`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify(record),
+    })
+  } catch { /* fire-and-forget — save failure is non-fatal */ }
+}
+
 // ── Splunk User Identity (D-36) ──
 
 /**

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Copy, Check } from 'lucide-react'
+import { Copy, Check, ExternalLink } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { DeployButton } from './DeployButton'
+import { parseDashboardPath } from '@/lib/splunk'
 
 interface OutputCardProps {
   files: string[]
@@ -65,8 +66,23 @@ export function OutputCard({ files }: OutputCardProps) {
         </div>
 
         {jsonFile && (
-          <div className="mt-[16px]">
+          <div className="mt-[16px] flex flex-col">
             <DeployButton jsonFile={jsonFile} />
+            {(() => {
+              const { app, viewName } = parseDashboardPath(jsonFile)
+              const splunkUrl = `/app/${app}/${viewName}`
+              return (
+                <a
+                  href={splunkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-[6px] text-[13px] font-medium text-primary hover:text-primary/80 transition-colors duration-200 mt-[8px]"
+                >
+                  <ExternalLink className="h-[14px] w-[14px]" />
+                  View in Splunk
+                </a>
+              )
+            })()}
           </div>
         )}
       </CardContent>
