@@ -15,7 +15,7 @@ import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
 import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
-import { OutputCard } from '@/components/workflow/OutputCard'
+import { BuildStatsCard } from '@/components/workflow/BuildStatsCard'
 import { NinjaInterviewOverlay } from '@/components/interview/NinjaInterviewOverlay'
 import type { CommandMeta } from '@/stores/workflowStore'
 
@@ -393,9 +393,9 @@ export function DashboardsView() {
                     </div>
                   )}
 
-                  {/* Output Card */}
+                  {/* Build Stats Card (replaces OutputCard — UX-01, UX-03) */}
                   {phase === 'complete' && outputFiles.length > 0 && (
-                    <OutputCard files={outputFiles} />
+                    <BuildStatsCard />
                   )}
 
                   {/* Error display */}
