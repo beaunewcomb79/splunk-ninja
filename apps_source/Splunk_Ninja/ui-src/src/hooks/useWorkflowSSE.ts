@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
 import { saveRunHistory, saveBuildRecord, parseDashboardPath } from '@/lib/splunk'
-import type { CommandMeta, AgentLogEntry } from '@/stores/workflowStore'
+import type { CommandMeta, AgentLogEntry, UsageStats } from '@/stores/workflowStore'
 
 // ── Tool bubble formatter ─────────────────────────────────────────────────────
 
@@ -227,8 +227,10 @@ export function useWorkflowSSE(
           // Keeps connection alive — no visible UI change
           break
 
-        case 'complete':
-          completeSession(event.output_files ?? [])
+        case 'complete': {
+          const usage = (event as Record<string, unknown>).usage as UsageStats | undefined
+          const deployUrl = (event as Record<string, unknown>).deploy_url as string | undefined
+          completeSession(event.output_files ?? [], usage ?? null, argumentInput, deployUrl ?? null)
           if (event.step) updateStep(event.step, 'complete')
           saveRunHistory({
             session_id: storeSessionId ?? '',
@@ -245,7 +247,6 @@ export function useWorkflowSSE(
             const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
-              const usage = (event as unknown as Record<string, unknown>).usage as Record<string, unknown> | undefined
               saveBuildRecord(
                 {
                   hash_id: parsed.hash || parsed.viewName.slice(0, 8),
@@ -253,8 +254,9 @@ export function useWorkflowSSE(
                   version: parsed.version,
                   theme: parsed.theme,
                   timestamp: new Date().toISOString(),
-                  project: '',
+                  project: parsed.app,                      // FIX UX-05: was '' (empty string)
                   prompt_summary: argumentInput.slice(0, 200),
+                  final_prompt: argumentInput,               // NEW UX-04: full prompt text
                   file_path: jsonFile,
                   splunk_app_target: parsed.app,
                   input_tokens: (usage?.input_tokens as number) ?? undefined,
@@ -269,6 +271,7 @@ export function useWorkflowSSE(
             }
           }
           break
+        }
 
         case 'error':
           failSession(event.message ?? 'Unknown error')
