@@ -16,6 +16,7 @@ Provides:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import pathlib
@@ -88,7 +89,26 @@ SCRIPT_TO_STEP: dict[str, str] = {
 }
 
 # Regex to extract dashboard file paths from agent result text
+# Matches both old format (name--theme--v1.json) and new hash format (name--theme--v1--a3f8b2c1.json)
 _FILE_PATH_RE = re.compile(r"apps/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
+
+
+def _generate_build_hash(dashboard_name: str, theme: str, timestamp: float) -> str:
+    """Generate an 8-char SHA256 hash for dashboard filename uniqueness (BLD-02).
+
+    Hash is derived from dashboard_name + theme + timestamp to ensure
+    each build gets a unique suffix even if name and theme repeat.
+
+    Args:
+        dashboard_name: Base name of the dashboard (e.g., "splunk-usage-stats").
+        theme:          Theme name (e.g., "ocean-glass") or empty string.
+        timestamp:      Unix timestamp of the build start.
+
+    Returns:
+        8-character lowercase hex string (first 8 chars of SHA256).
+    """
+    raw = f"{dashboard_name}:{theme}:{timestamp}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:8]
 
 
 # ── Tool message formatting (MSG-01) ─────────────────────────────────────────
