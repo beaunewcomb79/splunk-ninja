@@ -394,7 +394,9 @@ Plans:
   1. After a build completes, the workflow runner panel shows a "View Dashboard" link that opens the deployed Splunk dashboard in the same browser tab — the link is correctly constructed from the app target and dashboard name received in the complete event
   2. Immediately after a successful build, a corresponding record appears in the `ninja_dashboard_builds` KV Store collection — no user action is required to trigger the save
   3. The auto-saved KV Store record contains the correct dashboard_name, version, theme, timestamp, and file_path as received from the complete event — no fields are blank or undefined
-**Plans**: TBD
+**Plans:** 1 plan
+Plans:
+- [ ] 31-01-PLAN.md — View in Splunk link + auto-save build metadata to KV Store
 **UI hint**: yes
 
 ### Phase 32: Builds List
