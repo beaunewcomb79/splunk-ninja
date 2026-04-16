@@ -1,10 +1,4 @@
-<dashboard version="1.1" script="js/bundle.js" stylesheet="css/bundle.css">
+<?xml version="1.0"?>
+<view template="Splunk_Ninja:/template/control_plane.html" type="html">
   <label>Control Plane</label>
-  <row>
-    <panel>
-      <html>
-        <div id="ninja-root">Loading Splunk Ninja...</div>
-      </html>
-    </panel>
-  </row>
-</dashboard>
+</view>
