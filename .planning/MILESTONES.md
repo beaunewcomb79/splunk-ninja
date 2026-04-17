@@ -1,5 +1,18 @@
 # Milestones
 
+## v3.0 Comprehensive Agent Telemetry (Shipped: 2026-04-17)
+
+**Phases completed:** 5 phases, 6 plans, 9 tasks
+
+**Key accomplishments:**
+
+- RED phase:
+- TL;DR:
+- RED phase:
+- 1. [Rule 3 - Blocking] Fixed test_message_routing.py mock_hec_writer fixture
+
+---
+
 ## v2.3 Projects, Sync, Live Preview & Polish (Shipped: 2026-04-16)
 
 **Phases completed:** 4 phases, 10 plans, 20 tasks
