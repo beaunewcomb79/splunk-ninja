@@ -51,17 +51,17 @@
 
 .dark {
     --background: oklch(0.09 0.01 230);
-    --foreground: oklch(0.93 0.005 210);
+    --foreground: oklch(0.97 0.005 210);
     --card: oklch(0.14 0.015 220);
-    --card-foreground: oklch(0.93 0.005 210);
+    --card-foreground: oklch(0.97 0.005 210);
     --popover: oklch(0.10 0.012 225);
-    --popover-foreground: oklch(0.93 0.005 210);
+    --popover-foreground: oklch(0.97 0.005 210);
     --primary: oklch(0.55 0.15 230);
     --primary-foreground: oklch(0.97 0.003 210);
     --secondary: oklch(0.20 0.015 220);
-    --secondary-foreground: oklch(0.93 0.005 210);
+    --secondary-foreground: oklch(0.97 0.005 210);
     --muted: oklch(0.20 0.015 220);
-    --muted-foreground: oklch(0.52 0.01 215);
+    --muted-foreground: oklch(0.62 0.01 215);
     --accent: oklch(0.55 0.15 230);
     --accent-foreground: oklch(0.97 0.003 210);
     --destructive: oklch(0.55 0.22 25);
@@ -75,11 +75,11 @@
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
     --sidebar: oklch(0.14 0.015 220);
-    --sidebar-foreground: oklch(0.93 0.005 210);
+    --sidebar-foreground: oklch(0.97 0.005 210);
     --sidebar-primary: oklch(0.55 0.15 230);
     --sidebar-primary-foreground: oklch(0.97 0.003 210);
     --sidebar-accent: oklch(0.20 0.015 220);
-    --sidebar-accent-foreground: oklch(0.93 0.005 210);
+    --sidebar-accent-foreground: oklch(0.97 0.005 210);
     --sidebar-border: oklch(1 0 0 / 8%);
     --sidebar-ring: oklch(0.55 0.15 230);
 
@@ -172,7 +172,7 @@
   font-family: 'Geist Variable', sans-serif !important;
   font-size: 16px !important;
   line-height: 1.5 !important;
-  color: oklch(0.93 0.005 210) !important;
+  color: oklch(0.97 0.005 210) !important;
   background: oklch(0.09 0.01 230) !important;
   min-height: calc(100vh - 80px);
   box-sizing: border-box !important;
@@ -270,18 +270,18 @@ a.btn[href*="edit"] { display: none !important; }
    the same CSS custom properties our .dark theme defines. */
 body {
   background: oklch(0.09 0.01 230) !important;
-  color: oklch(0.93 0.005 210) !important;
+  color: oklch(0.97 0.005 210) !important;
   font-family: 'Geist Variable', sans-serif !important;
   --background: oklch(0.09 0.01 230);
-  --foreground: oklch(0.93 0.005 210);
+  --foreground: oklch(0.97 0.005 210);
   --popover: oklch(0.10 0.012 225);
-  --popover-foreground: oklch(0.93 0.005 210);
+  --popover-foreground: oklch(0.97 0.005 210);
   --primary: oklch(0.55 0.15 230);
   --primary-foreground: oklch(0.97 0.003 210);
   --secondary: oklch(0.20 0.015 220);
-  --secondary-foreground: oklch(0.93 0.005 210);
+  --secondary-foreground: oklch(0.97 0.005 210);
   --muted: oklch(0.20 0.015 220);
-  --muted-foreground: oklch(0.52 0.01 215);
+  --muted-foreground: oklch(0.62 0.01 215);
   --accent: oklch(0.55 0.15 230);
   --accent-foreground: oklch(0.97 0.003 210);
   --border: oklch(1 0 0 / 8%);
