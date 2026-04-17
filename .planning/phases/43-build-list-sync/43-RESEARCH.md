@@ -450,24 +450,29 @@ Source: [VERIFIED: `CLAUDE.md § MCP Data Discovery` pattern adapted]
 | A3 | The one-in-loop awaited `await _auto_deploy_to_splunk(...)` per XML adds <500ms per XML (REST upsert + chown + chmod + reload all local) | Pitfall 2 | If per-XML takes >1s, a 3-XML build hits SYNC-02's 2-second budget — recommendation is to keep the permission fix + reload inside the loop; if latency budget is tight, move the perm fix to a fire-and-forget task |
 | A4 | The current `rootNode == "dashboard"` filter in `get_builds` is correct for all builds this phase ships — no Simple XML output | Pattern 3 / Pitfall 5 | Dashboard Studio is the only supported build target per CLAUDE.md, so this holds; if Simple XML is ever added, the filter must broaden |
 | A5 | Passwordless sudo will remain configured for `ec2-user` (verified via `sudo -l` today) | Pitfall 3 | If sudo config changes, the per-file perm fix silently warns and leaves the view unreadable — the `check=False, timeout=5` guards against hangs but does not repair |
-| A6 | The `buildListVersion` counter is only bumped on success (`completeSession`); errored builds that produced a valid XML still need the list to refresh | Pitfall 7 | Medium risk — user may see a "View in Splunk" link but no row in the list until they navigate away. Recommendation to emit `deploy_complete` or bump on error-with-outputs would close this |
+| A6 | The `buildListVersion` counter is only bumped on success (`completeSession`); errored builds that produced a valid XML still need the list to refresh | Pitfall 7 | Medium risk — user may see a "View in Splunk" link but no row in the list until they navigate away and back. Recommendation to emit `deploy_complete` or bump on error-with-outputs would close this |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All open questions have been resolved during planning. Resolutions are inlined below.
 
 1. **Should `deploy_complete` be emitted even when the agent reported overall error but partial XML output exists?**
    - What we know: `_route_sdk_message`'s `message.is_error` path doesn't run the auto-deploy loop — it only runs in the success branch (`session.py:675–692`).
    - What's unclear: Whether a partial-success build (XML written but agent timed out) should still deploy.
    - Recommendation: Defer — safer to leave the current gating in place. Partial XMLs can be surfaced in the builds list via the filesystem fallback in `get_builds` with `needs_deploy: true`.
+   - **RESOLVED:** Keep the current gating — auto-deploy only runs in the success branch, no `deploy_complete` on error. The filesystem fallback in `get_builds` surfaces partial XMLs as `needs_deploy: true` rows, which is sufficient. Pitfall 7 (error-with-XML-output refresh) is addressed separately by Plan 02's frontend `deploy_complete` handler + `bumpBuildListVersion` action — so even if a future phase decides to emit `deploy_complete` on partial-success error paths, the UI wiring already supports it.
 
 2. **Should the frontend expose a "deploy now" button for `needs_deploy: true` rows?**
    - What we know: `BuildsSection.tsx:288-289` already has a `Deploy` action button but it is `enabled: false` currently.
    - What's unclear: Whether enabling it is in scope for this phase or deferred.
    - Recommendation: Out of scope. Phase 43 only needs SYNC-01/02/03; manual re-deploy is a polish item — track as a phase-44+ idea.
+   - **RESOLVED:** Out of scope for Phase 43. The `Deploy` button remains `enabled: false` — SYNC-01/02/03 do not require manual re-deploy since auto-deploy runs on every successful build. Track enabling the button as a future polish item (phase 44+).
 
 3. **Are multi-XML builds common enough to justify the optional `deploy_complete` SSE event?**
    - What we know: Theme re-application and update flows can generate 2+ XMLs; review flows do not.
    - What's unclear: Real-world frequency.
    - Recommendation: Skip the optional event for v1; add if Phase 43 verification shows missing rows after multi-XML builds.
+   - **RESOLVED:** Implement the `deploy_complete` event (overriding the "skip for v1" recommendation). Rationale: (a) closes Pitfall 7 — if a build errors after emitting partial XMLs, the event gives the frontend an independent refresh trigger that doesn't depend on `completeSession`; (b) provides a clean extension point for multi-XML builds without requiring a follow-up phase to wire it in retroactively; (c) implementation cost is low (one `_enqueue_event` call in session.py + one switch case + one Zustand action) compared to the cost of a dedicated phase 44 later. The research's caution was reasonable but the planning review concluded the benefits outweigh the minimal added surface area.
 
 ## Sources
 
