@@ -29,9 +29,13 @@ type SortDir = 'asc' | 'desc'
 
 function formatDate(iso: string): string {
   if (!iso) return '—'
+  // Timestamps are stored as UTC ISO strings (e.g. "2026-04-17T04:58:12Z").
+  // Date parses and the formatter renders in the user's local timezone.
   const d = new Date(iso)
   if (isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const datePart = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  const timePart = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${datePart} · ${timePart}`
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────

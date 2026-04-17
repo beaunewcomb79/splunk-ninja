@@ -143,14 +143,17 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
     if (!newValue) {
       onChange(null, false)
       setInputValue('')
+      setComboOpen(false)
       return
     }
     onChange(newValue, false)
     setInputValue(newValue)
+    setComboOpen(false)
   }
 
   function handleCreateApp(name: string) {
     setDialogOpen(false)
+    setComboOpen(false)
     onChange(name, true)
     setInputValue(name)
   }

@@ -39,10 +39,10 @@ export function PipelineDAG() {
     >
       {/* DAG container — overflow-visible so ChatBubbles render below nodes without clipping */}
       <div
-        className="glass-panel w-full rounded-lg p-[24px] overflow-visible"
+        className="glass-panel w-full rounded-lg p-[16px] overflow-visible"
         style={{
-          minHeight: '140px',
-          paddingBottom: '80px',
+          minHeight: '91px',
+          paddingBottom: '52px',
         }}
       >
         {/* Section heading */}

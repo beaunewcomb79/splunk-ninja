@@ -259,7 +259,14 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
     })),
 
   setQuestion: (q) =>
-    set({ currentQuestion: q, phase: q ? 'paused' : 'running' }),
+    set((state) => ({
+      currentQuestion: q,
+      // Only transition paused → running when clearing a question. If phase
+      // has already advanced (complete, error, idle), don't regress it — that
+      // caused the pipeline to visually "reset" when the gateway answered back
+      // with a complete event before the answer POST returned.
+      phase: q ? 'paused' : (state.phase === 'paused' ? 'running' : state.phase),
+    })),
 
   completeSession: (files, usage, finalPrompt, deployUrl) =>
     set((state) => ({
