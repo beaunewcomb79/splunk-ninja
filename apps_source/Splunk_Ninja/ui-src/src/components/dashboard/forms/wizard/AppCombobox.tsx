@@ -125,6 +125,7 @@ function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
 export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
   const [inputValue, setInputValue] = useState(value ?? '')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [comboOpen, setComboOpen] = useState(false)
 
   const trimmed = inputValue.trim()
 
@@ -135,6 +136,7 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
 
   function handleValueChange(newValue: string | null) {
     if (newValue === '__new_app__') {
+      setComboOpen(false)
       setDialogOpen(true)
       return
     }
@@ -176,6 +178,8 @@ export function AppCombobox({ apps, value, onChange }: AppComboboxProps) {
         onValueChange={handleValueChange}
         onInputValueChange={(val) => setInputValue(val)}
         inputValue={inputValue}
+        open={comboOpen}
+        onOpenChange={setComboOpen}
       >
         <div className="relative flex items-center">
           <Combobox.Input
