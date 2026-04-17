@@ -89,13 +89,27 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
           <Label htmlFor="create-prompt" className="text-[12px] text-muted-foreground">
             Description
           </Label>
-          <Textarea
-            id="create-prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="A KPI dashboard showing error rates and latency for the web tier..."
-            className="glass-input border-border text-foreground text-[13px] placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring min-h-[100px]"
-          />
+          <div className="relative">
+            <Textarea
+              id="create-prompt"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="A KPI dashboard showing error rates and latency for the web tier..."
+              className="glass-input border-border text-foreground text-[13px] placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring min-h-[100px]"
+            />
+            {/* Dev-only quick-fill — intentionally subtle so it doesn't
+                distract during normal use. Click to drop in a canned test
+                prompt. Opacity stays low until hover. */}
+            <button
+              type="button"
+              onClick={() => setPrompt('A simple dashboard showing the count of events in internal using tstats for the past 24hrs')}
+              title="Quick-fill test prompt"
+              aria-label="Quick-fill test prompt"
+              className="absolute bottom-[6px] right-[8px] text-[10px] text-muted-foreground/30 hover:text-muted-foreground transition-colors px-[4px] py-[2px] rounded"
+            >
+              fill
+            </button>
+          </div>
         </div>
 
         {/* Project dropdown — only when projects are available */}
