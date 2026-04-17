@@ -230,8 +230,30 @@ footer.footer { display: none !important; }
 .splunk-view-dashboard-editcontrols { display: none !important; }
 a.btn[href*="edit"] { display: none !important; }
 
-/* Ensure Splunk's body matches our dark background */
-body { background: oklch(0.09 0.01 230) !important; }
+/* Ensure Splunk's body matches our dark background and provides CSS vars for portals.
+   Radix/shadcn portals render outside #ninja-root (appended to <body>), so they need
+   the same CSS custom properties our .dark theme defines. */
+body {
+  background: oklch(0.09 0.01 230) !important;
+  color: oklch(0.93 0.005 210) !important;
+  font-family: 'Geist Variable', sans-serif !important;
+  --background: oklch(0.09 0.01 230);
+  --foreground: oklch(0.93 0.005 210);
+  --popover: oklch(0.10 0.012 225);
+  --popover-foreground: oklch(0.93 0.005 210);
+  --primary: oklch(0.55 0.15 230);
+  --primary-foreground: oklch(0.97 0.003 210);
+  --secondary: oklch(0.20 0.015 220);
+  --secondary-foreground: oklch(0.93 0.005 210);
+  --muted: oklch(0.20 0.015 220);
+  --muted-foreground: oklch(0.52 0.01 215);
+  --accent: oklch(0.55 0.15 230);
+  --accent-foreground: oklch(0.97 0.003 210);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 10%);
+  --ring: oklch(0.55 0.15 230);
+  --radius: 0.625rem;
+}
 
 /* ── Splunk dropdown/popover z-index boost ─────────────────────────────────
    Splunk renders dropdown menus as portals appended to <body>.
