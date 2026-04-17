@@ -86,21 +86,23 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ All gateway Python modules log to Splunk via HECLoggingHandler — v3.0
 - ✓ TaskProgressMessage surfaced in UI as real-time sub-agent activity — v3.0
 
+- ✓ Splunk top bar renders natively above React app via dashboard view — v3.1
+- ✓ CSS isolation via targeted reset on #ninja-root — v3.1
+
 ### Active
 
-- [ ] Splunk top bar renders natively above React app (no iframe hacks)
-- [ ] Dropdowns (app switcher, user menu) overlay the React app naturally
-- [ ] Zero CSS interference with glass neumorphism React UI
+- [ ] Restore shadcn/radix form component styling (dropdowns, inputs, selects) inside #ninja-root
+- [ ] Fix "No Projects Found" in Create wizard project dropdown
+- [ ] Anchor connection status indicator to bottom of sidebar panel
 
-## Current Milestone: v3.1 Splunk Chrome Integration
+## Current Milestone: v3.2 Chrome Polish & Form Fixes
 
-**Goal:** Render the Splunk top bar above the React app using a proper integration method — dropdowns overlay the app naturally, no CSS conflicts, no iframe hacks.
+**Goal:** Fix form styling lost during Splunk chrome integration, restore project list in Create wizard, finalize sidebar layout.
 
 **Target features:**
-- Splunk bar (logo, app switcher, search, user menu) renders natively
-- Dropdown menus overlay the React app without clipping or pointer-events hacks
-- CSS isolation preserved — Splunk styles don't affect the React UI
-- Navigation links work normally
+- shadcn/radix dropdown, select, input, combobox styling restored
+- Project list populates in Create wizard
+- Connection status anchored to sidebar bottom
 
 ### Out of Scope
 
