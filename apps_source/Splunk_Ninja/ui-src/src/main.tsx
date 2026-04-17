@@ -6,6 +6,11 @@ import './index.css'
 
 function mount(container: HTMLElement) {
   container.textContent = ''
+  // Add 'dark' class so our CSS custom properties (.dark { --background: ... }) activate.
+  // Splunk controls <html> and won't have class="dark", so we set it on our root.
+  container.classList.add('dark')
+  // Also set it on <html> for any styles that target html.dark or :root.dark
+  document.documentElement.classList.add('dark')
   createRoot(container).render(
     <React.StrictMode>
       <HashRouter>

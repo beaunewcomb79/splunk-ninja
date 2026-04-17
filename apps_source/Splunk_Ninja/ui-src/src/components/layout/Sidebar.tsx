@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { LayoutGrid, Palette, ScrollText, Settings } from 'lucide-react'
+import { LayoutGrid, Palette, ScrollText, Coins, Settings } from 'lucide-react'
 import { NavItem } from './NavItem'
 import { HealthDot } from '@/components/health/HealthDot'
 
@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { icon: LayoutGrid, label: 'Dashboards', to: '/dashboards' },
   { icon: Palette, label: 'Themes', to: '/themes' },
   { icon: ScrollText, label: 'Logs', to: '/logs' },
+  { icon: Coins, label: 'Usage', to: '/usage' },
   { icon: Settings, label: 'Settings', to: '/settings' },
 ] as const
 
@@ -19,7 +20,7 @@ export function Sidebar() {
       onMouseEnter={() => setCollapsed(false)}
       onMouseLeave={() => setCollapsed(true)}
       className={[
-        'fixed top-0 left-0 h-full z-40 flex flex-col bg-[#0B1520] border-r border-white/8',
+        'fixed top-[40px] left-0 h-[calc(100%-40px)] z-40 flex flex-col bg-[#0B1520] border-r border-white/8',
         'transition-all duration-200 ease-in-out overflow-hidden',
         collapsed ? 'w-[56px]' : 'w-[220px]',
       ].join(' ')}
@@ -30,8 +31,9 @@ export function Sidebar() {
         aria-label="Splunk Ninja Overview"
         title={collapsed ? 'Splunk Ninja' : undefined}
         className={({ isActive }) => [
-          'flex items-center gap-[8px] min-h-[56px] px-[10px] transition-colors',
+          'flex items-center gap-[8px] min-h-[56px] transition-colors',
           'border-b border-white/5',
+          collapsed ? 'justify-center px-0' : 'px-[10px]',
           isActive ? 'bg-sidebar-accent' : 'hover:bg-sidebar-accent/50',
         ].join(' ')}
       >

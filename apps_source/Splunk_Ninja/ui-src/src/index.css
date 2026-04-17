@@ -162,28 +162,50 @@
 
 /* ── Splunk Chrome Integration ─────────────────────────────────────────────
    When rendered inside a Splunk <dashboard> view, Splunk injects its own CSS
-   (bootstrap, dashboard.css). These rules isolate our React app from Splunk's
-   cascade and hide the dashboard chrome (panel borders, header row) while
-   preserving the Splunk top bar which renders outside the dashboard body.
+   (bootstrap, dashboard.css). These targeted overrides isolate our React app
+   while preserving CSS custom properties our theme depends on.
    ────────────────────────────────────────────────────────────────────────── */
 
-/* Reset ALL inherited Splunk styles at the #ninja-root boundary */
+/* Targeted reset on #ninja-root — override Splunk's inherited styles
+   WITHOUT nuking CSS custom properties (all:initial kills --variables) */
 #ninja-root {
-  all: initial !important;
-  display: block !important;
   font-family: 'Geist Variable', sans-serif !important;
+  font-size: 16px !important;
+  line-height: 1.5 !important;
   color: oklch(0.93 0.005 210) !important;
   background: oklch(0.09 0.01 230) !important;
-  min-height: 100vh;
-  box-sizing: border-box;
+  min-height: calc(100vh - 80px);
+  box-sizing: border-box !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  position: relative;
+  z-index: 1;
+  /* Reset Splunk's text/spacing overrides */
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-transform: none !important;
+  text-indent: 0 !important;
+  text-shadow: none !important;
+  text-align: left !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
 }
 
-/* Re-enable inheritance for everything inside our app */
+/* Reset Splunk's global *, a, p, h1-h6 styles inside our app */
 #ninja-root *, #ninja-root *::before, #ninja-root *::after {
-  box-sizing: border-box;
+  box-sizing: border-box !important;
 }
+#ninja-root a { color: inherit; text-decoration: none; }
+#ninja-root h1, #ninja-root h2, #ninja-root h3, #ninja-root h4, #ninja-root h5, #ninja-root h6 {
+  font-weight: inherit !important;
+  font-size: inherit !important;
+  margin: 0 !important;
+  line-height: inherit !important;
+}
+#ninja-root p { margin: 0 !important; }
+#ninja-root button { font-family: inherit !important; }
+#ninja-root input, #ninja-root select, #ninja-root textarea { font-family: inherit !important; }
 
 /* Hide Splunk dashboard chrome — we only want the top bar + our app */
 .dashboard-header.clearfix { display: none !important; }
@@ -196,5 +218,46 @@
 .main-section-body { padding: 0 !important; margin: 0 !important; }
 footer.footer { display: none !important; }
 
-/* Ensure Splunk's body doesn't fight our dark background */
+/* Hide Splunk's app-level nav bar (second row below the Splunk bar) */
+.app-bar { display: none !important; }
+.navbar.shared-app-bar { display: none !important; }
+[data-view="views/shared/appbar/Master"] { display: none !important; }
+
+/* Hide Splunk's Edit/Export dashboard buttons */
+.edit-btn-group { display: none !important; }
+.dashboard-edit { display: none !important; }
+.btn.edit-btn { display: none !important; }
+.splunk-view-dashboard-editcontrols { display: none !important; }
+a.btn[href*="edit"] { display: none !important; }
+
+/* Ensure Splunk's body matches our dark background */
 body { background: oklch(0.09 0.01 230) !important; }
+
+/* ── Splunk dropdown/popover z-index boost ─────────────────────────────────
+   Splunk renders dropdown menus as portals appended to <body>.
+   Ensure they render ABOVE our React app (z-index: 1).
+   ────────────────────────────────────────────────────────────────────────── */
+.popdown-dialog,
+.dropdown-menu,
+.tooltip,
+.shared-popdown,
+[data-popover],
+.popover,
+.modal,
+.modal-backdrop,
+.splunk-components-Popover,
+.splunk-popup,
+body > .select2-drop,
+body > .select2-sizer {
+  z-index: 10000 !important;
+}
+
+/* Splunk header — keep it clickable above our app */
+.splunk-header,
+header[role="banner"],
+.app-bar,
+.navbar,
+nav[role="navigation"] {
+  position: relative !important;
+  z-index: 100 !important;
+}

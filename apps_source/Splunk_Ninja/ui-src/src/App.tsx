@@ -5,6 +5,7 @@ import { OverviewView } from '@/views/OverviewView'
 import { DashboardsView } from '@/views/DashboardsView'
 import { ThemesView } from '@/views/ThemesView'
 import { LogsView } from '@/views/LogsView'
+import { UsageView } from '@/views/UsageView'
 import { SettingsView } from '@/views/SettingsView'
 import { useGatewayHealth } from '@/hooks/useGatewayHealth'
 import { useGatewayStore } from '@/stores/gatewayStore'
@@ -39,6 +40,7 @@ function App() {
         <Route path="/dashboards" element={<DashboardsView />} />
         <Route path="/themes" element={<ThemesView />} />
         <Route path="/logs" element={<LogsView />} />
+        <Route path="/usage" element={<UsageView />} />
         <Route path="/settings" element={<SettingsView />} />
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
