@@ -211,10 +211,10 @@ Plans:
   2. Within 2 seconds of the build completing, the Dashboards page shows the new build in the list without the user reloading the page — the list updates reactively from SSE or a post-completion refetch
   3. Querying `GET /ui/builds` after a deploy returns a row for the new dashboard even when KV Store metadata is missing or incomplete — the endpoint merges the Splunk view registry with KV Store records so no deployed view is hidden from the list
   4. The deploy step runs as part of the normal build pipeline (not a separate manual step) — users see a single "build complete" state that implies deploy + list refresh both succeeded
-**Plans:** 3 plans
+**Plans:** 2/3 plans executed
 Plans:
-- [ ] 43-01-PLAN.md — Extend _auto_deploy_to_splunk with perm fix + views reload; emit deploy_complete SSE event
-- [ ] 43-02-PLAN.md — Add bumpBuildListVersion store action; handle deploy_complete + error-with-outputs in useWorkflowSSE
+- [x] 43-01-PLAN.md — Extend _auto_deploy_to_splunk with perm fix + views reload; emit deploy_complete SSE event
+- [x] 43-02-PLAN.md — Add bumpBuildListVersion store action; handle deploy_complete + error-with-outputs in useWorkflowSSE
 - [ ] 43-03-PLAN.md — Rebuild UI bundle, restart gateway, live verification report (SYNC-01/02/03)
 
 ### Phase 44: Project Management from UI
@@ -300,7 +300,7 @@ Plans:
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 2/2 | Complete | 2026-04-16 |
 | 41. Verbosity Control | v3.0 | 1/1 | Complete | 2026-04-16 |
 | 42. UI Sub-Agent Progress | v3.0 | 1/1 | Complete | 2026-04-16 |
-| 43. Build List Sync | v3.3 | 0/0 | Not started | - |
+| 43. Build List Sync | v3.3 | 2/3 | In Progress|  |
 | 44. Project Management from UI | v3.3 | 0/0 | Not started | - |
 | 45. Create Form Enhancements | v3.3 | 0/0 | Not started | - |
 | 46. Build-time UI Polish | v3.3 | 0/0 | Not started | - |
