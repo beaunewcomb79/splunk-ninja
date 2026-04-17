@@ -12,7 +12,8 @@
 - ✅ **v2.1 Agent SDK Integration + Message Quality** — Phases 27-29 (shipped — completed in v2.0 scope)
 - ✅ **v2.2 Dashboard Builds & Lifecycle** — Phases 30-33 (shipped 2026-04-16)
 - ✅ **v2.3 Projects, Sync, Live Preview & Polish** — Phases 34-37 (shipped 2026-04-16)
-- 🚧 **v3.0 Comprehensive Agent Telemetry** — Phases 38-42 (in progress)
+- ✅ **v3.0 Comprehensive Agent Telemetry** — Phases 38-42 (shipped 2026-04-17)
+- 🚧 **v3.3 Polish & Bug Fixes** — Phases 43-46 (in progress)
 
 ## Phases
 
@@ -113,15 +114,25 @@
 
 </details>
 
-### v3.0 Comprehensive Agent Telemetry (In Progress)
+<details>
+<summary>✅ v3.0 Comprehensive Agent Telemetry (Phases 38-42) — SHIPPED 2026-04-17</summary>
 
-**Milestone Goal:** Full observability of agent execution — structured hook/message/lifecycle events to HEC, configurable verbosity for SSE dual-write, all gateway Python components logging to Splunk, and sub-agent activity surfaced in the UI.
+- [x] Phase 38: SDK Hook Callbacks (1/1 plans) — completed 2026-04-16
+- [x] Phase 39: Message Routing Expansion (1/1 plans) — completed 2026-04-16
+- [x] Phase 40: Session Lifecycle + Gateway Logging (2/2 plans) — completed 2026-04-16
+- [x] Phase 41: Verbosity Control (1/1 plans) — completed 2026-04-16
+- [x] Phase 42: UI Sub-Agent Progress (1/1 plans) — completed 2026-04-16
 
-- [x] **Phase 38: SDK Hook Callbacks** - All 9 hook callbacks write structured events to HEC with per-tool and per-step timing (completed 2026-04-16)
-- [x] **Phase 39: Message Routing Expansion** - ThinkingBlock, ToolResultBlock, Task*, RateLimitEvent, enhanced ResultMessage all logged to HEC (completed 2026-04-16)
-- [x] **Phase 40: Session Lifecycle + Gateway Logging** - Session start/end bookends, context usage snapshots, HECLoggingHandler wired to all gateway modules and SDK logger (completed 2026-04-16)
-- [x] **Phase 41: Verbosity Control** - SSE-to-HEC dual-write becomes configurable (off by default), only structured telemetry events reach HEC when verbose is off (completed 2026-04-16)
-- [x] **Phase 42: UI Sub-Agent Progress** - TaskProgressMessage surfaced as SSE events, chat bubbles show sub-agent activity during silent build periods (completed 2026-04-16)
+</details>
+
+### v3.3 Polish & Bug Fixes (In Progress)
+
+**Milestone Goal:** Fix critical bugs (build list sync, project creation, dropdown focus) and polish the build experience (animation layering, chat bubble collision avoidance, agent question modal).
+
+- [ ] **Phase 43: Build List Sync** — Every completed dashboard build deploys as a Splunk view and appears in the builds list without a refresh
+- [ ] **Phase 44: Project Management from UI** — Gateway endpoint scaffolds new projects; Create page refreshes the project list, auto-selects the new project, and the dropdown closes cleanly on select
+- [ ] **Phase 45: Create Form Enhancements** — Dashboard name input lives at the top of the form and `--theme none` propagates so the agent stops asking about theme
+- [ ] **Phase 46: Build-time UI Polish** — Construction preview sits below agent icons, chat bubbles avoid overlap via collision detection, and the agent question modal renders centered at top z-index
 
 ## Phase Details
 
@@ -191,6 +202,54 @@ Plans:
 - [x] 42-01-PLAN.md — Wire subagent_progress SSE events to frontend and add secondary ChatBubble variant
 **UI hint**: yes
 
+### Phase 43: Build List Sync
+**Goal**: Every completed dashboard build is deployed as a Splunk view and appears in the builds list immediately — no gateway restart, no page refresh
+**Depends on**: Phase 42
+**Requirements**: SYNC-01, SYNC-02, SYNC-03
+**Success Criteria** (what must be TRUE):
+  1. Running a `dash:studio:create` (or `:update`) build to completion causes the resulting XML to exist at `/opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views/<name>.xml` with group-readable permissions, and the view is reachable at `http://<splunk>/app/Splunk_Ninja/<name>` without a gateway restart or `splunk restart`
+  2. Within 2 seconds of the build completing, the Dashboards page shows the new build in the list without the user reloading the page — the list updates reactively from SSE or a post-completion refetch
+  3. Querying `GET /ui/builds` after a deploy returns a row for the new dashboard even when KV Store metadata is missing or incomplete — the endpoint merges the Splunk view registry with KV Store records so no deployed view is hidden from the list
+  4. The deploy step runs as part of the normal build pipeline (not a separate manual step) — users see a single "build complete" state that implies deploy + list refresh both succeeded
+**Plans**: TBD
+
+### Phase 44: Project Management from UI
+**Goal**: Users can create a new project from the Create wizard and have it immediately available, selected, and backed by a real filesystem scaffold — and the project dropdown behaves like a normal select
+**Depends on**: Phase 43
+**Requirements**: PROJ-01, PROJ-02, PROJ-03, PROJ-04, PROJ-05
+**Success Criteria** (what must be TRUE):
+  1. Issuing `POST /ui/projects` with a project name creates `projects/<name>/` on the gateway host with four subdirectories (`dashboards/`, `themes/`, `lookups/`, `plans/`) — the directory structure exists on disk before the endpoint returns 2xx
+  2. Clicking "New Project" in the Create wizard, entering a name, and confirming triggers the gateway endpoint and only resolves the dialog once the scaffold has been created — UI state is never ahead of filesystem state
+  3. Navigating to (or reloading) the Create page issues a fresh `GET /ui/projects` fetch — a project created in a different tab, by another user, or by CLI shows up on the next visit without needing a hard refresh
+  4. After a successful new-project creation, the project dropdown is set to the new project's value — the user does not have to open the dropdown and pick it manually
+  5. Selecting an existing project from the dropdown closes the combobox immediately on select — the dropdown never gets stuck in an open state after a selection is made
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 45: Create Form Enhancements
+**Goal**: The Create form captures the dashboard name as a first-class input and correctly passes "no theme" through to the agent so downstream workflow questions don't regress
+**Depends on**: Phase 44
+**Requirements**: FORM-01, FORM-02, FORM-03
+**Success Criteria** (what must be TRUE):
+  1. A "Dashboard name" text input is visible at the top of the Create form, positioned to the right of the project dropdown — users see it as a primary field, not buried in a later step
+  2. Submitting the form includes the dashboard name in the wizard context and in the final prompt/CLI args sent to the agent — the agent receives the chosen name and uses it for output file naming
+  3. Selecting "No Theme" in the theme picker produces `--theme none` (or equivalent flag) in the arguments passed to `dash:studio:create` — the agent does not subsequently stop to ask "which theme do you want?" during the run
+  4. Changing the dashboard name before submit updates the preview/summary area so the user can confirm the name that will be used — the UI reflects the final value, not a stale one
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 46: Build-time UI Polish
+**Goal**: The build-time experience is visually coherent — the construction animation sits behind the agents, chat bubbles never overlap each other, and agent questions surface as a clean centered modal
+**Depends on**: Phase 45
+**Requirements**: UI-01, UI-02, UI-03
+**Success Criteria** (what must be TRUE):
+  1. During a build, the animated construction preview renders on a layer below the agent progress icons and chat bubbles — icons and bubbles are never occluded by the animation except when an agent question modal is intentionally on top
+  2. When two or more chat bubbles would overlap in the pipeline DAG, collision detection stacks or offsets them so all bubble text remains fully readable — no bubble is partially hidden behind another during a normal build
+  3. When the agent asks a question, a modal appears centered on the viewport at the highest z-index with a visible backdrop — the modal is not clipped, not behind any other overlay, and its form controls are immediately usable
+  4. Dismissing or answering the agent question modal returns focus to the build view and restores the prior layering — closing the modal does not leave ghost overlays or mis-stacked bubbles behind
+**Plans**: TBD
+**UI hint**: yes
+
 ## Progress
 
 | Phase | Milestone | Plans Complete | Status | Completed |
@@ -232,8 +291,12 @@ Plans:
 | 35. Build UX Fixes + Sync | v2.3 | 3/3 | Complete | 2026-04-16 |
 | 36. Animated Construction Preview | v2.3 | 2/2 | Complete | 2026-04-16 |
 | 37. Agent Communication Upgrade | v2.3 | 2/2 | Complete | 2026-04-16 |
-| 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete    | 2026-04-16 |
-| 39. Message Routing Expansion | v3.0 | 1/1 | Complete    | 2026-04-16 |
-| 40. Session Lifecycle + Gateway Logging | v3.0 | 2/2 | Complete    | 2026-04-16 |
-| 41. Verbosity Control | v3.0 | 1/1 | Complete    | 2026-04-16 |
-| 42. UI Sub-Agent Progress | v3.0 | 1/1 | Complete    | 2026-04-16 |
+| 38. SDK Hook Callbacks | v3.0 | 1/1 | Complete | 2026-04-16 |
+| 39. Message Routing Expansion | v3.0 | 1/1 | Complete | 2026-04-16 |
+| 40. Session Lifecycle + Gateway Logging | v3.0 | 2/2 | Complete | 2026-04-16 |
+| 41. Verbosity Control | v3.0 | 1/1 | Complete | 2026-04-16 |
+| 42. UI Sub-Agent Progress | v3.0 | 1/1 | Complete | 2026-04-16 |
+| 43. Build List Sync | v3.3 | 0/0 | Not started | - |
+| 44. Project Management from UI | v3.3 | 0/0 | Not started | - |
+| 45. Create Form Enhancements | v3.3 | 0/0 | Not started | - |
+| 46. Build-time UI Polish | v3.3 | 0/0 | Not started | - |

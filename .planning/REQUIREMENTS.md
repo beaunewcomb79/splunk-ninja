@@ -44,25 +44,25 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SYNC-01 | TBD | Pending |
-| SYNC-02 | TBD | Pending |
-| SYNC-03 | TBD | Pending |
-| PROJ-01 | TBD | Pending |
-| PROJ-02 | TBD | Pending |
-| PROJ-03 | TBD | Pending |
-| PROJ-04 | TBD | Pending |
-| PROJ-05 | TBD | Pending |
-| FORM-01 | TBD | Pending |
-| FORM-02 | TBD | Pending |
-| FORM-03 | TBD | Pending |
-| UI-01 | TBD | Pending |
-| UI-02 | TBD | Pending |
-| UI-03 | TBD | Pending |
+| SYNC-01 | Phase 43 | Pending |
+| SYNC-02 | Phase 43 | Pending |
+| SYNC-03 | Phase 43 | Pending |
+| PROJ-01 | Phase 44 | Pending |
+| PROJ-02 | Phase 44 | Pending |
+| PROJ-03 | Phase 44 | Pending |
+| PROJ-04 | Phase 44 | Pending |
+| PROJ-05 | Phase 44 | Pending |
+| FORM-01 | Phase 45 | Pending |
+| FORM-02 | Phase 45 | Pending |
+| FORM-03 | Phase 45 | Pending |
+| UI-01 | Phase 46 | Pending |
+| UI-02 | Phase 46 | Pending |
+| UI-03 | Phase 46 | Pending |
 
 **Coverage:**
 - v3.3 requirements: 14 total
-- Mapped to phases: 0
-- Unmapped: 14
+- Mapped to phases: 14
+- Unmapped: 0
 
 ---
-*Requirements defined: 2026-04-17*
+*Requirements defined: 2026-04-17 — roadmap mapped 2026-04-17*

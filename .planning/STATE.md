@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v3.3
 milestone_name: Polish & Bug Fixes
-status: defining-requirements
-stopped_at: Milestone v3.3 started
-last_updated: "2026-04-17T03:30:00.000Z"
+status: roadmap-complete
+stopped_at: v3.3 roadmap created (Phases 43-46) — ready to begin planning Phase 43
+last_updated: "2026-04-17T04:00:00.000Z"
 last_activity: 2026-04-17
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -25,20 +25,20 @@ See: .planning/PROJECT.md (updated 2026-04-17)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 43 — Build List Sync (not started)
 Plan: —
-Status: Defining requirements for v3.3
-Last activity: 2026-04-17 — Milestone v3.3 started
+Status: Roadmap complete, ready to plan Phase 43
+Last activity: 2026-04-17 — v3.3 roadmap created (Phases 43-46)
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [░░░░░░░░░░] 0% (0/4 phases)
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 72 (through v2.3)
+- Total plans completed: 72 (through v3.0)
 - Average duration: —
-- Total execution time: — hours (v3.0, not started)
+- Total execution time: — hours (v3.3, not started)
 
 *Updated after each plan completion*
 
@@ -49,23 +49,29 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
-- v3.0: Three new HEC sourcetypes (ninja:agent:hook, ninja:agent:message, ninja:agent:lifecycle) — existing sourcetypes unchanged
-- v3.0: Primary modification target is session.py (_make_hooks factory, _route_sdk_message expansion, _hec_write_hook/_hec_write_message helpers)
-- v3.0: SSE dual-write (D-33) becomes configurable via HEC_VERBOSE env var — off by default
-- v3.0: TaskProgressMessage drives new SSE subagent_progress events for UI chat bubbles
+- v3.2: Chrome integration renders Splunk top bar via dashboard view with CSS isolation via #ninja-root reset
+- v3.2: `<dashboard>` view uses script="js/bundle.js" stylesheet="css/bundle.css"
+- v3.3: Build list sync must happen on every completion, not just gateway startup (current `_startup_sync` in main.py is insufficient)
+- v3.3: `GET /ui/builds` already merges Splunk views with KV Store metadata in router.py — extend this pattern for live sync, don't replace it
+- v3.3: Project creation gets a new `POST /ui/projects` endpoint; wizard must await it before dismissing the New Project dialog
+- v3.3: AppCombobox (uses @base-ui/react Combobox) is the project dropdown — close-on-select fix lives there
+- v3.3: ChatBubble.tsx / PipelineDAG.tsx own chat bubble layout; collision detection added here
+- v3.3: ConstructionPreview.tsx owns the build-time animation; z-index/layering adjusted here
 
 ### Pending Todos
 
-- Verify SDK type imports (TaskStartedMessage, TaskProgressMessage, TaskNotificationMessage, RateLimitEvent) are exported by installed claude-agent-sdk version — fall back to SystemMessage.subtype string matching if not
-- Phase 42 depends on Phase 39 (message routing must handle TaskProgressMessage before UI can consume it)
+- Phase 43: Audit current `_startup_sync` in main.py and router.py `get_builds` merge logic before extending
+- Phase 44: Confirm filesystem location of `projects/` on the gateway host and ensure gateway has write permissions
+- Phase 45: Decide exact CLI flag for "no theme" (`--theme none` vs `--no-theme`) — must match dashboard-builder agent expectations
+- Phase 46: Determine collision detection approach (Framer Motion layout animations vs manual bounding-box math)
 
 ### Blockers/Concerns
 
-- Phase 37 research flag carried forward: canUseTool + PreToolUse hooks + async generator streaming mode three-way coexistence — now directly relevant for Phase 38 hook implementation
 - SubagentStop may not fire on abnormal exit — terminal cleanup pass needed (carried from v2.3)
+- Agent question modal layering interacts with ConstructionPreview animation layer — Phase 46 needs to verify z-index order end-to-end
 
 ## Session Continuity
 
-Last session: 2026-04-16
-Stopped at: v3.0 roadmap created (Phases 38-42) — ready to begin planning Phase 38
+Last session: 2026-04-17
+Stopped at: v3.3 roadmap created (Phases 43-46) — ready to begin planning Phase 43
 Resume file: None
