@@ -307,11 +307,11 @@ export function useWorkflowSSE(
                   version: parsed.version,
                   theme: parsed.theme,
                   timestamp: new Date().toISOString(),
-                  project: parsed.app,                      // FIX UX-05: was '' (empty string)
+                  project: parsed.project,                  // Ninja project (e.g. "Ninja_Lab")
                   prompt_summary: argumentInput.slice(0, 200),
                   final_prompt: argumentInput,               // NEW UX-04: full prompt text
                   file_path: jsonFile,
-                  splunk_app_target: parsed.app,
+                  splunk_app_target: 'Splunk_Ninja',         // Splunk app deployment target (fixed)
                   input_tokens: (usage?.input_tokens as number) ?? undefined,
                   output_tokens: (usage?.output_tokens as number) ?? undefined,
                   cost_usd: (usage?.cost_usd as number) ?? undefined,

@@ -421,7 +421,7 @@ async def _auto_deploy_to_splunk(xml_path_relative: str, project_root: str) -> s
     endpoint so the dashboard registers immediately (SYNC-01).
 
     Args:
-        xml_path_relative: Relative path like "projects/Splunk_Ninja/dashboards/my-dash--theme--v1.xml".
+        xml_path_relative: Relative path like "projects/Ninja_Lab/dashboards/my-dash--theme--v1.xml".
         project_root:      Absolute path to the project root.
 
     Returns:

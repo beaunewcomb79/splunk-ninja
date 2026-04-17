@@ -147,7 +147,8 @@ export interface BuildRecord {
  * Also supports legacy format: apps/{app}/dashboards/... for existing KV Store records.
  *
  * Returns:
- *   app           — segment after "projects/" or "apps/" (e.g., "Splunk_Ninja")
+ *   project       — segment after "projects/" or "apps/" (e.g., "Ninja_Lab"); the Ninja
+ *                   project context, NOT the Splunk deployment app
  *   dashboardName — base name portion (e.g., "splunk-usage-stats")
  *   theme         — theme part (e.g., "ocean-glass") or "" if missing
  *   version       — version number without "v" prefix (e.g., "1") or "1" if missing
@@ -155,7 +156,7 @@ export interface BuildRecord {
  *   viewName      — full filename stem used as Splunk view name
  */
 export function parseDashboardPath(filePath: string): {
-  app: string
+  project: string
   dashboardName: string
   theme: string
   version: string
@@ -165,10 +166,10 @@ export function parseDashboardPath(filePath: string): {
   const normalized = filePath.replace(/\\/g, '/')
   const parts = normalized.split('/')
 
-  // Extract app: segment after "projects/" (current) or "apps/" (legacy KV Store records)
+  // Extract project: segment after "projects/" (current) or "apps/" (legacy KV Store records)
   let prefixIdx = parts.indexOf('projects')
   if (prefixIdx === -1) prefixIdx = parts.indexOf('apps')
-  const app = prefixIdx !== -1 && parts[prefixIdx + 1] ? (parts[prefixIdx + 1] ?? '') : ''
+  const project = prefixIdx !== -1 && parts[prefixIdx + 1] ? (parts[prefixIdx + 1] ?? '') : ''
 
   // Extract filename stem (strip directory and extension)
   const filename = parts[parts.length - 1] ?? ''
@@ -182,7 +183,7 @@ export function parseDashboardPath(filePath: string): {
   const version = rawVersion ? rawVersion.replace(/^v/i, '') : '1'
   const hash = segments[3] ?? ''
 
-  return { app, dashboardName, theme, version, hash, viewName }
+  return { project, dashboardName, theme, version, hash, viewName }
 }
 
 /**

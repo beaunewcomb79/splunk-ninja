@@ -69,8 +69,10 @@ export function OutputCard({ files }: OutputCardProps) {
           <div className="mt-[16px] flex flex-col">
             <DeployButton jsonFile={jsonFile} />
             {(() => {
-              const { app, viewName } = parseDashboardPath(jsonFile)
-              const splunkUrl = `/app/${app}/${viewName}`
+              // Splunk URL always points to the Splunk_Ninja app (deploy target),
+              // not the Ninja project folder
+              const { viewName } = parseDashboardPath(jsonFile)
+              const splunkUrl = `/app/Splunk_Ninja/${viewName}`
               return (
                 <a
                   href={splunkUrl}

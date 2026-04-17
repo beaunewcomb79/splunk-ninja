@@ -732,16 +732,27 @@ async def get_builds(request: Request) -> list[dict]:
             if v_match:
                 fallback_version = v_match.group(1)
 
+        # Derive project from file_path (projects/<project>/...) so the Project
+        # column reflects the Ninja project context, not the Splunk deploy app.
+        # Fall back to "" when the path doesn't include a project segment.
+        fallback_project = ""
+        fp = kv.get("file_path", view.get("file_path", ""))
+        fp_parts = fp.split("/") if fp else []
+        if "projects" in fp_parts:
+            idx = fp_parts.index("projects")
+            if idx + 1 < len(fp_parts):
+                fallback_project = fp_parts[idx + 1]
+
         results.append({
             "dashboard_name": parts[0] if parts else name,
             "view_name": name,
             "version": kv.get("version", fallback_version),
             "theme": kv.get("theme", fallback_theme),
             "timestamp": kv.get("timestamp", view.get("updated", "")),
-            "project": kv.get("project", "Splunk_Ninja"),
+            "project": kv.get("project") or fallback_project,
             "prompt_summary": kv.get("prompt_summary", ""),
             "final_prompt": kv.get("final_prompt", ""),
-            "file_path": kv.get("file_path", view.get("file_path", "")),
+            "file_path": fp,
             "splunk_app_target": kv.get("splunk_app_target", "Splunk_Ninja"),
             "splunk_url": view["splunk_url"],
             "input_tokens": kv.get("input_tokens"),

@@ -60,9 +60,10 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
     return () => { document.body.style.overflow = prev }
   }, [])
 
-  // Build Splunk view URL from file_path or splunk_app_target
-  const { viewName, app: pathApp } = parseDashboardPath(build.file_path)
-  const splunkApp = build.splunk_app_target || pathApp || 'Splunk_Ninja'
+  // Build Splunk view URL — splunk_app_target is the deploy target (always Splunk_Ninja
+  // for current deploys); fall back to 'Splunk_Ninja' for legacy records without the field
+  const { viewName } = parseDashboardPath(build.file_path)
+  const splunkApp = build.splunk_app_target || 'Splunk_Ninja'
   const splunkUrl = `/en-US/app/${splunkApp}/${viewName}`
 
   return (

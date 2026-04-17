@@ -19,16 +19,13 @@ export function DeployButton({ jsonFile }: DeployButtonProps) {
   const setDeployUrlInStore = useWorkflowStore((s) => s.setDeployUrl)
 
   function extractDeployInfo(filePath: string): { app: string; dashboardName: string } {
-    // e.g. "projects/Splunk_Ninja/dashboards/foo--bar--v1.json"
+    // e.g. "projects/Ninja_Lab/dashboards/foo--bar--v1.json"
+    // app here = the Splunk deployment target (always "Splunk_Ninja"),
+    // NOT the Ninja project folder (which is "Ninja_Lab" or similar)
     const parts = filePath.replace(/\\/g, '/').split('/')
-    // Find "projects" segment (current) or "apps" (legacy KV Store records)
-    let prefixIdx = parts.indexOf('projects')
-    if (prefixIdx === -1) prefixIdx = parts.indexOf('apps')
-    const app = prefixIdx !== -1 && parts[prefixIdx + 1] ? parts[prefixIdx + 1] : 'Splunk_Ninja'
-    // Dashboard name = filename without extension
     const filename = parts[parts.length - 1] ?? ''
     const dashboardName = filename.replace(/\.json$/, '')
-    return { app, dashboardName }
+    return { app: 'Splunk_Ninja', dashboardName }
   }
 
   async function handleDeploy() {

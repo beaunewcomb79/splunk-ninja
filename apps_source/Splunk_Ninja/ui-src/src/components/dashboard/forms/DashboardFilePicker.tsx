@@ -23,7 +23,7 @@ interface DashboardFilePickerProps {
 
 /**
  * Extract the project name from a relative dashboard path.
- * e.g. "projects/Splunk_Ninja/dashboards/my-dash--ocean-breeze--v1.json" → "Splunk_Ninja"
+ * e.g. "projects/Ninja_Lab/dashboards/my-dash--ocean-breeze--v1.json" → "Ninja_Lab"
  */
 function getAppName(path: string): string {
   const parts = path.split('/')
@@ -32,7 +32,7 @@ function getAppName(path: string): string {
 
 /**
  * Extract the filename from a relative dashboard path.
- * e.g. "projects/Splunk_Ninja/dashboards/my-dash--ocean-breeze--v1.json" → "my-dash--ocean-breeze--v1.json"
+ * e.g. "projects/Ninja_Lab/dashboards/my-dash--ocean-breeze--v1.json" → "my-dash--ocean-breeze--v1.json"
  */
 function getFileName(path: string): string {
   const parts = path.split('/')
