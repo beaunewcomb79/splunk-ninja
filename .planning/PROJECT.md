@@ -89,20 +89,33 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Splunk top bar renders natively above React app via dashboard view — v3.1
 - ✓ CSS isolation via targeted reset on #ninja-root — v3.1
 
+- ✓ Form element styling restored inside #ninja-root — v3.2
+- ✓ Project list populates in Create wizard — v3.2
+- ✓ Connection status anchored to sidebar bottom — v3.2
+- ✓ Combobox closes before New Project dialog opens — v3.2
+
 ### Active
 
-- [ ] Restore shadcn/radix form component styling (dropdowns, inputs, selects) inside #ninja-root
-- [ ] Fix "No Projects Found" in Create wizard project dropdown
-- [ ] Anchor connection status indicator to bottom of sidebar panel
+- [ ] Build list stays in sync — every completed dashboard appears in the list and is deployed as a Splunk view
+- [ ] Gateway creates new project with skeleton dirs (themes, dashboards, lookups, plans)
+- [ ] Create page refreshes project list on load and after new project created
+- [ ] New project auto-selected in dropdown after creation
+- [ ] Dashboard name input field added to top of create form
+- [ ] theme=none propagates to agent (so it doesn't ask for theme later)
+- [ ] Project dropdown closes on select (doesn't stick open)
+- [ ] Build-time animation renders below agent icons (not obstructed unless question pops up)
+- [ ] Chat bubbles use collision detection to avoid overlap
+- [ ] Agent question modal centered, top-level, properly laid out
 
-## Current Milestone: v3.2 Chrome Polish & Form Fixes
+## Current Milestone: v3.3 Polish & Bug Fixes
 
-**Goal:** Fix form styling lost during Splunk chrome integration, restore project list in Create wizard, finalize sidebar layout.
+**Goal:** Fix critical bugs (build list sync, project creation, dropdown focus) and polish the build experience (animation layering, chat bubble collision avoidance, agent question modal).
 
 **Target features:**
-- shadcn/radix dropdown, select, input, combobox styling restored
-- Project list populates in Create wizard
-- Connection status anchored to sidebar bottom
+- Build list sync: every completed dashboard deploys + appears in list immediately
+- Project management from UI: create with skeleton dirs, refresh on load, auto-select
+- Create form fixes: dashboard name input, theme=none handling, dropdown close-on-select
+- Build-time UI polish: animation layering, chat bubble collision, agent question modal
 
 ### Out of Scope
 
