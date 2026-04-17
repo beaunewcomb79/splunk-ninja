@@ -1,13 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, PlusCircle } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useInterviewStore } from '@/stores/interviewStore'
 import { useThemeList } from '@/hooks/useThemeList'
 import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
-import { CommandGrid } from '@/components/dashboard/CommandGrid'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { getCommandForm } from '@/components/dashboard/forms'
 // LogPanel moved to LogsView — agent log is on the Logs page now
@@ -299,14 +298,20 @@ export function DashboardsView() {
             animate="animate"
             exit="exit"
           >
-            <CommandGrid
-              commands={commands.filter((c) => c.name !== 'dash:studio:theme:create')}
-              onSelect={(cmd) => {
-                setSelectedCommand(cmd)
-                setPageState('form')
+            <button
+              type="button"
+              onClick={() => {
+                const createCmd = commands.find((c) => c.name === 'dash:studio:create')
+                if (createCmd) {
+                  setSelectedCommand(createCmd)
+                  setPageState('form')
+                }
               }}
-              disabled={false}
-            />
+              className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg bg-accent text-accent-foreground text-[14px] font-semibold hover:opacity-90 transition-opacity"
+            >
+              <PlusCircle size={18} />
+              Create Dashboard
+            </button>
           </motion.div>
         )}
 
@@ -428,7 +433,18 @@ export function DashboardsView() {
 
       {/* Builds section — visible only in grid state (BLD-07) */}
       {pageState === 'grid' && gwStatus === 'connected' && gatewayUrl && (
-        <BuildsSection gatewayUrl={gatewayUrl} authToken={authToken} />
+        <BuildsSection
+          gatewayUrl={gatewayUrl}
+          authToken={authToken}
+          onAction={(commandName, dashboardPath) => {
+            const cmd = commands.find((c) => c.name === commandName)
+            if (cmd) {
+              setSelectedCommand(cmd)
+              setArguments(dashboardPath)
+              setPageState('form')
+            }
+          }}
+        />
       )}
     </div>
   )

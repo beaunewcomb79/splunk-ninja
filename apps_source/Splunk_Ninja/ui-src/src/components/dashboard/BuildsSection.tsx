@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Wrench, Hammer, Eye, Rocket } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -19,6 +19,7 @@ import { useWorkflowStore } from '@/stores/workflowStore'
 interface BuildsSectionProps {
   gatewayUrl: string
   authToken: string
+  onAction?: (commandName: string, dashboardPath: string) => void
 }
 
 type SortKey = 'dashboard_name' | 'version' | 'theme' | 'timestamp'
@@ -35,7 +36,7 @@ function formatDate(iso: string): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
+export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSectionProps) {
   const buildListVersion = useWorkflowStore((s) => s.buildListVersion)
   const [builds, setBuilds] = useState<BuildRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -249,6 +250,7 @@ export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
                   Date <SortIcon col="timestamp" />
                 </th>
                 <th className={thStaticClass}>Project</th>
+                <th className={thStaticClass}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -276,6 +278,33 @@ export function BuildsSection({ gatewayUrl, authToken }: BuildsSectionProps) {
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
                     {build.project || '—'}
+                  </td>
+                  <td className="px-[12px] py-[10px]">
+                    <div className="flex items-center gap-[4px]" onClick={(e) => e.stopPropagation()}>
+                      {[
+                        { cmd: 'dash:studio:update', icon: RefreshCw, label: 'Update', enabled: true },
+                        { cmd: 'dash:studio:fix', icon: Hammer, label: 'Fix', enabled: true },
+                        { cmd: 'dash:studio:optimize', icon: Wrench, label: 'Optimize', enabled: true },
+                        { cmd: 'dash:studio:review', icon: Eye, label: 'Review', enabled: false },
+                        { cmd: 'dash:studio:deploy', icon: Rocket, label: 'Deploy', enabled: false },
+                      ].map(({ cmd, icon: Icon, label, enabled }) => (
+                        <button
+                          key={cmd}
+                          type="button"
+                          title={enabled ? label : `${label} (coming soon)`}
+                          disabled={!enabled}
+                          onClick={() => enabled && onAction?.(cmd, build.file_path)}
+                          className={[
+                            'p-[4px] rounded transition-colors',
+                            enabled
+                              ? 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]'
+                              : 'text-muted-foreground/30 cursor-not-allowed',
+                          ].join(' ')}
+                        >
+                          <Icon size={14} />
+                        </button>
+                      ))}
+                    </div>
                   </td>
                 </tr>
               ))}
