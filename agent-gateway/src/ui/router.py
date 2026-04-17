@@ -816,6 +816,24 @@ async def interview(body: InterviewRequest, request: Request) -> InterviewRespon
 
     Calls AsyncAnthropic with claude-3-5-haiku directly (INT-02).
     System prompt enforces a hard cap of 4 questions (INT-03).
+
+    Falls back to an empty interview response if the Anthropic client is
+    unavailable (no API key — subscription-only mode). The UI treats an
+    empty questions list as "skip interview" and proceeds directly to the
+    build pipeline, which runs through claude-agent-sdk and is therefore
+    subscription-capable.
     """
+    settings = get_settings()
+    if not settings.anthropic.api_key:
+        # No API key configured — skip interview (it's AsyncAnthropic-only).
+        # Build pipeline still works via claude-agent-sdk subscription auth.
+        # UI treats empty questions as "skip" and proceeds straight to build.
+        from src.ui.interview import UnderstandingSection
+        return InterviewResponse(
+            understanding=UnderstandingSection(
+                data_sources=[], visualizations=[], layout=[], filters=[],
+            ),
+            questions=[],
+        )
     client = request.app.state.anthropic_client
     return await run_interview_call(client, body)
