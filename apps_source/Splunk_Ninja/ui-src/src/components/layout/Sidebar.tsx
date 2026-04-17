@@ -62,8 +62,11 @@ export function Sidebar() {
         ))}
       </nav>
 
-      {/* Health indicator — pinned to bottom */}
-      <div className="px-4 pb-4">
+      {/* Health indicator — anchored to very bottom */}
+      <div className={[
+        'mt-auto border-t border-white/5',
+        collapsed ? 'flex justify-center py-3' : 'px-4 py-3',
+      ].join(' ')}>
         <HealthDot collapsed={collapsed} />
       </div>
     </aside>

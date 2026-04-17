@@ -37,7 +37,7 @@ export function HealthDot({ collapsed }: HealthDotProps) {
       role="status"
       aria-live="polite"
       aria-label={badgeText}
-      className="flex items-center gap-2 cursor-default min-h-[36px] px-[2px]"
+      className={collapsed ? 'flex justify-center items-center cursor-default min-h-[36px] w-full' : 'flex items-center gap-2 cursor-default min-h-[36px] px-[2px]'}
     >
       <span
         className={['inline-block h-2 w-2 shrink-0 rounded-full', dotColor].join(' ')}

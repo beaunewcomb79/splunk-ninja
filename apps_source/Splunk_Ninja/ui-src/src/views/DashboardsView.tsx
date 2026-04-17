@@ -288,7 +288,7 @@ export function DashboardsView() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="relative flex flex-col gap-[24px]">
+    <div className="relative flex flex-col gap-[12px]">
       <AnimatePresence mode="wait">
         {pageState === 'grid' && (
           <motion.div

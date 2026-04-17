@@ -150,7 +150,7 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <div>
-      <Separator className="my-[24px]" />
+      <Separator className="my-[8px]" />
       <h2 className="text-[16px] font-semibold text-foreground mb-[16px]">Builds</h2>
 
       {/* Filter bar */}
