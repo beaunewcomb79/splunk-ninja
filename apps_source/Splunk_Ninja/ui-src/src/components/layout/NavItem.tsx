@@ -15,11 +15,19 @@ export function NavItem({ icon: Icon, label, to, collapsed }: NavItemProps) {
       title={collapsed ? label : undefined}
       className={({ isActive }) =>
         [
-          'flex items-center gap-3 min-h-[36px] px-4 rounded-sm transition-colors',
+          'flex items-center min-h-[36px] rounded-sm transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+          // When collapsed, center the icon in the 56px-wide sidebar; when
+          // expanded, left-align with gap to the label.
+          collapsed
+            ? 'justify-center px-0 gap-0'
+            : 'px-4 gap-3',
           isActive
-            ? 'border-l-[3px] border-sidebar-primary bg-sidebar-accent pl-[13px]'
+            ? 'border-l-[3px] border-sidebar-primary bg-sidebar-accent'
             : 'border-l-[3px] border-transparent hover:bg-sidebar-accent',
+          // Pull icon back left by the 3px border so the icon itself stays
+          // visually centered in the rail regardless of active state.
+          collapsed ? '-ml-[3px]' : (isActive ? 'pl-[13px]' : ''),
         ].join(' ')
       }
     >
