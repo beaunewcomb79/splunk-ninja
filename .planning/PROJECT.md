@@ -79,28 +79,28 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ View in Splunk link + deploy button replaced — v2.3
 - ✓ Final prompt stored with dashboard metadata — v2.3
 
+- ✓ All 9 SDK hook callbacks logged to HEC (ninja:agent:hook) — v3.0
+- ✓ All SDK message types logged to HEC (ninja:agent:message) — v3.0
+- ✓ Session lifecycle events logged to HEC (ninja:agent:lifecycle) — v3.0
+- ✓ SSE→HEC dual-write made configurable (verbose setting, off by default) — v3.0
+- ✓ All gateway Python modules log to Splunk via HECLoggingHandler — v3.0
+- ✓ TaskProgressMessage surfaced in UI as real-time sub-agent activity — v3.0
+
 ### Active
 
-- [ ] All 9 SDK hook callbacks logged to HEC (ninja:agent:hook)
-- [ ] All SDK message types logged to HEC (ninja:agent:message)
-- [ ] Session lifecycle events logged to HEC (ninja:agent:lifecycle)
-- [ ] SSE→HEC dual-write made configurable (verbose setting, off by default)
-- [ ] All gateway Python modules log to Splunk via HECLoggingHandler
-- [ ] TaskProgressMessage surfaced in UI as real-time sub-agent activity
-- [ ] Splunk analysis searches for cost, timing, failures, rate limits
+- [ ] Splunk top bar renders natively above React app (no iframe hacks)
+- [ ] Dropdowns (app switcher, user menu) overlay the React app naturally
+- [ ] Zero CSS interference with glass neumorphism React UI
 
-## Current Milestone: v3.0 Comprehensive Agent Telemetry
+## Current Milestone: v3.1 Splunk Chrome Integration
 
-**Goal:** Full observability of agent execution — structured hook/message/lifecycle events to HEC, configurable verbosity for SSE dual-write, and all gateway Python components logging to Splunk.
+**Goal:** Render the Splunk top bar above the React app using a proper integration method — dropdowns overlay the app naturally, no CSS conflicts, no iframe hacks.
 
 **Target features:**
-- 9 SDK hook callbacks → ninja:agent:hook (per-tool + per-step timing)
-- All SDK message types → ninja:agent:message (thinking, tool results, task progress, rate limits)
-- Session lifecycle → ninja:agent:lifecycle (start, end, context usage)
-- SSE→HEC dual-write becomes configurable (HEC_VERBOSE or similar) — off by default
-- All gateway modules (router, interview, introspect, session, main) log through HECLoggingHandler
-- TaskProgressMessage surfaced in UI as real-time sub-agent activity
-- Splunk analysis searches for cost, timing, failures, rate limits
+- Splunk bar (logo, app switcher, search, user menu) renders natively
+- Dropdown menus overlay the React app without clipping or pointer-events hacks
+- CSS isolation preserved — Splunk styles don't affect the React UI
+- Navigation links work normally
 
 ### Out of Scope
 
