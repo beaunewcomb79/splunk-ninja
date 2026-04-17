@@ -1,3 +1,10 @@
 <nav search_view="search">
   <view name="control_plane" default="true" label="← Back to Splunk Ninja" />
+  <!-- Catch-all: allow direct URL navigation to any other dashboard view in
+       the app (Splunk redirects unlisted views to the default unless they're
+       declared here via source="unclassified"). The collection is hidden with
+       style="hidden" so it doesn't clutter the nav bar visually. -->
+  <collection label="" style="hidden">
+    <view source="unclassified" />
+  </collection>
 </nav>
