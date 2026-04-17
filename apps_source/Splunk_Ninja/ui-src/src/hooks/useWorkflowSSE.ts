@@ -126,6 +126,7 @@ export function useWorkflowSSE(
     setQuestion,
     completeSession,
     failSession,
+    bumpBuildListVersion,
   } = useWorkflowStore()
 
   const handleSSEEvent = useCallback(
@@ -264,6 +265,13 @@ export function useWorkflowSSE(
           // Keeps connection alive — no visible UI change
           break
 
+        case 'deploy_complete': {
+          // SYNC-02: bump counter on each per-XML deploy so BuildsSection refetches
+          // even when the 'complete' event hasn't arrived yet or covers multi-XML builds
+          bumpBuildListVersion()
+          break
+        }
+
         case 'complete': {
           // Terminal cleanup: mark any still-running steps as complete (COM-02)
           // Required because SubagentStop may not fire on abnormal exit
@@ -318,13 +326,20 @@ export function useWorkflowSSE(
           break
         }
 
-        case 'error':
+        case 'error': {
           // Terminal cleanup: mark any still-running steps as error (COM-02)
           steps.forEach((s) => {
             if (s.status === 'running') {
               updateStep(s.name, 'error')
             }
           })
+
+          // SYNC-02 Pitfall 7: partial XML was produced and deployed — refresh the
+          // builds list even though the overall session errored.
+          const errorOutputs = (event as unknown as Record<string, unknown>).output_files as string[] | undefined
+          if (errorOutputs && errorOutputs.length > 0) {
+            bumpBuildListVersion()
+          }
 
           failSession(event.message ?? 'Unknown error')
           if (event.step) updateStep(event.step, 'error', event.message)
@@ -339,6 +354,7 @@ export function useWorkflowSSE(
             error_message: event.message,
           }).catch(() => {})
           break
+        }
       }
     },
     [
@@ -349,6 +365,7 @@ export function useWorkflowSSE(
       setQuestion,
       completeSession,
       failSession,
+      bumpBuildListVersion,
       storeSessionId,
       selectedCommand,
       argumentInput,

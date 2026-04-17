@@ -140,6 +140,7 @@ export interface WorkflowState {
   failSession: (error: string) => void
   cancelSession: () => void
   setDeployUrl: (url: string) => void
+  bumpBuildListVersion: () => void
   reset: () => void
 }
 
@@ -277,6 +278,9 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   cancelSession: () => set({ phase: 'idle', sessionId: null }),
 
   setDeployUrl: (url) => set({ deployUrl: url }),
+
+  bumpBuildListVersion: () =>
+    set((state) => ({ buildListVersion: state.buildListVersion + 1 })),
 
   reset: () =>
     set({
