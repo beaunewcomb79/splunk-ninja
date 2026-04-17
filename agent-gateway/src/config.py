@@ -75,7 +75,11 @@ class AnthropicConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="ANTHROPIC_", extra="ignore")
 
-    api_key: str = Field(..., description="Anthropic API key (required)")
+    # Optional: when unset, claude-agent-sdk falls back to the claude CLI's
+    # OAuth credentials (~/.claude/.credentials.json) for subscription-based
+    # auth. ML-module code paths that call AsyncAnthropic directly will fail
+    # at runtime if no key is present — those require API credits.
+    api_key: str = Field(default="", description="Anthropic API key (optional — empty = use claude CLI subscription auth)")
     model: str = Field(
         default="claude-sonnet-4-20250514",
         description="Claude model ID to use for agent reasoning",
