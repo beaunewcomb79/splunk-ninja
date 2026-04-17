@@ -159,3 +159,42 @@
     display: none;
   }
 }
+
+/* ── Splunk Chrome Integration ─────────────────────────────────────────────
+   When rendered inside a Splunk <dashboard> view, Splunk injects its own CSS
+   (bootstrap, dashboard.css). These rules isolate our React app from Splunk's
+   cascade and hide the dashboard chrome (panel borders, header row) while
+   preserving the Splunk top bar which renders outside the dashboard body.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* Reset ALL inherited Splunk styles at the #ninja-root boundary */
+#ninja-root {
+  all: initial !important;
+  display: block !important;
+  font-family: 'Geist Variable', sans-serif !important;
+  color: oklch(0.93 0.005 210) !important;
+  background: oklch(0.09 0.01 230) !important;
+  min-height: 100vh;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Re-enable inheritance for everything inside our app */
+#ninja-root *, #ninja-root *::before, #ninja-root *::after {
+  box-sizing: border-box;
+}
+
+/* Hide Splunk dashboard chrome — we only want the top bar + our app */
+.dashboard-header.clearfix { display: none !important; }
+.fieldset { display: none !important; }
+.dashboard-row .dashboard-cell { padding: 0 !important; }
+.dashboard-row { margin: 0 !important; min-height: 0 !important; }
+.dashboard-panel { background: transparent !important; border: none !important; box-shadow: none !important; }
+.dashboard-panel .panel-body { padding: 0 !important; }
+.dashboard-body { padding: 0 !important; background: transparent !important; }
+.main-section-body { padding: 0 !important; margin: 0 !important; }
+footer.footer { display: none !important; }
+
+/* Ensure Splunk's body doesn't fight our dark background */
+body { background: oklch(0.09 0.01 230) !important; }
