@@ -187,25 +187,31 @@ export function DashboardsView() {
   }
 
   // ── Abort handler ─────────────────────────────────────────────────────────
-  const handleAbort = async () => {
+  const handleAbort = () => {
+    // Close dialog + tear down UI state immediately — don't wait for gateway.
+    // Backend POST is fire-and-forget: if the server hangs or the network
+    // drops, the UI still returns to the form instead of appearing frozen.
     setAbortDialogOpen(false)
-    try {
-      await fetch(`${gatewayUrl}/ui/cancel/${sessionId}`, {
+    const sid = sessionId
+    const started = sessionStartedAt
+    const cmdName = selectedCommand?.name ?? ''
+    const args = argumentInput
+    cancelSession()
+    setPageState('form')
+    saveRunHistory({
+      session_id: sid ?? '',
+      command: cmdName,
+      arguments: args,
+      status: 'cancelled',
+      started_at: new Date().toISOString(),
+      duration_ms: started ? Date.now() - started : null,
+      output_files: [],
+    }).catch(() => {})
+    if (sid) {
+      fetch(`${gatewayUrl}/ui/cancel/${sid}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authToken}` },
-      })
-      cancelSession()
-      saveRunHistory({
-        session_id: sessionId ?? '',
-        command: selectedCommand?.name ?? '',
-        arguments: argumentInput,
-        status: 'cancelled',
-        started_at: new Date().toISOString(),
-        duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
-        output_files: [],
       }).catch(() => {})
-    } catch {
-      // Cancel request failed — leave session active
     }
   }
 
@@ -421,7 +427,7 @@ export function DashboardsView() {
                   {/* Abort dialog */}
                   <AbortDialog
                     open={abortDialogOpen}
-                    onConfirm={() => { void handleAbort() }}
+                    onConfirm={handleAbort}
                     onCancel={() => setAbortDialogOpen(false)}
                   />
                 </motion.div>

@@ -148,25 +148,28 @@ export function ThemesView() {
   }
 
   // ── Abort handler ─────────────────────────────────────────────────────────
-  const handleAbort = async () => {
+  const handleAbort = () => {
+    // UI tears down immediately — backend cancel is fire-and-forget so a hung
+    // or unreachable gateway never leaves the overlay in a frozen state.
     setAbortDialogOpen(false)
-    try {
-      await fetch(`${gatewayUrl}/ui/cancel/${sessionId}`, {
+    const sid = sessionId
+    const started = sessionStartedAt
+    const args = argumentInput
+    cancelSession()
+    saveRunHistory({
+      session_id: sid ?? '',
+      command: 'dash:studio:theme',
+      arguments: args,
+      status: 'cancelled',
+      started_at: new Date().toISOString(),
+      duration_ms: started ? Date.now() - started : null,
+      output_files: [],
+    }).catch(() => {})
+    if (sid) {
+      fetch(`${gatewayUrl}/ui/cancel/${sid}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authToken}` },
-      })
-      cancelSession()
-      saveRunHistory({
-        session_id: sessionId ?? '',
-        command: 'dash:studio:theme',
-        arguments: argumentInput,
-        status: 'cancelled',
-        started_at: new Date().toISOString(),
-        duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
-        output_files: [],
       }).catch(() => {})
-    } catch {
-      // Cancel request failed — leave session active
     }
   }
 
@@ -315,7 +318,7 @@ export function ThemesView() {
             {/* Abort confirmation dialog */}
             <AbortDialog
               open={abortDialogOpen}
-              onConfirm={() => { void handleAbort() }}
+              onConfirm={handleAbort}
               onCancel={() => setAbortDialogOpen(false)}
             />
           </motion.div>
