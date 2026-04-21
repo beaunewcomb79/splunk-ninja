@@ -356,13 +356,17 @@ Always set `useThousandSeparators: true` for any value that could exceed 999.
 
 Every `splunk.singlevalue` panel MUST have an `underLabel`.
 
-| Panel title | Good underLabel |
-|---|---|
-| "Total Events" | "events in selected window" |
-| "Error Count" | "total ERROR + FATAL in window" |
-| "Avg Response Time" | "avg response time (p50)" |
-| "Active Sessions" | "sessions in last 5m" |
-| "Error Rate" | "% of total events" |
+**Hard limit: 3 words max.** Prefer 1-2 words. The underLabel sits directly under the headline number and must not compete with it visually. Don't repeat the time window (already in the dashboard's time picker) or restate the panel title — add only qualifier/unit context.
+
+| Panel title | Good underLabel (≤3 words) | Bad underLabel (too long) |
+|---|---|---|
+| "Total Events" | "events" | "events in selected window" |
+| "Error Count" | "errors (24h)" | "total ERROR + FATAL in window" |
+| "Avg Response Time" | "avg latency" | "avg response time (p50)" |
+| "Active Sessions" | "active sessions" | "sessions in last 5m" |
+| "Error Rate" | "error rate" | "% of total events" |
+
+If you inherit a dashboard with long underLabels, trim them to the 3-word rule during tuning.
 
 ---
 
@@ -386,7 +390,9 @@ Every `splunk.singlevalue` panel MUST have an `underLabel`.
 | Anti-pattern | Correct behavior |
 |---|---|
 | `splunk.singlevalue` with `sparklineDisplay: "below"` but no `showSparklineAreaGraph` | Set `showSparklineAreaGraph: true` |
-| `splunk.singlevalue` with `trendDisplay` set but no `underLabel` | Add a descriptive `underLabel` |
+| `splunk.singlevalue` with `trendDisplay` set but no `underLabel` | Add a descriptive `underLabel` (≤3 words) |
+| `underLabel` longer than 3 words on any singlevalue | Trim to ≤3 words (drop time-window/panel-title restatement) |
+| Any data source query using `\| where field=$tok$ OR "$tok$"="*"` | Rewrite as `\| search field="$tok\|s$"` — `search` treats `*` as a native wildcard, no `OR` clause needed |
 | `splunk.line` with multi-series and `legendDisplay: "off"` | Set `legendDisplay: "right"` |
 | `splunk.column` or `splunk.bar` with `stackMode: "stacked"` and one dominant series | Change to `stackMode: "stacked100"` |
 | `splunk.scatter` with no axis titles | Infer axis titles from SPL field names |

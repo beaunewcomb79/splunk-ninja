@@ -578,6 +578,20 @@ Dashboard Studio computes the trend automatically by comparing the current time 
 "unitPosition": "after"      // or "before" for "$"
 ```
 
+**underLabel brevity — 3 words MAX:**
+
+The `underLabel` sits beneath the headline number and must stay short so it doesn't compete visually with the value. Hard limit: **3 words**. Prefer 1-2 words when possible.
+
+| Good (≤3 words) | Bad (too long) |
+|---|---|
+| `"events"` | `"events in selected window"` |
+| `"errors (24h)"` | `"total ERROR + FATAL in window"` |
+| `"avg latency"` | `"avg response time (p50)"` |
+| `"active sessions"` | `"sessions in last 5m"` |
+| `"error rate"` | `"% of total events"` |
+
+The time window is already shown in the dashboard's time picker — don't repeat it in the underLabel. The metric name is the panel title — the underLabel adds qualifier/unit context, nothing more.
+
 **Conditional coloring structure** — build the rangeValue context with correct thresholds, placeholder colors:
 ```json
 "majorColor": "> majorValue | rangeValue(configName)",
@@ -715,6 +729,16 @@ Even if it seems efficient to chain off an existing base search, `ds.chain` for 
 | search user="$user_tok|s$"
 ```
 The `search` command treats `*` as a wildcard natively — no `OR` clause needed. Move the filter into the initial search command when possible for index-level pushdown.
+
+**NEVER write the `| where field=$tok$ OR "$tok$"="*"` anti-pattern:**
+```spl
+| where host=$host_filter$ OR "$host_filter$"="*"          # WRONG — verbose, fragile, unnecessary
+```
+Replace with the `| search` equivalent — `search` handles `*` as a wildcard natively:
+```spl
+| search host="$host_filter|s$"                             # CORRECT
+```
+There is never a reason to write the `OR "$tok$"="*"` pattern. It's a holdover from people who don't know `search` already does wildcard matching. Always use `| search field="$tok|s$"` for dropdown filtering.
 
 **Why `|s$` breaks `where`:** The `|s$` filter wraps the token value in quotes. Inside a `where` clause that already has `"..."`, this creates nested/broken quoting, producing: `Error in 'where' command: Type checking failed. '*' only takes numbers.`
 
