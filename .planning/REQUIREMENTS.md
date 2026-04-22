@@ -67,25 +67,25 @@
 | SYNC-01 | Phase 43 | Complete (shipped 2026-04-17) |
 | SYNC-02 | Phase 43 | Complete (shipped 2026-04-17, human UAT confirmed) |
 | SYNC-03 | Phase 43 | Complete — superseded by LIFE-08 in v3.4 |
-| LIFE-01 | Phase 44 | Pending |
-| LIFE-02 | Phase 44 | Pending |
-| LIFE-04 | Phase 45 | Pending |
-| LIFE-05 | Phase 45 | Pending |
-| LIFE-03 | Phase 46 | Pending |
-| LIFE-08 | Phase 46 | Pending |
-| LIFE-07 | Phase 47 | Pending |
-| LIFE-06 | Phase 48 | Pending |
-| PROJ-01 | Phase 48 | Pending |
-| PROJ-02 | Phase 49 | Pending |
-| PROJ-03 | Phase 49 | Pending |
-| PROJ-04 | Phase 49 | Pending |
-| PROJ-05 | Phase 49 | Pending |
-| FORM-01 | Phase 49 | Pending |
-| FORM-02 | Phase 49 | Pending |
-| FORM-03 | Phase 49 | Pending |
-| UI-01 | Phase 49 | Pending (regression guard) |
-| UI-02 | Phase 49 | Pending |
-| UI-03 | Phase 49 | Pending |
+| LIFE-01 | Phase 47 | Pending |
+| LIFE-02 | Phase 47 | Pending |
+| LIFE-04 | Phase 48 | Pending |
+| LIFE-05 | Phase 48 | Pending |
+| LIFE-03 | Phase 49 | Pending |
+| LIFE-08 | Phase 49 | Pending |
+| LIFE-07 | Phase 50 | Pending |
+| LIFE-06 | Phase 51 | Pending |
+| PROJ-01 | Phase 51 | Pending |
+| PROJ-02 | Phase 52 | Pending |
+| PROJ-03 | Phase 52 | Pending |
+| PROJ-04 | Phase 52 | Pending |
+| PROJ-05 | Phase 52 | Pending |
+| FORM-01 | Phase 52 | Pending |
+| FORM-02 | Phase 52 | Pending |
+| FORM-03 | Phase 52 | Pending |
+| UI-01 | Phase 52 | Pending (regression guard) |
+| UI-02 | Phase 52 | Pending |
+| UI-03 | Phase 52 | Pending |
 
 **Coverage:**
 - v3.4 requirements: 19 total (8 LIFE + 5 PROJ + 3 FORM + 3 UI)

@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v3.4
 milestone_name: Dashboard Lifecycle & Polish Completion
-status: defining_requirements
-stopped_at: Milestone v3.4 initialized — ready to define requirements
-last_updated: "2026-04-22T18:50:00.000Z"
-last_activity: 2026-04-22 — Milestone v3.4 started (absorbs v3.3 carryover + new lifecycle architecture)
+status: ready_to_plan
+stopped_at: Roadmap complete (Phases 47-52) — ready to plan Phase 47
+last_updated: "2026-04-22T19:05:00.000Z"
+last_activity: 2026-04-22 — v3.4 roadmap created with 6 phases (47-52), v3.3 Phases 44-46 marked superseded
 progress:
-  total_phases: 0
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -21,24 +21,24 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-22)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** Defining requirements for v3.4 (Dashboard Lifecycle & Polish Completion)
+**Current focus:** v3.4 — Dashboard Lifecycle & Polish Completion (Phase 47 next)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 47 (Lifecycle Data-Shape Foundation) — NOT STARTED
 Plan: —
-Status: Defining requirements
-Last activity: 2026-04-22 — Milestone v3.4 started
+Status: Ready to plan Phase 47
+Last activity: 2026-04-22 — v3.4 roadmap created (Phases 47-52)
 
-Progress: [░░░░░░░░░░] 0% (0/0 phases)
+Progress: [░░░░░░░░░░] 0% (0/6 v3.4 phases)
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 72 (through v3.0)
+- Total plans completed: 75 (through v3.3 Phase 43)
 - Average duration: —
-- Total execution time: — hours (v3.3, not started)
+- Total execution time: — hours (v3.4, not started)
 
 *Updated after each plan completion*
 
@@ -51,24 +51,29 @@ Recent decisions affecting current work:
 
 - v3.2: Chrome integration renders Splunk top bar via dashboard view with CSS isolation via #ninja-root reset
 - v3.2: `<dashboard>` view uses script="js/bundle.js" stylesheet="css/bundle.css"
-- v3.3: Build list sync must happen on every completion, not just gateway startup (current `_startup_sync` in main.py is insufficient)
-- v3.3: `GET /ui/builds` already merges Splunk views with KV Store metadata in router.py — extend this pattern for live sync, don't replace it
-- v3.3: Project creation gets a new `POST /ui/projects` endpoint; wizard must await it before dismissing the New Project dialog
-- v3.3: AppCombobox (uses @base-ui/react Combobox) is the project dropdown — close-on-select fix lives there
-- v3.3: ChatBubble.tsx / PipelineDAG.tsx own chat bubble layout; collision detection added here
-- v3.3: ConstructionPreview.tsx owns the build-time animation; z-index/layering adjusted here
+- v3.3: Build list sync happens on every completion via Phase 43 reactive pipeline — SHIPPED
+- v3.3: `GET /ui/builds` 3-source merge shipped in Phase 43; v3.4 Phase 49 inverts it to KV+filesystem primary with registry read-only
+- v3.3 → v3.4: Phases 44-46 superseded — PROJ/FORM/UI requirements carried over verbatim into Phases 51-52
+- v3.4: Hash-prefixed view names are computed server-side (gateway), NOT in the browser (see PITFALLS.md Anti-Pattern 1)
+- v3.4: `created_at` preservation via read-modify-write guard in `save_build`; never from client body on UPDATE path
+- v3.4: Push-only means DELETE `_startup_sync` XML loop, KEEP `_auto_deploy_to_splunk` (see PITFALLS.md §Pitfall 5 KEEP/REMOVE contract)
+- v3.4: Registry rows preserved with `source: "registry"` field; UI toggle filters ninja-only — never server-side drop (see PITFALLS.md §Pitfall 2)
+- v3.4: Cost column uses 3-way null-aware comparator; `—` sentinel for null (see PITFALLS.md §Pitfall 6)
 
 ### Pending Todos
 
-- Phase 43: Audit current `_startup_sync` in main.py and router.py `get_builds` merge logic before extending
-- Phase 44: Confirm filesystem location of `projects/` on the gateway host and ensure gateway has write permissions
-- Phase 45: Decide exact CLI flag for "no theme" (`--theme none` vs `--no-theme`) — must match dashboard-builder agent expectations
-- Phase 46: Determine collision detection approach (Framer Motion layout animations vs manual bounding-box math)
+- Phase 47: Confirm Pydantic v2 default field syntax for `created_at: str = ""` on the existing BuildRecord; add migration snippet (backfill `created_at = timestamp` for legacy records)
+- Phase 48: Resolve OPEN DESIGN QUESTION — hash inputs = content-addressed (`name + theme + project`) vs timestamp-based. Recommendation: content-addressed for clean `created_at` inheritance. Phase researcher to pin before planning.
+- Phase 49: Decide `source` filter toggle default state (default ninja-only vs default show-all); decide legacy-view backfill strategy (Option A no-backfill / Option B one-shot script / Option C auto-on-boot). Recommendation: Option A + default ninja-only + first-load banner.
+- Phase 50: Confirm whether to split `_startup_sync` into `_startup_deploy_lookups()` + delete `_startup_deploy_dashboards()`, or neuter in place with a flag.
+- Phase 51: Confirm auth dependency pattern — reuse `Depends(_verify_ui_token)` from existing `/ui/*` endpoints.
+- Phase 52: Decide `ThemePicker` sentinel for "No Theme" — `'none' as string` distinct from `null`. Verify base-ui Dialog vs Popover vs custom portal for question modal (BuildDetailPopup.tsx:86-106 is the template).
 
 ### Blockers/Concerns
 
 - SubagentStop may not fire on abnormal exit — terminal cleanup pass needed (carried from v2.3)
-- Agent question modal layering interacts with ConstructionPreview animation layer — Phase 46 needs to verify z-index order end-to-end
+- Phase 52 shares surface area with April quick tasks (3yz/4hx/5lq) — regression risk is highest single LOC concern in v3.4. Grep checklist MUST appear in Phase 52 plan headers.
+- Phase 49 touches `/ui/builds` merge code that Phase 43's reactive refresh depends on — verify `buildListVersion` still bumps on `complete` and `error`-with-outputs branches.
 
 ### Quick Tasks Completed
 
@@ -80,6 +85,6 @@ Recent decisions affecting current work:
 
 ## Session Continuity
 
-Last session: 2026-04-17
-Stopped at: v3.3 roadmap created (Phases 43-46) — ready to begin planning Phase 43
+Last session: 2026-04-22
+Stopped at: v3.4 roadmap created (Phases 47-52) — ready to begin planning Phase 47 (Lifecycle Data-Shape Foundation)
 Resume file: None

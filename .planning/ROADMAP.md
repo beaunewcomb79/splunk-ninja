@@ -13,7 +13,8 @@
 - ✅ **v2.2 Dashboard Builds & Lifecycle** — Phases 30-33 (shipped 2026-04-16)
 - ✅ **v2.3 Projects, Sync, Live Preview & Polish** — Phases 34-37 (shipped 2026-04-16)
 - ✅ **v3.0 Comprehensive Agent Telemetry** — Phases 38-42 (shipped 2026-04-17)
-- 🚧 **v3.3 Polish & Bug Fixes** — Phases 43-46 (in progress)
+- ✅ **v3.3 Build List Sync (partial)** — Phase 43 shipped 2026-04-17; Phases 44-46 SUPERSEDED by v3.4 (requirements carried over as PROJ/FORM/UI into Phases 51-52)
+- 🚧 **v3.4 Dashboard Lifecycle & Polish Completion** — Phases 47-52 (in progress, started 2026-04-22)
 
 ## Phases
 
@@ -125,14 +126,25 @@
 
 </details>
 
-### v3.3 Polish & Bug Fixes (In Progress)
+### v3.3 Build List Sync (Partial — Phase 43 shipped, 44-46 superseded)
 
-**Milestone Goal:** Fix critical bugs (build list sync, project creation, dropdown focus) and polish the build experience (animation layering, chat bubble collision avoidance, agent question modal).
+**Milestone outcome:** Phase 43 shipped the reactive sync pipeline (auto-deploy + `buildListVersion` refresh). Phases 44-46 were re-scoped into v3.4 when the user reported lifecycle regressions (dates resetting daily, non-ninja views cluttering the list, duplicate-name collisions). Their requirement IDs (PROJ/FORM/UI) are carried over as-is into v3.4 Phases 51-52.
 
 - [x] **Phase 43: Build List Sync** — Every completed dashboard build deploys as a Splunk view and appears in the builds list without a refresh (completed 2026-04-17)
-- [ ] **Phase 44: Project Management from UI** — Gateway endpoint scaffolds new projects; Create page refreshes the project list, auto-selects the new project, and the dropdown closes cleanly on select
-- [ ] **Phase 45: Create Form Enhancements** — Dashboard name input lives at the top of the form and `--theme none` propagates so the agent stops asking about theme
-- [ ] **Phase 46: Build-time UI Polish** — Construction preview sits below agent icons, chat bubbles avoid overlap via collision detection, and the agent question modal renders centered at top z-index
+- [ ] **Phase 44: Project Management from UI** — *SUPERSEDED BY v3.4 — requirements PROJ-01..05 carried over to Phases 51 and 52*
+- [ ] **Phase 45: Create Form Enhancements** — *SUPERSEDED BY v3.4 — requirements FORM-01..03 carried over to Phase 52*
+- [ ] **Phase 46: Build-time UI Polish** — *SUPERSEDED BY v3.4 — requirements UI-01..03 carried over to Phase 52*
+
+### v3.4 Dashboard Lifecycle & Polish Completion (In Progress)
+
+**Milestone Goal:** Rebuild the dashboard build list around a ninja-owned lifecycle (persisted creation dates, hash-prefixed naming, ninja-only filter, push-only from UI) and complete the v3.3 carryover (project creation from UI, create-form enhancements, build-time polish).
+
+- [ ] **Phase 47: Lifecycle Data-Shape Foundation** — Add `created_at` / `updated_at` persistence and the upsert read-modify-write guard so rebuild dates never reset
+- [ ] **Phase 48: Hash-Prefixed Deterministic Naming** — Wire 8-char content-addressed hash into view filenames with a pre-write collision check
+- [ ] **Phase 49: Build List Source-of-Truth Inversion** — Flip `/ui/builds` to KV+filesystem primary; registry read-only with `source` field; UI toggle filters ninja-only
+- [ ] **Phase 50: Push-Only Deploy (Delete `_startup_sync` XML loop)** — Remove cold-boot XML backfill; `_auto_deploy_to_splunk` is sole XML writer; lookup CSV deploy preserved
+- [ ] **Phase 51: Cost Column + POST /ui/projects** — Add cost column to the builds table with null-sentinel; add sanitized `POST /ui/projects` endpoint
+- [ ] **Phase 52: Create Form + UI Polish** — Dashboard name input, `--theme none` propagation, project auto-refresh + auto-select + close-on-select, portal-rendered centered question modal, refined chat-bubble collision avoidance
 
 ## Phase Details
 
@@ -218,39 +230,160 @@ Plans:
 - [x] 43-03-PLAN.md — Rebuild UI bundle, restart gateway, live verification report (SYNC-01/02/03)
 
 ### Phase 44: Project Management from UI
-**Goal**: Users can create a new project from the Create wizard and have it immediately available, selected, and backed by a real filesystem scaffold — and the project dropdown behaves like a normal select
+**Status**: ⛔ SUPERSEDED BY v3.4
+**Reason**: Re-scoped into Phase 51 (backend `POST /ui/projects`) and Phase 52 (wizard wiring, auto-select, close-on-select). Requirements PROJ-01..05 preserved verbatim — see v3.4 traceability in REQUIREMENTS.md.
 **Depends on**: Phase 43
-**Requirements**: PROJ-01, PROJ-02, PROJ-03, PROJ-04, PROJ-05
-**Success Criteria** (what must be TRUE):
-  1. Issuing `POST /ui/projects` with a project name creates `projects/<name>/` on the gateway host with four subdirectories (`dashboards/`, `themes/`, `lookups/`, `plans/`) — the directory structure exists on disk before the endpoint returns 2xx
-  2. Clicking "New Project" in the Create wizard, entering a name, and confirming triggers the gateway endpoint and only resolves the dialog once the scaffold has been created — UI state is never ahead of filesystem state
-  3. Navigating to (or reloading) the Create page issues a fresh `GET /ui/projects` fetch — a project created in a different tab, by another user, or by CLI shows up on the next visit without needing a hard refresh
-  4. After a successful new-project creation, the project dropdown is set to the new project's value — the user does not have to open the dropdown and pick it manually
-  5. Selecting an existing project from the dropdown closes the combobox immediately on select — the dropdown never gets stuck in an open state after a selection is made
-**Plans**: TBD
-**UI hint**: yes
+**Requirements**: PROJ-01, PROJ-02, PROJ-03, PROJ-04, PROJ-05 *(carried over — now tracked under Phases 51 and 52)*
 
 ### Phase 45: Create Form Enhancements
-**Goal**: The Create form captures the dashboard name as a first-class input and correctly passes "no theme" through to the agent so downstream workflow questions don't regress
+**Status**: ⛔ SUPERSEDED BY v3.4
+**Reason**: Re-scoped into Phase 52. Requirements FORM-01..03 preserved verbatim — see v3.4 traceability in REQUIREMENTS.md.
 **Depends on**: Phase 44
-**Requirements**: FORM-01, FORM-02, FORM-03
+**Requirements**: FORM-01, FORM-02, FORM-03 *(carried over — now tracked under Phase 52)*
+
+### Phase 46: Build-time UI Polish
+**Status**: ⛔ SUPERSEDED BY v3.4
+**Reason**: Re-scoped into Phase 52 with additional regression-guard constraints for quick tasks 3yz/4hx/5lq (see PITFALLS.md §Pitfall 7). Requirements UI-01..03 preserved verbatim — see v3.4 traceability in REQUIREMENTS.md.
+**Depends on**: Phase 45
+**Requirements**: UI-01, UI-02, UI-03 *(carried over — now tracked under Phase 52)*
+
+### Phase 47: Lifecycle Data-Shape Foundation
+**Goal**: Ninja builds carry stable, first-seen creation dates in KV Store that survive rebuilds, reloads, and Splunk view registry churn — the "created 3 weeks ago" tooltip never silently jumps forward
+**Depends on**: Phase 43 (must stay shipped)
+**Requirements**: LIFE-01, LIFE-02
 **Success Criteria** (what must be TRUE):
-  1. A "Dashboard name" text input is visible at the top of the Create form, positioned to the right of the project dropdown — users see it as a primary field, not buried in a later step
-  2. Submitting the form includes the dashboard name in the wizard context and in the final prompt/CLI args sent to the agent — the agent receives the chosen name and uses it for output file naming
-  3. Selecting "No Theme" in the theme picker produces `--theme none` (or equivalent flag) in the arguments passed to `dash:studio:create` — the agent does not subsequently stop to ask "which theme do you want?" during the run
-  4. Changing the dashboard name before submit updates the preview/summary area so the user can confirm the name that will be used — the UI reflects the final value, not a stale one
+  1. After rebuilding a dashboard twice in the same day, the Build Detail popup's "Created" value matches the first build's date; the "Updated" value matches the second build's date — `created_at` is preserved and `updated_at` is bumped
+  2. `GET /ui/builds` returns `created_at` and `updated_at` as distinct ISO-8601 fields on every ninja-owned row (rows from KV Store with a `hash_id`) — legacy rows without KV records may still have `created_at: null` / `updated_at: null` and that is acceptable
+  3. POSTing the same `hash_id` to `/ui/builds` twice with different `created_at` values in the body does not overwrite the first value in KV Store — the gateway's read-modify-write guard preserves the earliest `created_at`
+  4. `useWorkflowSSE` includes a freshly-stamped `created_at` in the record it POSTs on every build completion — the frontend send-path is populated, even though the gateway preserve-guard controls the final persisted value
+**Canonical references**:
+  - `.planning/research/SUMMARY.md` §Phase 44
+  - `.planning/research/ARCHITECTURE.md` §A (Phase A: Data-shape foundations)
+  - `agent-gateway/src/ui/router.py` — `BuildRecord` model + `save_build`
+  - `apps_source/Splunk_Ninja/ui-src/src/hooks/useWorkflowSSE.ts` L268-357
+  - `.planning/research/PITFALLS.md` §Pitfall 3 (upsert wipe), §Pitfall 4 (`updated` is not creation date)
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 48: Hash-Prefixed Deterministic Naming
+**Goal**: Deployed view filenames carry a deterministic 8-char hash so rebuilds are idempotent-by-identity and different dashboards with the same display name never collide in KV Store
+**Depends on**: Phase 47
+**Requirements**: LIFE-04, LIFE-05
+**Success Criteria** (what must be TRUE):
+  1. A build produced from the Create wizard deploys as `<name>--<theme>--v<N>--<hash8>.xml` on the Splunk filesystem, and the hash segment is 8 lowercase hex characters derived server-side — never generated in the browser
+  2. The hash is computed from a stable content-addressed input set (`name + theme + project` identity) — rebuilding the same dashboard produces the same hash, enabling clean `created_at` inheritance in Phase 47
+  3. Attempting to POST a second build record with a `hash_id` that already exists in KV Store — but whose `(dashboard_name, theme, project)` identity differs — is rejected (409) or auto-lengthened; the existing record is never silently overwritten
+  4. The user-visible display name in the builds list remains clean (`"cpu-dashboard"`, not `"cpu-dashboard-a7f3"`) — hash lives only in the view name / filename / URL, not in the label column
+**Canonical references**:
+  - `.planning/research/SUMMARY.md` §Phase 45 — *flags the open design question: timestamp-based vs content-addressed hash inputs. Phase researcher MUST pin this before planning. Recommended: content-addressed.*
+  - `agent-gateway/src/ui/session.py:164-184` — `_generate_build_hash`, `_FILE_PATH_RE`
+  - `.claude/commands/dash/studio/create.md` — agent prompt arg threading
+  - `.planning/research/PITFALLS.md` §Pitfall 1 (collision on 8-char SHA256)
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 49: Build List Source-of-Truth Inversion
+**Goal**: The builds list reads from KV Store + filesystem (ninja-owned) as primary sources and treats the Splunk view registry as read-only merge fallback — users filter between ninja-built and all-visible without losing access to legacy views
+**Depends on**: Phase 48
+**Requirements**: LIFE-03, LIFE-08
+**Success Criteria** (what must be TRUE):
+  1. `GET /ui/builds` response rows each carry a `source` field valued `"kv"`, `"filesystem"`, or `"registry"` — no row is ever dropped server-side; every view currently reachable in `/opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views/` (including `splunk_health_command_center`, `control_plane`, and the 8+ other manually-deployed views) is still present in the response
+  2. The Dashboards page renders a filter toggle (default: ninja-built only) that hides rows where `source === 'registry'` in the UI; switching the toggle reveals every registry row — filtering happens client-side, never in the API
+  3. Counting live dashboards on disk before and after Phase 49 ships yields the same count visible via "Show all" — the SOT inversion does not orphan any legitimate non-ninja view
+  4. The Date column on a ninja-built row renders `created_at`; on a legacy registry-only row it renders `—` (not a freshly-reloaded Splunk `updated` timestamp masquerading as a creation date)
+  5. The Phase 43 reactive refresh pipeline still fires: a live build completes, the SSE `complete` event bumps `buildListVersion`, `BuildsSection` refetches, and the new row appears within 2 seconds
+**⚠️ DO NOT REGRESS — regression guards**:
+  This phase touches `agent-gateway/src/ui/router.py` in the `/ui/builds` merge area that Phase 43 relies on. Planner MUST include the full grep checklist from PITFALLS.md "Looks Done But Isn't":
+  - `grep -c "_auto_deploy_to_splunk" agent-gateway/src/ui/session.py` ≥ 3 (both success + error branches preserved)
+  - `grep -c "root:splunk" agent-gateway/src/ui/session.py` ≥ 1 (perm-repair preserved)
+  - `grep -c "_reload" agent-gateway/src/ui/session.py` ≥ 1
+  - Live build test: count rows in `/ui/builds` response before + after the refactor matches (including all 10+ currently-deployed manual views)
+  - `buildListVersion` still bumps on `complete` AND on `error` with `output_files.length > 0`
+**Canonical references**:
+  - `.planning/research/SUMMARY.md` §Phase 46
+  - `.planning/research/PITFALLS.md` §Pitfall 2 (orphaning legitimate non-ninja views), §Pitfall 7 (quick-task regression cluster)
+  - `agent-gateway/src/ui/router.py:600-720` — `get_builds` 3-source merge to invert
+  - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildsSection.tsx` — filter toggle
 **Plans**: TBD
 **UI hint**: yes
 
-### Phase 46: Build-time UI Polish
-**Goal**: The build-time experience is visually coherent — the construction animation sits behind the agents, chat bubbles never overlap each other, and agent questions surface as a clean centered modal
-**Depends on**: Phase 45
-**Requirements**: UI-01, UI-02, UI-03
+### Phase 50: Push-Only Deploy (Delete `_startup_sync` XML Loop)
+**Goal**: Gateway boot no longer force-pushes XML views from filesystem to Splunk; the only XML write path is `_auto_deploy_to_splunk` firing on build completion — lookup CSV startup deployment is preserved
+**Depends on**: Phase 49
+**Requirements**: LIFE-07
 **Success Criteria** (what must be TRUE):
-  1. During a build, the animated construction preview renders on a layer below the agent progress icons and chat bubbles — icons and bubbles are never occluded by the animation except when an agent question modal is intentionally on top
-  2. When two or more chat bubbles would overlap in the pipeline DAG, collision detection stacks or offsets them so all bubble text remains fully readable — no bubble is partially hidden behind another during a normal build
-  3. When the agent asks a question, a modal appears centered on the viewport at the highest z-index with a visible backdrop — the modal is not clipped, not behind any other overlay, and its form controls are immediately usable
-  4. Dismissing or answering the agent question modal returns focus to the build view and restores the prior layering — closing the modal does not leave ghost overlays or mis-stacked bubbles behind
+  1. After restarting the gateway with no builds running, grepping the HEC logs for `_startup_sync` XML-deploy activity returns zero new events — the cold-boot XML backfill loop is gone
+  2. The gateway's startup lookup-CSV deployment loop still runs: after a cold boot, `projects/*/lookups/*.csv` files are still copied to `/opt/splunk/etc/apps/Splunk_Ninja/lookups/` — dropdown population searches are not regressed
+  3. `_auto_deploy_to_splunk` is the sole XML write path: `grep -c _auto_deploy_to_splunk agent-gateway/src/ui/session.py` returns ≥ 3 (preserved in `_route_sdk_message` for both success branch and error-with-output branch)
+  4. Running a live build end-to-end after Phase 50 ships produces an XML file at the expected path with `root:splunk 644` permissions — the perm-repair pass inside `_auto_deploy_to_splunk` still runs; views `_reload` is still called
+  5. The `deploy_url` field on the SSE `complete` event still populates and the frontend still shows the "View in Splunk" link — Phase 43's SYNC-01/02/03 contract is intact
+**⚠️ DO NOT REGRESS — KEEP/REMOVE contract (cite PITFALLS.md §Pitfall 5)**:
+  - **REMOVE**: `_startup_sync` XML-deploy loop in `main.py:141-227`
+  - **KEEP**: `_auto_deploy_to_splunk` function body (perm-repair + `_reload` + REST upsert)
+  - **KEEP**: both call sites in `_route_sdk_message` (success branch AND error-with-outputs branch)
+  - **KEEP**: `_startup_sync`'s lookup-CSV deploy loop — either split the function or preserve the CSV arm
+  - **KEEP**: `deploy_url` emission on SSE `complete` event
+**Canonical references**:
+  - `.planning/research/PITFALLS.md` §Pitfall 5 (push-only KEEP/REMOVE contract)
+  - `.planning/research/ARCHITECTURE.md` §Anti-Pattern 2 (lookups break if `_startup_sync` deleted wholesale)
+  - `agent-gateway/src/main.py:141-227` — `_startup_sync`
+  - `agent-gateway/src/ui/session.py:415-515` — `_auto_deploy_to_splunk`
+**Plans**: TBD
+**UI hint**: no
+
+### Phase 51: Cost Column + POST /ui/projects
+**Goal**: Cost is visible in the main builds table with proper null handling, and project creation is backed by a real sanitized backend endpoint that scaffolds `projects/<name>/{dashboards,themes,lookups,plans}/`
+**Depends on**: Phase 50
+**Requirements**: LIFE-06, PROJ-01
+**Success Criteria** (what must be TRUE):
+  1. The builds list table shows a sortable Cost column positioned between Date and Project; rows with `cost_usd: null` render a muted `—` sentinel; rows with `cost_usd: 0` render `$0.00` — null and zero are visually distinct
+  2. Sorting the Cost column (asc/desc) places null-cost rows at the end regardless of direction — a 3-way null-aware comparator, not `?? 0`
+  3. `POST /ui/projects` with `{"name": "<valid-name>"}` creates `projects/<name>/dashboards/`, `projects/<name>/themes/`, `projects/<name>/lookups/`, `projects/<name>/plans/` on the gateway host before returning 200 — directories exist on disk before the endpoint resolves
+  4. `POST /ui/projects` with adversarial names (`../foo`, `/etc/passwd`, `foo/../bar`, empty string, 1000-char string, non-alphanumeric special chars) returns HTTP 400 with a validation error — never HTTP 500, never a silent mkdir outside the projects root
+  5. `POST /ui/projects` with a name that already exists as a non-empty directory returns HTTP 409 — existing project workspaces are never quietly merged into
+  6. The endpoint applies the same auth dependency as other `/ui/*` endpoints — unauthenticated requests are rejected
+**Canonical references**:
+  - `.planning/research/PITFALLS.md` §Pitfall 6 (cost null sentinel + 3-way comparator), §Pitfall 8 (POST /ui/projects path traversal)
+  - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildsSection.tsx` — sort framework
+  - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildDetailPopup.tsx:43-46` — existing `formatCost` helper (extract to `lib/format.ts` or inline)
+  - `agent-gateway/src/ui/router.py` — add `POST /ui/projects` handler
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 52: Create Form + UI Polish
+**Goal**: The Create form is complete (name input + `--theme none`), project management feels native (auto-refresh + auto-select + close-on-select), and build-time agent questions never get buried behind pipeline layers
+**Depends on**: Phase 51
+**Requirements**: PROJ-02, PROJ-03, PROJ-04, PROJ-05, FORM-01, FORM-02, FORM-03, UI-01, UI-02, UI-03
+**Success Criteria** (what must be TRUE):
+  1. The Create form shows a dashboard name input at the top, right of the project dropdown; the entered name flows through `buildFinalArgs()` into the CLI args and into the final prompt the agent receives — the agent uses the chosen name for output filenames
+  2. Selecting "No Theme" in the theme picker produces `--theme none` (or the equivalent sentinel) in the CLI args; the agent completes the build without ever asking "which theme would you like?" mid-run
+  3. Creating a new project from the wizard calls `POST /ui/projects`, only resolves the dialog after the endpoint returns 200, refetches `/ui/context`, and auto-selects the new project in the dropdown — UI state never leads filesystem state
+  4. Selecting an existing project from the combobox closes the dropdown immediately (via base-ui `onOpenChange`, NOT `onValueChange`); re-opening with keyboard nav works cleanly; typing does NOT close the popup mid-letter
+  5. The Create page refetches the project list on every mount — projects created in another tab, by CLI, or by another user show up on the next visit without a hard refresh
+  6. During a build, the animated construction preview renders BELOW the pipeline + question stack in normal document flow (not as an `absolute inset-0` overlay) — pipeline icons and chat bubbles are never obscured by the blur
+  7. When the agent asks a mid-build question, the QuestionForm renders inside a portal-wrapped, viewport-centered, top-z-index modal with a backdrop — it is not clipped by any parent's `overflow-hidden`, inherits Splunk Ninja theme vars, and its controls are immediately keyboard-operable
+  8. Chat bubbles in the pipeline DAG that would overlap each other vertically are offset or stacked via collision detection (ref-based measurement or enforced `max-width` + line-clamp) — no bubble's text is clipped by another during a normal build
+**⚠️ DO NOT REGRESS — quick-task regression guards (cite PITFALLS.md §Pitfall 7 + §Pitfall 9 + §Pitfall 10)**:
+  Planner MUST include this grep checklist in the plan header AND run it as part of acceptance:
+  - 3yz: `grep -c 'min-h-\[calc(100vh-96px)\]' apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` ≥ 1 (commit d95f23b — running-state viewport min-height preserved)
+  - 4hx: `grep -c "phase === 'complete'" apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` ≥ 1 AND `grep -rc BuildStatsCard apps_source/Splunk_Ninja/ui-src/src/` == 0 (commits f2bf5cd, db95749, ed5fc9a, 1c2c265 — auto-return on complete; MetaRows still in BuildDetailPopup)
+  - 5lq-A: `grep -c 'type="button"' apps_source/Splunk_Ninja/ui-src/src/components/themes/ThemeCarousel.tsx` == 3 (commit 4e98d94 — carousel buttons cannot re-submit form)
+  - 5lq-B: `grep -c 'absolute inset-0 z-20' apps_source/Splunk_Ninja/ui-src/appserver/static/js/bundle.js` == 0 (commit e873b96 — blurred preview in flow, not overlay)
+  - 5lq-C: `grep -c 'NEVER ask the user to pick a theme' .claude/commands/dash/studio/create.md` ≥ 1 (commit 32eeb8d — no theme re-prompt directive)
+  - Bundle rebuild check: mtime of `apps_source/Splunk_Ninja/appserver/static/js/bundle.js` is post-change; Splunk cache `_bump` executed (commit 19d52a1 — pattern)
+  - Live build smoke test: run a mid-build question flow end-to-end; screenshot pipeline+modal+blurred-preview simultaneously visible
+  - AppCombobox keyboard-only test: Tab → ArrowDown → Enter selects + closes without mouse
+  - Modal portal theme test: question modal renders in dark theme (not white-on-white) and closes on Escape + backdrop click without scroll-leak
+**Canonical references**:
+  - `.planning/research/PITFALLS.md` §Pitfall 7 (regression cluster), §Pitfall 9 (base-ui combobox API), §Pitfall 10 (modal portal)
+  - `.planning/quick/260422-3yz-*/SUMMARY.md`, `.planning/quick/260422-4hx-*/SUMMARY.md`, `.planning/quick/260422-5lq-*/SUMMARY.md`
+  - `apps_source/Splunk_Ninja/ui-src/src/views/DashboardsView.tsx` (question modal wrap)
+  - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildDetailPopup.tsx:86-106` (portal modal template)
+  - `apps_source/Splunk_Ninja/ui-src/src/components/themes/ThemeCarousel.tsx` (type="button" preservation)
+  - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/forms/wizard/AppCombobox.tsx` (base-ui onOpenChange)
+  - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/forms/wizard/CreateWizard.tsx` (name input + buildFinalArgs)
+  - `apps_source/Splunk_Ninja/ui-src/src/components/pipeline/PipelineDAG.tsx` (bubble collision)
+  - `.claude/commands/dash/studio/create.md` (preserve "NEVER ask the user to pick a theme")
 **Plans**: TBD
 **UI hint**: yes
 
@@ -300,7 +433,13 @@ Plans:
 | 40. Session Lifecycle + Gateway Logging | v3.0 | 2/2 | Complete | 2026-04-16 |
 | 41. Verbosity Control | v3.0 | 1/1 | Complete | 2026-04-16 |
 | 42. UI Sub-Agent Progress | v3.0 | 1/1 | Complete | 2026-04-16 |
-| 43. Build List Sync | v3.3 | 3/3 | Complete   | 2026-04-17 |
-| 44. Project Management from UI | v3.3 | 0/0 | Not started | - |
-| 45. Create Form Enhancements | v3.3 | 0/0 | Not started | - |
-| 46. Build-time UI Polish | v3.3 | 0/0 | Not started | - |
+| 43. Build List Sync | v3.3 | 3/3 | Complete | 2026-04-17 |
+| 44. Project Management from UI | v3.3 | 0/0 | Superseded by v3.4 | - |
+| 45. Create Form Enhancements | v3.3 | 0/0 | Superseded by v3.4 | - |
+| 46. Build-time UI Polish | v3.3 | 0/0 | Superseded by v3.4 | - |
+| 47. Lifecycle Data-Shape Foundation | v3.4 | 0/0 | Not started | - |
+| 48. Hash-Prefixed Deterministic Naming | v3.4 | 0/0 | Not started | - |
+| 49. Build List Source-of-Truth Inversion | v3.4 | 0/0 | Not started | - |
+| 50. Push-Only Deploy | v3.4 | 0/0 | Not started | - |
+| 51. Cost Column + POST /ui/projects | v3.4 | 0/0 | Not started | - |
+| 52. Create Form + UI Polish | v3.4 | 0/0 | Not started | - |
