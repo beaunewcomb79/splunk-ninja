@@ -90,46 +90,29 @@ Common questions to consider (pick the relevant ones):
 - Should KPI panels change color based on thresholds? (e.g., green when healthy, red when critical)
 - What values would be considered good vs. bad for your key metrics?
 
-**2c. Color theme selection**
+**2c. Color theme resolution**
 
-If `--theme` was specified, use that theme. Otherwise, present a color theme picker.
+Theme selection is handled by the UI form (or CLI flag) BEFORE this command
+runs. NEVER ask the user to pick a theme — the form's theme dropdown always
+provides a valid choice (either a specific theme name OR "none"), so every
+user intent is already captured.
 
-Discover available themes in this order:
-1. **Project-level themes first**: check `projects/<APP_NAME>/themes/*.json` — these are custom themes for this specific project
-2. **Base themes second**: `themes/*.json` — shared themes available to all apps
+Resolve the theme as follows:
 
-Read 3-4 theme files and present them using AskUserQuestion with `preview` fields showing ASCII art mockups. Prioritize app-level themes in the selection — show them at the top, labeled with their app context. Each preview should show the series colors as bar swatches, status indicators, and a simulated dashboard layout.
+- If `--theme <name>` was specified: locate the theme file. Check
+  `projects/<APP_NAME>/themes/<name>.json` first (app-specific); fall back
+  to `themes/<name>.json` (shared). If neither exists, proceed with no theme.
+- If `--theme` is absent or empty: proceed with no theme. The Dashboard
+  Builder agent will use placeholder colors (#000000) and the Theme Builder
+  agent (if later invoked) will handle any color decisions.
 
-Build the preview string for each theme like this:
-```
-{name}
-"{description}"
+Do NOT call `AskUserQuestion` for theme selection under any circumstance in
+this command. The previous interactive picker has been removed because the
+form-based selection makes it redundant and produces a jarring re-prompt
+during build.
 
-Series:
-  ████████  {seriesColors[0]}
-  ████████  {seriesColors[1]}
-  ████████  {seriesColors[2]}
-  ████████  {seriesColors[3]}
-  ████████  {seriesColors[4]}
-
-Status: ● {status.healthy} ● {status.warning} ● {status.critical}
-
-  ┌─ Chart ─────────────────────┐
-  │ ███████████████  {colors[0]} │
-  │ ██████████░░░░░  {colors[1]} │
-  │ ███████░░░░░░░░  {colors[2]} │
-  │ ████░░░░░░░░░░░  {colors[3]} │
-  └─────────────────────────────┘
-```
-
-Present 4 options:
-- Splunk Classic (default)
-- 2 curated picks that fit the dashboard's purpose
-- "More themes..." to see the rest
-
-If "More themes..." is selected, show the remaining themes with previews.
-
-Store the selected theme file path — it gets passed to the Dashboard Builder agent.
+Store the resolved theme file path (or empty string if no theme) — it gets
+passed to the Dashboard Builder agent.
 
 **2d. Confirm the plan**
 
@@ -140,7 +123,7 @@ Here's what I'll build:
 
 Dashboard: <NAME>
 App: <APP_NAME>
-Color theme: <THEME_NAME> (themes/<theme-file>.json)
+Color theme: <THEME_NAME or "none"> (themes/<theme-file>.json, if any)
 Layout: <grid or absolute>
 Data: index=<INDEX> sourcetype=<SOURCETYPE>
 
