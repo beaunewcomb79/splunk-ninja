@@ -28,6 +28,23 @@ function formatDate(iso: string): string {
   })
 }
 
+function formatDuration(ms?: number): string | null {
+  if (ms == null) return null
+  const minutes = Math.floor(ms / 60000)
+  const seconds = Math.floor((ms % 60000) / 1000).toString().padStart(2, '0')
+  return `${minutes}m ${seconds}s`
+}
+
+function formatTokens(n?: number): string | null {
+  if (n == null) return null
+  return n > 999 ? `${(n / 1000).toFixed(1)}K` : String(n)
+}
+
+function formatCost(usd?: number): string | null {
+  if (usd == null) return null
+  return `$${usd.toFixed(2)}`
+}
+
 // ── MetaRow ───────────────────────────────────────────────────────────────────
 
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -129,6 +146,18 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
             <MetaRow label="Theme">{build.theme || <span className="text-muted-foreground">default</span>}</MetaRow>
             {build.project && <MetaRow label="Project">{build.project}</MetaRow>}
             <MetaRow label="Date">{formatDate(build.timestamp)}</MetaRow>
+
+            {/* Build stats (QT-4hx-02) — each row is skipped when its field is missing */}
+            {build.duration_ms != null && (
+              <MetaRow label="Duration">{formatDuration(build.duration_ms)}</MetaRow>
+            )}
+            {(build.input_tokens != null || build.output_tokens != null) && (
+              <MetaRow label="Tokens">
+                {formatTokens(build.input_tokens) ?? '—'} / {formatTokens(build.output_tokens) ?? '—'}
+              </MetaRow>
+            )}
+            {build.model && <MetaRow label="Model">{build.model}</MetaRow>}
+            {build.cost_usd != null && <MetaRow label="Cost">{formatCost(build.cost_usd)}</MetaRow>}
           </div>
 
           {build.file_path && (
