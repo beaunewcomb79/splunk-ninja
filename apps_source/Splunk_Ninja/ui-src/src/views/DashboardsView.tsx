@@ -15,7 +15,6 @@ import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
 import { ConstructionPreview } from '@/components/workflow/ConstructionPreview'
-import { BuildStatsCard } from '@/components/workflow/BuildStatsCard'
 import { NinjaInterviewOverlay } from '@/components/interview/NinjaInterviewOverlay'
 import type { CommandMeta } from '@/stores/workflowStore'
 
@@ -61,7 +60,6 @@ export function DashboardsView() {
     phase,
     sessionId,
     currentQuestion,
-    outputFiles,
     errorMessage,
     sessionStartedAt,
     argumentInput,
@@ -292,6 +290,23 @@ export function DashboardsView() {
     }
   }, [])
 
+  // ── Auto-return to grid on successful completion (QT-4hx-01) ─────────────
+  // When a workflow finishes successfully, tear down the running overlay and
+  // drop the user on the builds list. BuildsSection already re-fetches
+  // /ui/builds whenever buildListVersion bumps (which completeSession does),
+  // so the new build appears at the top automatically.
+  //
+  // IMPORTANT: only fire on the 'complete' phase — 'error' must stay on the
+  // running overlay so the user sees the error message, and 'idle' must not
+  // trigger a transition (it's the initial and post-reset state).
+  useEffect(() => {
+    if (phase === 'complete') {
+      reset()
+      setSelectedCommand(null)
+      setPageState('grid')
+    }
+  }, [phase, reset])
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="relative flex flex-col gap-[12px]">
@@ -411,11 +426,6 @@ export function DashboardsView() {
                     <div className="flex justify-end">
                       <AbortButton onClick={() => setAbortDialogOpen(true)} />
                     </div>
-                  )}
-
-                  {/* Build Stats Card (replaces OutputCard — UX-01, UX-03) */}
-                  {phase === 'complete' && outputFiles.length > 0 && (
-                    <BuildStatsCard />
                   )}
 
                   {/* Error display */}
