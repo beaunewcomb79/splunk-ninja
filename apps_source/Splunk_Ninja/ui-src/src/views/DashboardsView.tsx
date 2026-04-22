@@ -345,13 +345,11 @@ export function DashboardsView() {
               initial="initial"
               animate="animate"
               exit="exit"
-              className={pageState === 'running' ? 'relative min-h-[calc(100vh-96px)]' : undefined}
+              className={pageState === 'running' ? 'relative flex flex-col gap-[24px] min-h-[calc(100vh-96px)]' : undefined}
             >
-              {/* Background layer -- form (normal), construction preview (running), or blurred form (interviewing) */}
-              <div className={pageState === 'running' || pageState === 'interviewing' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
-                {pageState === 'running' ? (
-                  <ConstructionPreview />
-                ) : (
+              {/* Form/interviewing branches: render the form (blurred when interviewing) */}
+              {pageState !== 'running' && (
+                <div className={pageState === 'interviewing' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
                   <FormComponent
                     key={selectedCommand.name}
                     command={selectedCommand}
@@ -362,8 +360,8 @@ export function DashboardsView() {
                     onRun={handleRun}
                     {...(selectedCommand.name === 'dash:studio:create' ? { onInterview: handleInterviewStart } : {})}
                   />
-                )}
-              </div>
+                </div>
+              )}
 
               {/* Interview overlay — floats on top of the blurred form */}
               {pageState === 'interviewing' && (
@@ -392,48 +390,55 @@ export function DashboardsView() {
                 </motion.div>
               )}
 
-              {/* Running overlay — floats on top of the blurred form */}
+              {/* Running branch: pipeline + question on top (normal flow), blurred ConstructionPreview below */}
               {pageState === 'running' && (
-                <motion.div
-                  key="running-overlay"
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.28, ease: 'easeOut' as const }}
-                  className="absolute inset-0 z-20 flex flex-col gap-[24px] pt-[24px] overflow-y-auto"
-                >
-                  {/* Close/Back — only when workflow finished */}
-                  {(phase === 'complete' || phase === 'error' || phase === 'idle') && (
-                    <button
-                      type="button"
-                      onClick={() => { reset(); setPageState('form') }}
-                      className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 w-fit"
-                    >
-                      <ArrowLeft size={16} />
-                      Back to form
-                    </button>
-                  )}
+                <>
+                  <motion.div
+                    key="running-content"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, ease: 'easeOut' as const }}
+                    className="flex flex-col gap-[24px]"
+                  >
+                    {/* Close/Back — only when workflow finished */}
+                    {(phase === 'complete' || phase === 'error' || phase === 'idle') && (
+                      <button
+                        type="button"
+                        onClick={() => { reset(); setPageState('form') }}
+                        className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 w-fit"
+                      >
+                        <ArrowLeft size={16} />
+                        Back to form
+                      </button>
+                    )}
 
-                  {/* Pipeline DAG */}
-                  <PipelineDAG />
+                    {/* Pipeline DAG */}
+                    <PipelineDAG />
 
-                  {/* Q&A overlay */}
-                  {currentQuestion && (
-                    <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
-                  )}
+                    {/* Q&A overlay */}
+                    {currentQuestion && (
+                      <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
+                    )}
 
-                  {/* Abort button */}
-                  {(phase === 'running' || phase === 'paused') && (
-                    <div className="flex justify-end">
-                      <AbortButton onClick={() => setAbortDialogOpen(true)} />
-                    </div>
-                  )}
+                    {/* Abort button */}
+                    {(phase === 'running' || phase === 'paused') && (
+                      <div className="flex justify-end">
+                        <AbortButton onClick={() => setAbortDialogOpen(true)} />
+                      </div>
+                    )}
 
-                  {/* Error display */}
-                  {phase === 'error' && errorMessage && (
-                    <div className="bg-destructive/10 border border-destructive/40 rounded-md p-[16px]">
-                      <p className="text-[14px] text-destructive">{errorMessage}</p>
-                    </div>
-                  )}
+                    {/* Error display */}
+                    {phase === 'error' && errorMessage && (
+                      <div className="bg-destructive/10 border border-destructive/40 rounded-md p-[16px]">
+                        <p className="text-[14px] text-destructive">{errorMessage}</p>
+                      </div>
+                    )}
+                  </motion.div>
+
+                  {/* Decorative blurred skeleton — lives BELOW the pipeline+question in document flow */}
+                  <div className="blur-sm brightness-50 pointer-events-none select-none mt-[24px]">
+                    <ConstructionPreview />
+                  </div>
 
                   {/* Abort dialog */}
                   <AbortDialog
@@ -441,7 +446,7 @@ export function DashboardsView() {
                     onConfirm={handleAbort}
                     onCancel={() => setAbortDialogOpen(false)}
                   />
-                </motion.div>
+                </>
               )}
             </motion.div>
           )
