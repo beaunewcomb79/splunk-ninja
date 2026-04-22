@@ -1,181 +1,175 @@
-# Project Research Summary
+# Project Research Summary — v3.4 Dashboard Lifecycle & Polish Completion
 
-**Project:** Splunk Ninja UI v2.3 — Animated Preview, Dashboard Sync, Agent SDK Hooks, apps→projects Rename
-**Domain:** React + FastAPI AI-workflow control plane with live construction preview
-**Researched:** 2026-04-13 / 2026-04-14
-**Confidence:** HIGH — all four research files grounded in direct code inspection or verified library/API docs
+**Project:** Splunk Ninja UI
+**Domain:** Subsequent-milestone work on a shipped React + FastAPI + Splunk KV Store control plane
+**Researched:** 2026-04-22
+**Confidence:** HIGH (every finding verified against live in-tree code; one open design question on hash inputs)
 
 ## Executive Summary
 
-v2.3 is a polish-and-capability milestone for an existing, production-quality codebase. No new dependencies are required: Framer Motion 12, Tailwind CSS v4, and claude-agent-sdk 0.1.59 already provide every primitive needed. The milestone has four independent tracks — animated construction preview, apps→projects rename, dashboard sync status, and Agent SDK hook integration — each of which is well-scoped but has at least one load-bearing gotcha that can silently corrupt data if missed. The research is unusually high-confidence because every finding was verified against live installed packages and actual source files.
+v3.4 is a **lifecycle inversion** on top of the Phase 43 shipped system, plus a **v3.3 carryover cleanup** for the Create form and build-time polish. The key structural move is reversing the source of truth for the builds list — v3.3 treated the Splunk view registry as primary and KV Store as enrichment; v3.4 makes KV Store + filesystem the primary sources and removes reverse-sync from Splunk. Everything else (hash-prefixed naming, `created_at` persistence, cost column, POST /ui/projects, create-form fields, modal/bubble polish) is either additive or a small mechanical change. Research confirms **no new dependencies are needed** — the 8-char SHA256 hash generator, filesystem scan, KV upsert, reactive `buildListVersion` refetch, and `<table>` sort framework are all already in tree and load-bearing.
 
-The highest-risk item is the `apps/` → `projects/` rename. The word "apps" is load-bearing in eight distinct layers (Python regex, Python path guard, TypeScript index arithmetic, agent instruction markdown files, shell script examples, CLAUDE.md docs, Zustand store field names, and the filesystem itself). A partial rename silently breaks the KV Store build record pipeline — builds succeed but are never recorded, and the deploy button rejects all requests with HTTP 400. The rename must be executed as a single atomic commit: filesystem move, all code string updates, and all agent `.md` instruction updates together.
+The recommended approach is a **phased, shippable-every-step sequence** that keeps the `buildListVersion` reactive pipeline and `_auto_deploy_to_splunk` push path untouched while inverting the read path and adding the new field. Data-shape additions come first (`created_at` model + upsert guard), then hash naming, then the `/ui/builds` read-path rewrite, then (and only then) the deletion of `_startup_sync`. Cost column, POST /ui/projects, create-form fields, and modal/bubble polish layer on as additive work in any order. The phase order for the lifecycle core is forced by causality; the carryover phases are independent.
 
-The animated construction preview is the hero user-experience feature. The research shows a clear, low-risk implementation: a CSS-only shimmer skeleton (15 lines of `@keyframes` in `index.css`) with Framer Motion `staggerChildren` for the entrance animation. The one performance trap to avoid is Framer Motion's `layout` prop on skeleton panels — it causes reflow thrashing alongside the existing pipeline DAG nodes. The skeleton should render all panels simultaneously with CSS shimmer, not stagger-in with layout animations.
+The highest-leverage risks are **silent regressions**, not new bugs. Three mandatory "must not regress" constraints dominate: (1) Phase 43's reactive refresh path — `_auto_deploy_to_splunk` with perm-repair, `deploy_url` on `complete` event, `buildListVersion` bump on both success and error-with-outputs branches; (2) the quick-task UX cluster shipped in April — 3yz's `min-h-[calc(100vh-96px)]`, 4hx's auto-return and MetaRows, 5lq's `type="button"` + blurred-preview-below-pipeline layout + "NEVER ask the user to pick a theme" directive in `create.md`; (3) **legacy non-ninja view visibility** — `splunk_health_command_center`, `control_plane`, and 8+ other manually-deployed views currently in the list must not be dropped just because they lack KV records. Every plan that touches shared surface area must carry a grep-checklist in its header.
 
 ## Key Findings
 
 ### Recommended Stack
 
-All capabilities are already installed. No `npm install` or `pip install` is required for any v2.3 feature.
+**No new dependencies.** Research rejected five commonly-suggested additions (`xxhash`, `uuid4`, `watchdog`, `alembic`/`marshmallow`, `@tanstack/react-table`) because each either fails a requirement, duplicates existing behavior, or adds weight without benefit at the current scale.
 
-**Core technologies:**
-- `framer-motion` 12.38.0: staggered panel reveal and skeleton→real cross-fade — `staggerChildren` + `AnimatePresence`; `filter: blur()` animates as a CSS string in FM12, no special API needed
-- `tw-animate-css` 1.4.0 + custom `@keyframes`: skeleton shimmer base — `animate-pulse` for structure, a 15-line `shimmer-sweep` keyframe for the moving shine; avoids `react-loading-skeleton` (10KB for functionality achievable in CSS)
-- `claude-agent-sdk` 0.1.59: `HookEvent` callbacks (`PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `Notification`) — all confirmed present in the installed `types.py`; hooks require streaming input mode (async generator prompt, not plain string)
-- `httpx` 0.25+ (gateway): Splunk REST upsert for dashboard sync — POST to named resource for update, POST to collection with `name` param for create; PUT is not accepted for creation
-
-**Critical version note:** `canUseTool` and hook callbacks in claude-agent-sdk 0.1.59 require streaming mode. A plain `prompt=str` call silently drops Q&A and hook events. The gateway must use `ClaudeSDKClient` as an async context manager with an async generator prompt and a dummy `PreToolUse` hook to keep the stream alive.
+**Core technologies (all existing):**
+- **Python `hashlib.sha256` (stdlib)** — `_generate_build_hash` already at `session.py:169-184`
+- **Python `pathlib.Path.glob` (stdlib)** — already the fallback at `router.py:702-717`, becomes primary
+- **httpx async client** — Splunk KV Store upsert, unchanged from Phase 43
+- **Pydantic 2** — add `created_at: str = ""` to existing `BuildRecord`
+- **React 19 + Zustand `buildListVersion`** — unchanged reactive refetch
+- **Plain `<table>` + shadcn/ui** — cost column is ~5 LOC added to existing sort framework
+- **base-ui Combobox** — use `onOpenChange`, NOT `onValueChange`, for close-on-select
 
 ### Expected Features
 
-**Must have (table stakes — P1 for v2.3):**
-- Skeleton dashboard preview visible from the first SSE event (hardcoded default: 3 KPI + 1 chart + 1 table), shimmer animation, theme colors from form submission applied immediately
-- Status text line below preview naming the current operation from `tool_start` SSE events
-- Agent phase transitions: SKELETON → STRUCTURED → THEMED → VALIDATED → COMPLETE, each triggered by `agent_complete` SSE events
-- Build completion stats card replacing the current output file list: panel count, data source count, duration, validation badge, theme name, View in Splunk button
-- Framer Motion stagger on preview panel entrance (120ms `staggerChildren`)
+v3.4 splits into **6 new lifecycle features** (T1-T7) and **9 v3.3 carryover features** (T8-T13 mapping to SYNC/PROJ/FORM/UI IDs). 6 differentiators (D1-D6) deferred to v3.5+.
 
-**Should have (competitive differentiators — P2 after validation):**
-- Template-aware skeleton: Builder agent's first `Read` tool call reveals the template → use real panel count/types instead of hardcoded default
-- LLM cost and token count in stats card (requires `ResultMessage.usage` from Agent SDK)
-- Tab count in stats card (requires JSON parsing after `complete` event)
+**Must have — new lifecycle:** persistent `created_at` (T1); separate updated timestamp (T2); ninja-built filter (T3 — via UI toggle, NOT API filter); deterministic hash-prefixed naming (T4); cost column in main table (T6); push-only deploy (T7).
 
-**Defer (v2.4+):**
-- Panel names revealed mid-build (requires fragile JSON fragment parsing — high risk, moderate gain)
-- Live actual-screenshot preview during build (requires deploying on every save — 2-5s per reload, race conditions)
-- Real-time streaming JSON viewer (raw JSON is unreadable to the dashboard-builder audience)
-- Typewriter effect for status text (creates a backlog with fast tool calls)
+**Must have — v3.3 carryover:** dropdown close-on-select (T8/PROJ-05); dashboard name input (T9/FORM-01-02); `--theme none` propagation (T10/FORM-03); POST /ui/projects + refresh + auto-select (T11/PROJ-01-04); chat bubble collision (T12/UI-02); question modal centering (T13/UI-03).
+
+**Defer v3.5+:** rolling cost total (D1), version history drawer (D2), full content-hash (D3), rebuild-in-place (D6).
+
+**Anti-features rejected:** retroactive rename of legacy views, two-way sync, auto-delete on KV removal, hash in display name, pre-validate against live Splunk registry, global "rebuild all" button.
 
 ### Architecture Approach
 
-The system is a three-layer stack: React SPA inside Splunk Web (port 8000), FastAPI gateway (port 8443) spawning Claude SDK agents with `cwd=/opt/projects/splunk-ninja`, and Splunk Enterprise as deployment target. The gateway is the integration hub — SSE streaming, KV Store CRUD, Splunk REST interaction, and agent lifecycle. React reads from Zustand (`workflowStore`) and communicates with the gateway exclusively via HTTPS + Bearer token.
+v3.4 **inverts the source of truth** for the builds list without introducing new frameworks. The shipped Phase 43 reactive-refresh pipeline stays unchanged; only the `/ui/builds` resolver changes. Auto-deploy remains in-session (from `_route_sdk_message` success AND error branches), just without the `_startup_sync` cold-boot backfill.
 
-**Major components and their v2.3 touch points:**
-1. `session.py` — `_FILE_PATH_RE` regex and `SUBAGENT_TO_STEP` map must update atomically with the filesystem rename; new hook callbacks registered here
-2. `router.py` — path validator (`"apps/"` → `"projects/"`), directory scan path, `/ui/deploy` upsert pattern
-3. `workflowStore.ts` — add `buildUsage: UsageStats | null`; add step cleanup in `completeSession` to mark stuck "running" steps as complete
-4. `useWorkflowSSE.ts` — pass `usage` to `completeSession`; `parseDashboardPath` must handle both `"apps/"` and `"projects/"` prefixes for backward compat
-5. `OutputCard.tsx` → `BuildStatsCard` — replaces file list with metrics grid; "View in Splunk" URL sourced from gateway-returned deploy URL
-
-**Known bug:** `OutputCard.tsx:73` constructs Splunk URL as `/app/${app}/${viewName}` — missing required `/en-US/` prefix. `BuildDetailPopup.tsx` already uses the correct pattern.
+**Major components (existing, selectively modified):**
+1. **`agent-gateway/src/ui/router.py`** — `get_builds` rewrites 3-source merge to 2-source; `save_build` gains read-modify-write guard for `created_at`; new `POST /ui/projects`
+2. **`agent-gateway/src/ui/session.py`** — `_generate_build_hash` as-is; `_auto_deploy_to_splunk` untouched; hash propagation into `create.md` prompt is the one new wiring
+3. **`agent-gateway/src/main.py`** — `_startup_sync` loses XML-deploy loop (keeps lookup CSV loop — deleting the whole function breaks dropdown population)
+4. **Frontend state/hooks (unchanged)** — `buildListVersion`, SSE `complete`/`error`/`deploy_complete` handlers
+5. **Frontend views (modified)** — `BuildsSection.tsx` (cost column + `created_at` source); `CreateWizard.tsx` (name input + `--theme none`); `AppCombobox.tsx` (POST /ui/projects wiring); `DashboardsView.tsx`/`QuestionForm.tsx` (portal-wrap modal); `PipelineDAG.tsx` (bubble collision)
 
 ### Critical Pitfalls
 
-1. **Rename is atomic or it breaks silently** — `_FILE_PATH_RE` in `session.py`, the `startswith("apps/")` guard in `router.py`, the directory scan in `/ui/context`, all TypeScript `indexOf('apps')` calls, and all `.claude/commands/dash/studio/*.md` agent instructions must change in the same commit as `git mv apps projects`. Missing any one causes: empty `output_files` in SSE complete events, HTTP 400 on deploy, empty dropdown lists, or agents writing to the old path.
+1. **Orphaning legitimate non-ninja views (Pitfall 2)** — Most dangerous misinterpretation of "ninja-built only filter". Currently 10+ deployed views lack KV records. If dropped silently, `splunk_health_command_center` (current default view) vanishes. **Fix:** Keep registry merge, add `source` field, filter in UI toggle — never in API.
+2. **`created_at` wiped on upsert (Pitfall 3)** — KV upsert is full-document replace; frontend sends fresh timestamp each rebuild. **Fix:** `save_build` does GET-first, carries forward existing `created_at` on UPDATE path, stamps only on INSERT.
+3. **Regressing quick-task UX cluster — 3yz/4hx/5lq (Pitfall 7)** — v3.4 touches exactly the files April quick-tasks fixed. **Fix:** Grep checklist in every plan header citing commits d95f23b, 1c2c265, 4e98d94, e873b96, 32eeb8d, 19d52a1.
+4. **Push-only refactor removes auto-deploy (Pitfall 5)** — "Push-only" is ambiguous. **Fix:** Every plan claiming "push-only" must include explicit KEEP/REMOVE contract. REMOVE: `_startup_sync` XML loop. KEEP: `_auto_deploy_to_splunk`, perm-repair, `_reload`, `deploy_url` event.
+5. **Hash-prefix collision on 8-char SHA256 (Pitfall 1)** — ~14% probability at 5K lifetime builds, silent KV overwrite. **Fix:** Pre-write GET collision check; if `_key` exists AND identity differs, lengthen or 409.
 
-2. **Splunk REST POST creates, POST to named resource updates — no PUT for creation** — `/ui/deploy` must implement upsert: POST to named resource first (update), fall back to POST to collection on 404 (create). Treating 409 as an error or adding auto-deploy on page load without upsert causes gateway 500s on every re-deploy.
-
-3. **View in Splunk URL must come from the gateway, not be locally constructed** — `parseDashboardPath` always returns the filesystem project directory name (e.g., `"Splunk_Ninja"`) regardless of actual deploy target. Store the gateway-returned `{url}` from `/ui/deploy` in `workflowStore` and use it as the link.
-
-4. **No Framer Motion `layout` on skeleton panels** — the pipeline DAG already has 6 animated `motion.div` nodes. Adding `layout` to skeleton panels forces `getBoundingClientRect()` on every frame, causing reflow thrashing. Use CSS-only shimmer; a single entrance `motion.div` wrapper for the preview container is fine.
-
-5. **Agent SDK hooks require streaming mode and a dummy PreToolUse hook** — `SubagentStop` may not fire on abnormal exit. Keep keyword-detection step auto-complete as the primary fallback. Add a terminal cleanup pass in `completeSession`: mark any step still in "running" as "complete" when the workflow completes.
+Runner-ups: Pitfall 4 (Splunk `updated` ≠ creation date — render `—` for legacy), Pitfall 6 (cost null → `—` sentinel), Pitfall 8 (POST /ui/projects path traversal), Pitfall 9 (base-ui combobox API), Pitfall 10 (modal must be portal-rendered).
 
 ## Implications for Roadmap
 
-### Phase 1: Atomic apps→projects Rename
+### Cross-Document Tension Resolved
 
-**Rationale:** The rename is a prerequisite for every other track — all new code should be written against the `projects/` convention. Highest blast-radius pitfall in the research; completing it first eliminates mixed-state risk for subsequent phases.
+STACK.md implicitly framed v3.4 as one milestone (no deps = one story). FEATURES.md suggested 6 feature groupings. ARCHITECTURE.md proposed 6 sequential build phases A-F. PITFALLS.md argued for grouping lifecycle separately from merge-simplification to keep high-risk changes atomic.
 
-**Delivers:** Clean `projects/` convention in gateway, frontend, agent instructions, and scripts; KV Store backward-compat fallback for existing `"apps/"` records; Zustand store field names aligned with terminology (`projectList`, `selectedProject`).
+**Canonical answer: adopt the ARCHITECTURE.md 6-phase sequence (A-F), re-labeled as Phases 44-49.** First 4 phases are causally forced; last 2 are topically clean additive work.
 
-**Addresses:** Pitfall 1 (regex + path validator + agent `.md` instructions).
+### Phase 44: Lifecycle Data-Shape Foundation
+**Rationale:** Must come first — SOT inversion reads `created_at`, which must exist in the write path first. No user-visible change.
+**Delivers:** `BuildRecord.created_at` field; `save_build` read-modify-write guard; `useWorkflowSSE` includes `created_at` in saved record.
+**Addresses:** T1, T2.
+**Avoids pitfalls:** P3, P4.
 
-**Avoids:** Split-commit rename leaving the system in a broken intermediate state.
+### Phase 45: Hash-Prefixed Deterministic Naming
+**Rationale:** Must precede SOT inversion so new builds are idempotent-by-hash before list depends on KV as authority.
+**Delivers:** `<name>--<theme>--v<N>--<hash8>.xml`; hash computed server-side in `create_session`, passed to agent prompt; collision pre-write check.
+**Addresses:** T4, T5.
+**Avoids pitfalls:** P1, Anti-Pattern 1.
+**OPEN DESIGN QUESTION:** Hash inputs — timestamp-based (fresh hash per rebuild, needs fallback-by-name guard) vs content-addressed (`name + theme + project + final_prompt`, stable across rebuilds, natural `created_at` preservation). **Recommend content-addressed.** **Roadmapper must decide.**
 
-**Research flag:** No additional research needed. Full touch-point map is in ARCHITECTURE.md with exact file:line references.
+### Phase 46: Build List Source-of-Truth Inversion
+**Rationale:** The risky, irreversible structural change. Safe now that Phase 44 and 45 have prepared the data.
+**Delivers:** `get_builds` rewrite (KV-primary + filesystem-secondary); `BuildsSection` "Date" column uses `created_at ?? timestamp`; legacy views retained via `source` field.
+**Addresses:** T3, T7 partial.
+**Avoids pitfalls:** P2, Anti-Pattern 4.
+**CRITICAL:** Plan must include legacy view count before/after grep to verify `splunk_health_command_center` et al. still reachable.
 
-### Phase 2: Fix View in Splunk Link + BuildStatsCard
+### Phase 47: Push-Only — Delete `_startup_sync` XML Loop
+**Rationale:** Must come last among backend phases. Now safe because Phase 46 decoupled list from registry.
+**Delivers:** `main.py` lifespan no longer force-pushes XMLs at boot; lookup CSV deploy loop preserved; `_auto_deploy_to_splunk` is sole XML write path.
+**Addresses:** T7 complete.
+**Avoids pitfalls:** P5, Anti-Pattern 2.
+**Verification:** `grep -c _auto_deploy_to_splunk agent-gateway/src/ui/session.py` ≥ 3.
 
-**Rationale:** These two changes share the same data flow touch points (`complete` SSE event → `useWorkflowSSE` → `workflowStore` → display component). Combining them avoids touching `useWorkflowSSE` twice. The link fix is a prerequisite for the stats card's primary CTA working correctly.
+### Phase 48: Cost Visibility + v3.3 Carryover Backend
+**Rationale:** Additive, low-risk. Can parallelize with 46-47 but linear ordering is easier to verify. Backend endpoint unblocks Phase 49 UI.
+**Delivers:** Cost column in `BuildsSection` (3-way null comparator + `—` sentinel); `POST /ui/projects` with name sanitization.
+**Addresses:** T6, T11, partial T9-T10 backing (create.md arg recognition).
+**Avoids pitfalls:** P6, P8.
 
-**Delivers:** Correct `/en-US/app/...` URL construction; stats card with panel count, data source count, duration, validation badge, theme name, and working View in Splunk button; `buildUsage` state in `workflowStore`.
-
-**Uses:** `ResultMessage.usage` already present in `session.py` `complete` event payload — just needs wiring to the store.
-
-**Avoids:** Pitfall 3 (wrong-app URL); the `OutputCard.tsx:73` `/en-US/` bug.
-
-**Research flag:** No additional research needed — standard Zustand + React component work.
-
-### Phase 3: Animated Construction Preview
-
-**Rationale:** Hero UX feature; depends on Phase 2's data flow being stable. Can use existing keyword-detection SSE events as the phase-transition trigger for v2.3, making it independent of Phase 4's hook work.
-
-**Delivers:** CSS skeleton shimmer from first SSE event; theme colors applied from form submission; agent phase state machine (SKELETON → STRUCTURED → THEMED → VALIDATED → COMPLETE); Framer Motion stagger entrance; status text naming the current operation.
-
-**Uses:** `skeleton-shimmer` CSS class (15 lines in `index.css`); `containerVariants` + `panelVariants` with `staggerChildren: 0.12`; `AnimatePresence` for cross-fade; theme JSON from workflow form.
-
-**Avoids:** Pitfall 4 (no `layout` prop — CSS-only shimmer); rendering preview inside the blurred form layer (must be in running overlay at `z-20`).
-
-**Research flag:** The phase state machine trigger mapping (which SSE event → which visual phase) is product judgment, not a technical gap. Settle during planning — no external research needed.
-
-### Phase 4: Agent SDK Progress Hooks
-
-**Rationale:** Upgrades event fidelity, making Phase 3's preview more reliable by replacing keyword heuristics with structured lifecycle events. Comes last because the preview and stats card are useful with existing events, and SDK hooks carry the most integration risk.
-
-**Delivers:** `PreToolUse` / `PostToolUse` hooks emitting `tool_start` / `tool_end` SSE events; `SubagentStart` / `SubagentStop` hooks driving pipeline DAG; terminal cleanup in `completeSession`; `agent_id_map` for multi-agent tool attribution.
-
-**Uses:** All `HookEvent` types confirmed in claude-agent-sdk 0.1.59 `types.py`; `_make_hooks(session)` factory pattern from STACK.md.
-
-**Avoids:** Pitfall 5 (hooks supplementary, not primary — keyword detection stays as fallback); SDK streaming mode requirement (async generator + dummy `PreToolUse` hook).
-
-**Research flag:** NEEDS RESEARCH. The three-way interaction of `canUseTool` Q&A + `PreToolUse` progress hooks + async generator prompt in streaming mode is not end-to-end verified. Plan a proof-of-concept test before full implementation.
+### Phase 49: Create Form + Build-Time UI Polish
+**Rationale:** Pure frontend; depends on Phase 48 endpoint. Highest-regression-risk files — saved for last to let lifecycle work ship clean first.
+**Delivers:** Dashboard name input; `--theme none` propagation; project list auto-refresh + auto-select; AppCombobox close-on-select; portal-wrapped centered question modal; refined bubble collision.
+**Addresses:** T8, T9, T10, T11 frontend, T12, T13.
+**Avoids pitfalls:** P9, P10, P7.
+**CRITICAL:** Plan header MUST contain full grep checklist from PITFALLS.md "Looks Done But Isn't" section (3yz/4hx/5lq invariants).
 
 ### Phase Ordering Rationale
 
-- Rename first eliminates path inconsistency that would otherwise require double-updating every new file in subsequent phases.
-- Stats card + link fix before the preview because the preview's Phase 5 completion state renders the stats card — the card must exist and work before the preview can reveal it.
-- Preview before hooks because the preview degrades gracefully on keyword-detection events; hooks add precision but are not blocking for v2.3.
-- Hooks last because they introduce the most SDK integration risk and should not gate the other three tracks.
+- **44 → 45 → 46 → 47 is causally forced.** Swapping any pair creates a broken intermediate state.
+- **48 → 49 can shift** but single-threaded is easier to verify.
+- **Phase 49 last** because highest regression risk per LOC — shared surface with April quick-tasks.
+- **FEATURES.md "polish first" alternative rejected** — regression risk on 5lq running-state layout outweighs morale benefit.
 
 ### Research Flags
 
-Phases needing deeper research during planning:
-- **Phase 4 (Agent SDK Hooks):** Three-way coexistence of `canUseTool` + `PreToolUse` hooks + async generator streaming mode is not documented end-to-end. Proof-of-concept required before designing the full implementation.
+**Needs research during planning:**
+- **Phase 45** — Hash input design (timestamp-based vs content-addressed). Use `/gsd-research-phase` to pin down, then update `create.md` arg-passing pattern.
+- **Phase 46** — `source` field UX: toggle default state, first-load banner, legacy-view backfill strategy (Option A no-backfill / Option B one-shot script / Option C boot-time auto-backfill).
+- **Phase 49** — Modal portal + theme propagation: verify base-ui primitive choice (Dialog vs Popover vs custom) and keyboard/focus semantics. Template exists in `BuildDetailPopup.tsx:86-106`.
 
-Phases with standard patterns (skip research-phase):
-- **Phase 1 (Rename):** Full touch-point map already documented with exact file:line references.
-- **Phase 2 (Stats card + link fix):** Standard React/Zustand work with known data sources.
-- **Phase 3 (Animated preview):** Framer Motion patterns and CSS shimmer fully specified in STACK.md.
+**Standard patterns (skip research):**
+- **Phase 44** — Pure Pydantic field addition + read-modify-write upsert. Pattern in ARCHITECTURE.md §A.
+- **Phase 47** — Mechanical deletion with KEEP/REMOVE contract.
+- **Phase 48** — Cost column follows existing `BuildsSection` sort + `formatCost` helper (~5 LOC).
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | Verified against installed packages — `types.py` inspection, FM12 docs, existing `index.css` patterns |
-| Features | MEDIUM-HIGH | UX patterns from v0/Bolt/Lovable; implementation from direct code inspection; product priorities are judgment calls |
-| Architecture | HIGH | 100% from direct code inspection — no inference. Every file:line reference verified. |
-| Pitfalls | HIGH | Critical pitfalls verified against actual code paths. SDK streaming mode pitfall verified against official docs. |
+| Stack | HIGH | All technologies verified in `package.json`, `pyproject.toml`, live code reads. No new deps required. |
+| Features | HIGH | Table-stakes grounded in Grafana/Superset; anti-features rejected with rationale. LOW only on hash-length sweet spot. |
+| Architecture | HIGH | Every file:function touchpoint verified in-tree with line numbers. Build order justified causally. |
+| Pitfalls | HIGH | Grounded in Phase 43 lessons + live code reads. Quick-task commits cited for regression-guard greps. |
 
 **Overall confidence:** HIGH
 
 ### Gaps to Address
 
-- **Phase state machine trigger events:** The mapping of `agent_complete` SSE events to the five visual phases is a design decision, not a technical research gap. Settle in roadmap planning.
-- **KV Store backward compatibility:** The `parseDashboardPath` backward-compat fallback (`indexOf('projects') !== -1 ? ... : indexOf('apps')`) is specified but not yet implemented. Verify all consumers (build popup, build detail link, deploy button) are covered before marking the rename complete.
-- **Stats card `build_metadata` event:** Panel/datasource/tab counts require reading the built JSON after the `complete` event. The gateway emitting a `build_metadata` SSE event with pre-computed counts is cleaner than client-side JSON fetching — validate this approach during Phase 2 planning.
+- **Hash inputs** (Phase 45): content-addressed recommended, but roadmapper must decide during planning.
+- **Legacy view backfill** (Phase 46): 3 options (no-backfill / one-shot script / auto-on-boot). Recommend Option A (no-backfill, render `—` for `created_at`) for minimum risk.
+- **`--theme none` sentinel shape** (Phase 49): ThemePicker needs explicit `'none'` distinct from `null`. ARCHITECTURE.md flags this but doesn't pin the value.
+- **Orphan cleanup UX** (Phase 46): surface as rows with `orphaned` flag (matches existing `needs_deploy` pattern) vs hide entirely. Recommend surfacing.
+- **POST /ui/projects idempotency** (Phase 48): 409 on non-empty existing directory vs silent success. Recommend 409 per Pitfall 8.
 
 ## Sources
 
-### Primary (HIGH confidence)
-- `agent-gateway/src/ui/session.py` — `_FILE_PATH_RE` line 93; `complete` event payload lines 484-496; `SUBAGENT_TO_STEP` dict
-- `agent-gateway/src/ui/router.py` — path validator line 402; `/ui/context` lines 199-231; deploy endpoint lines 446-449
-- `apps_source/Splunk_Ninja/ui-src/src/hooks/useWorkflowSSE.ts` — `saveBuildRecord` call site; step auto-complete logic
-- `apps_source/Splunk_Ninja/ui-src/src/stores/workflowStore.ts` — `completeSession` action; log caps
-- `apps_source/Splunk_Ninja/ui-src/src/lib/splunk.ts` — `parseDashboardPath` line 152; `BuildRecord` interface line 123
-- `/home/ec2-user/.local/lib/python3.11/site-packages/claude_agent_sdk/types.py` — all `HookEvent` types confirmed present
-- Splunk Enterprise 9.4 REST API docs (2025-07-03) — views create/update endpoint behavior
+### Primary (HIGH confidence — verified code reads)
+- `agent-gateway/src/ui/session.py` L164-767 — hash, regex, auto-deploy, SSE routing
+- `agent-gateway/src/ui/router.py` L80-809 — BuildRecord, /ui/context, /ui/builds, save_build
+- `agent-gateway/src/main.py` L141-302 — `_startup_sync`, lifespan
+- `apps_source/Splunk_Ninja/ui-src/src/stores/workflowStore.ts` — `buildListVersion`
+- `apps_source/Splunk_Ninja/ui-src/src/hooks/useWorkflowSSE.ts` L268-357 — SSE handlers, KV write
+- `apps_source/Splunk_Ninja/ui-src/src/lib/splunk.ts` L121-212 — BuildRecord, parseDashboardPath, saveBuildRecord
+- `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildsSection.tsx` — list, sort, reactive useEffect
+- `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildDetailPopup.tsx` L31-161 — cost/duration/tokens formatters
+- `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/forms/wizard/AppCombobox.tsx` — dropdown, handleCreateApp
+- `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/forms/wizard/CreateWizard.tsx` L48-145 — args
+- `apps_source/Splunk_Ninja/ui-src/src/components/pipeline/PipelineDAG.tsx` — bubble offset
+- `.planning/phases/43-build-list-sync/43-RESEARCH.md` — Phase 43 pitfalls
+- `.planning/quick/260422-3yz-*`, `260422-4hx-*`, `260422-5lq-*` SUMMARY.md — quick-task commits
+- `CLAUDE.md` — project constraints, naming, reload rules
 
-### Secondary (MEDIUM confidence)
-- v0.dev, Bolt.new, Lovable UX patterns — skeleton loading, progressive reveal, status text conventions
-- AG-UI event schema (docs.ag-ui.com) — agent status monitoring event naming
-- LogRocket async workflow UX study — success summary design principles
-- Motion.dev stagger docs — `staggerChildren` and `staggerDirection` API
+### Secondary (MEDIUM confidence — convention)
+- Grafana dashboard HTTP API docs — `creationTimestamp` / `updatedTimestamp` separation
+- Superset dashboard model — UUID + slug dual-identifier pattern
+- shadcn/ui table guidance — plain table for simple sort/filter, TanStack only for complex
 
 ### Tertiary (LOW confidence)
-- claude-agent-sdk streaming mode + `canUseTool` + hook coexistence — official docs confirm streaming mode requirement; multi-turn Q&A + hook three-way coexistence not end-to-end verified; needs proof-of-concept
-
----
-*Research completed: 2026-04-14*
-*Ready for roadmap: yes*
+- Hash length sweet spot (8 vs 12 chars) — no industry consensus; 8 chosen because already-implemented. 14% collision probability at 5K builds.
+- Legacy view toggle default state — no comparable tool does this inversion; recommend default-on to avoid panic.
