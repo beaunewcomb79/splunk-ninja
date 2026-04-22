@@ -94,28 +94,44 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - ✓ Connection status anchored to sidebar bottom — v3.2
 - ✓ Combobox closes before New Project dialog opens — v3.2
 
+- ✓ Build list syncs every completed dashboard as a Splunk view (auto-deploy + reactive refresh) — v3.3 (Phase 43; to be replaced by ninja-owned push-only architecture in v3.4)
+
 ### Active
 
-- [ ] Build list stays in sync — every completed dashboard appears in the list and is deployed as a Splunk view
+- [ ] Build list shows only dashboards created by `/dash:studio:create` (ninja-built filter)
+- [ ] Build list preserves each dashboard's initial creation date (never resets)
+- [ ] Dashboards deploy with a hash-prefixed naming convention to prevent duplicates
+- [ ] Build list reads from ninja sources of truth (KV Store + filesystem) — no reverse sync from Splunk view registry
+- [ ] XML push to search head only happens after a UI-driven create workflow produces it (no background sync)
+- [ ] Build list table shows cost alongside name, project, theme, timestamp
+- [ ] Build details card shows duration, input/output tokens, model, and cost
 - [ ] Gateway creates new project with skeleton dirs (themes, dashboards, lookups, plans)
 - [ ] Create page refreshes project list on load and after new project created
 - [ ] New project auto-selected in dropdown after creation
 - [ ] Dashboard name input field added to top of create form
 - [ ] theme=none propagates to agent (so it doesn't ask for theme later)
 - [ ] Project dropdown closes on select (doesn't stick open)
-- [ ] Build-time animation renders below agent icons (not obstructed unless question pops up)
 - [ ] Chat bubbles use collision detection to avoid overlap
 - [ ] Agent question modal centered, top-level, properly laid out
 
-## Current Milestone: v3.3 Polish & Bug Fixes
+## Current Milestone: v3.4 Dashboard Lifecycle & Polish Completion
 
-**Goal:** Fix critical bugs (build list sync, project creation, dropdown focus) and polish the build experience (animation layering, chat bubble collision avoidance, agent question modal).
+**Goal:** Rebuild the dashboard build list around a ninja-owned lifecycle (persisted creation dates, hash-prefixed naming, ninja-only filter, push-only from UI) and complete the v3.3 carryover (project creation from UI, create-form enhancements, build-time polish).
 
 **Target features:**
-- Build list sync: every completed dashboard deploys + appears in list immediately
-- Project management from UI: create with skeleton dirs, refresh on load, auto-select
-- Create form fixes: dashboard name input, theme=none handling, dropdown close-on-select
-- Build-time UI polish: animation layering, chat bubble collision, agent question modal
+
+*Lifecycle rewrite (new):*
+- Persist initial build date in KV Store as authoritative `created_at` — stop relying on Splunk view `updated` field (which resets on `_reload`)
+- Filter to ninja-built dashboards only — list shows nothing that wasn't produced by `/dash:studio:create`
+- Hash-prefixed naming convention — deterministic short hash in view name prevents collisions and duplicates
+- Remove sync-from-Splunk — build list reads from KV Store + filesystem only; XML pushes to search head only after UI create workflow completes
+- Cost/tokens/duration in build details card (verify 260422-4hx work, extend if needed)
+- Cost visible in main build list table (new column)
+
+*v3.3 carryover:*
+- Project management from UI: POST /ui/projects + refresh + auto-select + dropdown close-on-select
+- Create form: dashboard name input, `--theme none` propagation
+- Build-time polish: chat bubble collision detection, agent question modal centering
 
 ### Out of Scope
 
@@ -166,4 +182,4 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - TH-08 interpretation B (dynamic form field generation from agent schema) not implemented — shows agent description as text
 
 ---
-*Last updated: 2026-04-14 after v1.2 milestone completion*
+*Last updated: 2026-04-22 after starting milestone v3.4 (Dashboard Lifecycle & Polish Completion)*

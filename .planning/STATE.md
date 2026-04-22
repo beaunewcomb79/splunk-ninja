@@ -1,36 +1,36 @@
 ---
 gsd_state_version: 1.0
-milestone: v3.3
-milestone_name: Polish & Bug Fixes
-status: executing
-stopped_at: v3.3 roadmap created (Phases 43-46) — ready to begin planning Phase 43
-last_updated: "2026-04-22T04:20:00.000Z"
-last_activity: 2026-04-22 - Completed quick task 260422-5lq: Running-state UX fixes — blurred preview below pipeline; ThemeCarousel click-dismiss; stop theme re-prompt
+milestone: v3.4
+milestone_name: Dashboard Lifecycle & Polish Completion
+status: defining_requirements
+stopped_at: Milestone v3.4 initialized — ready to define requirements
+last_updated: "2026-04-22T18:50:00.000Z"
+last_activity: 2026-04-22 — Milestone v3.4 started (absorbs v3.3 carryover + new lifecycle architecture)
 progress:
-  total_phases: 9
-  completed_phases: 5
-  total_plans: 9
-  completed_plans: 6
-  percent: 67
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-04-17)
+See: .planning/PROJECT.md (updated 2026-04-22)
 
 **Core value:** Users can execute any dashboard workflow from the Splunk web UI with real-time interactive feedback — no CLI required.
-**Current focus:** Phase 43 — Build List Sync
+**Current focus:** Defining requirements for v3.4 (Dashboard Lifecycle & Polish Completion)
 
 ## Current Position
 
-Phase: 43 (Build List Sync) — EXECUTING
-Plan: 1 of 3
-Status: Executing Phase 43
-Last activity: 2026-04-17 -- Phase 43 execution started
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-04-22 — Milestone v3.4 started
 
-Progress: [░░░░░░░░░░] 0% (0/4 phases)
+Progress: [░░░░░░░░░░] 0% (0/0 phases)
 
 ## Performance Metrics
 
