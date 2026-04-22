@@ -4,8 +4,8 @@ milestone: v3.3
 milestone_name: Polish & Bug Fixes
 status: executing
 stopped_at: v3.3 roadmap created (Phases 43-46) — ready to begin planning Phase 43
-last_updated: "2026-04-17T04:21:43.018Z"
-last_activity: 2026-04-17 -- Phase 43 execution started
+last_updated: "2026-04-22T03:05:00.000Z"
+last_activity: 2026-04-22 - Completed quick task 260422-3yz: Fix mid-build question overlay being too small to show the full question
 progress:
   total_phases: 9
   completed_phases: 5
@@ -69,6 +69,12 @@ Recent decisions affecting current work:
 
 - SubagentStop may not fire on abnormal exit — terminal cleanup pass needed (carried from v2.3)
 - Agent question modal layering interacts with ConstructionPreview animation layer — Phase 46 needs to verify z-index order end-to-end
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260422-3yz | Fix mid-build question overlay being too small to show the full question | 2026-04-22 | d95f23b | [260422-3yz-fix-mid-build-question-overlay-being-too](./quick/260422-3yz-fix-mid-build-question-overlay-being-too/) |
 
 ## Session Continuity
 
