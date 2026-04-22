@@ -4,8 +4,8 @@ milestone: v3.3
 milestone_name: Polish & Bug Fixes
 status: executing
 stopped_at: v3.3 roadmap created (Phases 43-46) — ready to begin planning Phase 43
-last_updated: "2026-04-22T03:30:00.000Z"
-last_activity: 2026-04-22 - Completed quick task 260422-4hx: Replace BuildStatsCard with auto-return to builds list; add duration/tokens/model/cost to BuildDetailPopup
+last_updated: "2026-04-22T04:20:00.000Z"
+last_activity: 2026-04-22 - Completed quick task 260422-5lq: Running-state UX fixes — blurred preview below pipeline; ThemeCarousel click-dismiss; stop theme re-prompt
 progress:
   total_phases: 9
   completed_phases: 5
@@ -76,6 +76,7 @@ Recent decisions affecting current work:
 |---|-------------|------|--------|-----------|
 | 260422-3yz | Fix mid-build question overlay being too small to show the full question | 2026-04-22 | d95f23b | [260422-3yz-fix-mid-build-question-overlay-being-too](./quick/260422-3yz-fix-mid-build-question-overlay-being-too/) |
 | 260422-4hx | Replace BuildStatsCard with auto-return to builds list; add duration/tokens/model/cost to BuildDetailPopup | 2026-04-22 | 1c2c265 | [260422-4hx-replace-buildstatscard-with-auto-return-](./quick/260422-4hx-replace-buildstatscard-with-auto-return-/) |
+| 260422-5lq | Running-state UX fixes: blurred preview below pipeline; ThemeCarousel click-dismiss; stop theme re-prompt | 2026-04-22 | 19d52a1 | [260422-5lq-running-state-ux-fixes-move-blurred-back](./quick/260422-5lq-running-state-ux-fixes-move-blurred-back/) |
 
 ## Session Continuity
 
