@@ -330,6 +330,7 @@ export function DashboardsView() {
               initial="initial"
               animate="animate"
               exit="exit"
+              className={pageState === 'running' ? 'relative min-h-[calc(100vh-96px)]' : undefined}
             >
               {/* Background layer -- form (normal), construction preview (running), or blurred form (interviewing) */}
               <div className={pageState === 'running' || pageState === 'interviewing' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
