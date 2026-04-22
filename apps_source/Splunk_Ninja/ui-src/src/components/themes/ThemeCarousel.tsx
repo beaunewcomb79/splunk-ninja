@@ -100,6 +100,7 @@ export function ThemeCarousel({ themes, onSelect, selectedTheme }: ThemeCarousel
       <div className="flex flex-row items-center gap-[16px] w-full">
         {/* Prev button */}
         <button
+          type="button"
           aria-label="Previous theme"
           onClick={() => advance(-1)}
           disabled={selectedIndex === 0}
@@ -164,6 +165,7 @@ export function ThemeCarousel({ themes, onSelect, selectedTheme }: ThemeCarousel
 
         {/* Next button */}
         <button
+          type="button"
           aria-label="Next theme"
           onClick={() => advance(1)}
           disabled={selectedIndex === themes.length - 1}
@@ -187,6 +189,7 @@ export function ThemeCarousel({ themes, onSelect, selectedTheme }: ThemeCarousel
         {themes.map((theme, i) => (
           <button
             key={theme.name}
+            type="button"
             role="tab"
             aria-label={`Go to theme ${i + 1}`}
             aria-selected={i === selectedIndex}
