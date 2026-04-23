@@ -129,6 +129,7 @@ export interface BuildRecord {
   timestamp: string
   created_at?: string       // ISO-8601 — first-seen; preserved across rebuild upserts by gateway (LIFE-01)
   updated_at?: string       // ISO-8601 — last modified; bumped on every upsert (LIFE-02)
+  source?: 'kv' | 'filesystem' | 'registry'   // LIFE-03 — populated by gateway get_builds (Plan 49-01)
   project: string
   prompt_summary: string
   final_prompt?: string    // full user prompt text (not truncated)
