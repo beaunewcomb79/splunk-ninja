@@ -310,7 +310,10 @@ Plans:
   - `.planning/research/PITFALLS.md` §Pitfall 2 (orphaning legitimate non-ninja views), §Pitfall 7 (quick-task regression cluster)
   - `agent-gateway/src/ui/router.py:600-720` — `get_builds` 3-source merge to invert
   - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildsSection.tsx` — filter toggle
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 49-01-PLAN.md — Backend: rewrite `get_builds` with KV+filesystem primary, registry read-only merge, `source` tag per row; remove `control_plane` from `_BUILTIN`; preserve Phase 47 backfill + Phase 48 collision 409; add unit test coverage for source tagging and no-registry-drop contract
+- [ ] 49-02-PLAN.md — Frontend: extend `BuildRecord` with `source?: 'kv' | 'filesystem' | 'registry'`; add segmented filter toggle (default `ninja`), first-load banner, source-aware Date column (`—` for registry/no-KV rows), filter-aware empty-state copy; preserve Phase 43 `bumpBuildListVersion` contract byte-identical
 **UI hint**: yes
 
 ### Phase 50: Push-Only Deploy (Delete `_startup_sync` XML Loop)
