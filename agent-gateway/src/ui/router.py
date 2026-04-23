@@ -683,6 +683,15 @@ async def get_builds(request: Request) -> list[dict]:
                     # Index by dashboard_name for joining with views
                     dn = r.get("dashboard_name", "")
                     if dn:
+                        # ── In-memory backfill (Pitfall 3 recovery strategy) ──
+                        # Legacy records may have `timestamp` but no `created_at`.
+                        # Populate `created_at` from `timestamp` so the UI renders a stable
+                        # first-seen date immediately. Non-destructive — no write to KV here;
+                        # the next POST through save_build carries the value forward.
+                        if not r.get("created_at"):
+                            r["created_at"] = r.get("timestamp", "")
+                        if not r.get("updated_at"):
+                            r["updated_at"] = r.get("timestamp", "")
                         # If multiple records for same name, keep the latest
                         existing = kv_records.get(dn)
                         if not existing or r.get("timestamp", "") > existing.get("timestamp", ""):
@@ -751,6 +760,11 @@ async def get_builds(request: Request) -> list[dict]:
             "version": kv.get("version", fallback_version),
             "theme": kv.get("theme", fallback_theme),
             "timestamp": kv.get("timestamp", view.get("updated", "")),
+            # LIFE-01 / LIFE-02: distinct created_at and updated_at fields.
+            # KV rows: populated (with in-memory backfill from `timestamp` when legacy).
+            # Registry-only rows (no KV record): null — do NOT use view.updated per Pitfall 4.
+            "created_at": kv.get("created_at") or None,
+            "updated_at": kv.get("updated_at") or None,
             "project": kv.get("project") or fallback_project,
             "prompt_summary": kv.get("prompt_summary", ""),
             "final_prompt": kv.get("final_prompt", ""),
