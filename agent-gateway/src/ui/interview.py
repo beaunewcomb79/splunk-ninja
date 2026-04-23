@@ -6,21 +6,30 @@ Provides:
   InterviewResponse   — structured response with understanding + questions
   InterviewQuestion   — a single clarifying question with suggested options
   UnderstandingSection — structured understanding of the user's dashboard prompt
-  run_interview_call  — async function that calls AsyncAnthropic and returns InterviewResponse
+  run_interview_call  — async function that calls the Claude Agent SDK and returns InterviewResponse
   INTERVIEW_SYSTEM_PROMPT — system prompt enforcing JSON output and 4-question cap (INT-03)
+
+The interview runs through ``claude_agent_sdk.query`` so it uses the same
+Claude Code subscription auth as the build pipeline — no API key required.
 
 Usage::
 
     from src.ui.interview import run_interview_call, InterviewRequest
-    response = await run_interview_call(client, InterviewRequest(prompt="Build a dashboard"))
+    response = await run_interview_call(InterviewRequest(prompt="Build a dashboard"))
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 
-from anthropic import AsyncAnthropic
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    TextBlock,
+    query,
+)
 from fastapi import HTTPException
 from pydantic import BaseModel, model_validator
 
@@ -35,7 +44,7 @@ INTERVIEW_SYSTEM_PROMPT = """You are Ninja, a Splunk dashboard planning assistan
 2. Ask targeted clarifying questions to fill in gaps
 
 RULES:
-- You MUST return valid JSON matching the schema below
+- You MUST return valid JSON matching the schema below — no prose, no markdown fences
 - You MUST ask between 1 and 4 questions. NEVER more than 4.
 - Each question MUST have 2-4 suggested option answers
 - Focus questions on: missing data sources/indexes, unclear metric definitions, ambiguous layout preferences, and unstated filtering needs
@@ -107,28 +116,52 @@ class InterviewResponse(BaseModel):
 
 # ── Interview call ────────────────────────────────────────────────────────────
 
-async def run_interview_call(
-    client: AsyncAnthropic,
-    body: InterviewRequest,
-) -> InterviewResponse:
-    """Call AsyncAnthropic with claude-haiku-4-5 and return a validated InterviewResponse.
+INTERVIEW_MODEL = "claude-haiku-4-5-20251001"
 
-    Builds a user message from body.prompt with optional context lines for
-    app, theme, and layout. Calls the Anthropic messages API directly (INT-02)
-    and validates the JSON response through the InterviewResponse Pydantic model.
 
-    Args:
-        client: An initialized AsyncAnthropic client (from app.state.anthropic_client).
-        body: The interview request with prompt and optional context.
+def _parse_response_json(raw_text: str) -> InterviewResponse:
+    """Extract and validate the InterviewResponse JSON from Claude's raw text.
 
-    Returns:
-        Validated InterviewResponse with understanding sections and 1-4 questions.
-
-    Raises:
-        HTTPException(502): If Claude returns malformed JSON or a response that
-            does not match the InterviewResponse schema.
+    Tries three strategies in order:
+      1. Parse the full text as JSON
+      2. Extract from markdown code fences
+      3. Locate the outermost { ... } block
     """
-    # Build user message — include context lines only for non-None values
+    try:
+        return InterviewResponse.model_validate(json.loads(raw_text))
+    except Exception:
+        pass
+
+    fence_match = re.search(r"```(?:json)?\s*\n?([\s\S]*?)\n?```", raw_text)
+    if fence_match:
+        try:
+            return InterviewResponse.model_validate(json.loads(fence_match.group(1)))
+        except Exception:
+            pass
+
+    brace_start = raw_text.find("{")
+    brace_end = raw_text.rfind("}")
+    if brace_start != -1 and brace_end > brace_start:
+        try:
+            return InterviewResponse.model_validate(
+                json.loads(raw_text[brace_start : brace_end + 1])
+            )
+        except Exception:
+            pass
+
+    raise HTTPException(
+        status_code=502,
+        detail=f"Interview agent returned invalid response: {raw_text[:300]}",
+    )
+
+
+async def run_interview_call(body: InterviewRequest) -> InterviewResponse:
+    """Run the interview via ``claude_agent_sdk.query`` and return a validated response.
+
+    The SDK uses Claude Code subscription auth (no ANTHROPIC_API_KEY required).
+    We disable all tools so this is a pure text completion — the model returns
+    JSON that we parse through :class:`InterviewResponse`.
+    """
     lines = [body.prompt]
     if body.app is not None:
         lines.append(f"Target Splunk app: {body.app}")
@@ -139,43 +172,33 @@ async def run_interview_call(
 
     user_message = "\n".join(lines)
 
-    message = await client.messages.create(
-        model="claude-haiku-4-5-20251001",
-        max_tokens=2048,
-        system=INTERVIEW_SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": user_message}],
+    options = ClaudeAgentOptions(
+        system_prompt=INTERVIEW_SYSTEM_PROMPT,
+        model=INTERVIEW_MODEL,
+        allowed_tools=[],
+        max_turns=1,
+        permission_mode="bypassPermissions",
+        # Suppress any ANTHROPIC_API_KEY inherited from the gateway process
+        # environment.  The gateway may be started with a pay-per-token API key
+        # set (e.g. from AWS SSM) that is depleted.  The claude CLI subprocess
+        # must fall through to OAuth / Claude Code subscription auth instead.
+        # subprocess_cli.py merges options.env on top of the inherited env, so
+        # setting this key to "" here wins over the parent process value.
+        env={"ANTHROPIC_API_KEY": ""},
     )
 
-    raw_text = message.content[0].text
+    collected: list[str] = []
+    async for message in query(prompt=user_message, options=options):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, TextBlock):
+                    collected.append(block.text)
 
-    # Extract JSON from response — Claude may wrap it in markdown fences or narrative
-    try:
-        data = json.loads(raw_text)
-        return InterviewResponse.model_validate(data)
-    except (json.JSONDecodeError, Exception):
-        pass
+    raw_text = "".join(collected).strip()
+    if not raw_text:
+        raise HTTPException(
+            status_code=502,
+            detail="Interview agent returned no text content",
+        )
 
-    # Try extracting JSON from markdown code fences
-    import re
-    json_match = re.search(r"```(?:json)?\s*\n?([\s\S]*?)\n?```", raw_text)
-    if json_match:
-        try:
-            data = json.loads(json_match.group(1))
-            return InterviewResponse.model_validate(data)
-        except Exception:
-            pass
-
-    # Try finding the first { ... } block
-    brace_start = raw_text.find("{")
-    brace_end = raw_text.rfind("}")
-    if brace_start != -1 and brace_end > brace_start:
-        try:
-            data = json.loads(raw_text[brace_start : brace_end + 1])
-            return InterviewResponse.model_validate(data)
-        except Exception:
-            pass
-
-    raise HTTPException(
-        status_code=502,
-        detail=f"Interview agent returned invalid response: {raw_text[:300]}",
-    )
+    return _parse_response_json(raw_text)
