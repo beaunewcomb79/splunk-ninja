@@ -72,7 +72,7 @@ export function OutputCard({ files }: OutputCardProps) {
               // Splunk URL always points to the Splunk_Ninja app (deploy target),
               // not the Ninja project folder
               const { viewName } = parseDashboardPath(jsonFile)
-              const splunkUrl = `/app/Splunk_Ninja/${viewName}`
+              const splunkUrl = `/en-US/app/Splunk_Ninja/${viewName}`
               return (
                 <a
                   href={splunkUrl}

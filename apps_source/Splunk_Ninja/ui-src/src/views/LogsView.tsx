@@ -58,7 +58,7 @@ export function LogsView() {
     return () => clearInterval(interval)
   }, [])
 
-  const dashboardUrl = '/app/Splunk_Ninja/ninja-activity--modern-slate--v1'
+  const dashboardUrl = '/en-US/app/Splunk_Ninja/ninja-activity--modern-slate--v1'
 
   return (
     <div className="flex flex-col gap-[24px] pt-[8px]">
