@@ -38,7 +38,8 @@ export function ThemePicker({ themes, value, onChange }: ThemePickerProps) {
   const allThemes = useMemo(() => [NONE_THEME, ...themes], [themes])
 
   // Find selected index — 0 = None, 1+ = real themes
-  const selectedIndex = value === null
+  // Both `null` (legacy) and `'none'` (new sentinel — FORM-03) map to index 0 (NONE_THEME card)
+  const selectedIndex = (value === null || value === 'none')
     ? 0
     : allThemes.findIndex((t) => t.name === value)
 
@@ -47,7 +48,10 @@ export function ThemePicker({ themes, value, onChange }: ThemePickerProps) {
   function handleSelect(index: number) {
     setViewIndex(index)
     const theme = allThemes[index]
-    onChange(theme === NONE_THEME ? null : theme.name)
+    // FORM-03: emit the string 'none' (not null) so CreateWizard.buildFinalArgs()
+    // appends `--theme none` in CLI args — the agent treats 'none' as the
+    // explicit "no theme" resolution and will NOT re-prompt mid-build.
+    onChange(theme === NONE_THEME ? 'none' : theme.name)
   }
 
   const selectedTheme = allThemes[viewIndex] ?? NONE_THEME
