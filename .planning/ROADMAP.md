@@ -143,7 +143,7 @@
 - [x] **Phase 48: Hash-Prefixed Deterministic Naming** — Wire 8-char content-addressed hash into view filenames with a pre-write collision check (completed 2026-04-23)
 - [x] **Phase 49: Build List Source-of-Truth Inversion** — Flip `/ui/builds` to KV+filesystem primary; registry read-only with `source` field; UI toggle filters ninja-only (completed 2026-04-23)
 - [x] **Phase 50: Push-Only Deploy (Delete `_startup_sync` XML loop)** — Remove cold-boot XML backfill; `_auto_deploy_to_splunk` is sole XML writer; lookup CSV deploy preserved (completed 2026-04-23)
-- [ ] **Phase 51: Cost Column + POST /ui/projects** — Add cost column to the builds table with null-sentinel; add sanitized `POST /ui/projects` endpoint
+- [x] **Phase 51: Cost Column + POST /ui/projects** — Add cost column to the builds table with null-sentinel; add sanitized `POST /ui/projects` endpoint (completed 2026-04-23)
 - [ ] **Phase 52: Create Form + UI Polish** — Dashboard name input, `--theme none` propagation, project auto-refresh + auto-select + close-on-select, portal-rendered centered question modal, refined chat-bubble collision avoidance
 
 ## Phase Details
@@ -360,8 +360,8 @@ Plans:
   - `agent-gateway/src/ui/router.py` — add `POST /ui/projects` handler
 **Plans**: 2 plans
 Plans:
-- [ ] 51-01-PLAN.md — Backend: POST /ui/projects endpoint with Pydantic name validation, path-traversal hardening (regex + is_relative_to), 4-subdir scaffold, 409 on existing, _verify_ui_token dep; parametrized pytest covering all adversarial inputs (PROJ-01, SC 3/4/5/6)
-- [ ] 51-02-PLAN.md — Frontend: extract formatCost to lib/format.ts; add sortable Cost column in BuildsSection between Date and Project; 3-way null-aware comparator placing nulls at end in both directions (LIFE-06, SC 1/2)
+- [x] 51-01-PLAN.md — Backend: POST /ui/projects endpoint with Pydantic name validation, path-traversal hardening (regex + is_relative_to), 4-subdir scaffold, 409 on existing, _verify_ui_token dep; parametrized pytest covering all adversarial inputs (PROJ-01, SC 3/4/5/6)
+- [x] 51-02-PLAN.md — Frontend: extract formatCost to lib/format.ts; add sortable Cost column in BuildsSection between Date and Project; 3-way null-aware comparator placing nulls at end in both directions (LIFE-06, SC 1/2)
 **UI hint**: yes
 
 ### Phase 52: Create Form + UI Polish
@@ -455,5 +455,5 @@ Plans:
 | 48. Hash-Prefixed Deterministic Naming | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 49. Build List Source-of-Truth Inversion | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 50. Push-Only Deploy | v3.4 | 1/1 | Complete    | 2026-04-23 |
-| 51. Cost Column + POST /ui/projects | v3.4 | 0/0 | Not started | - |
+| 51. Cost Column + POST /ui/projects | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 52. Create Form + UI Polish | v3.4 | 0/0 | Not started | - |
