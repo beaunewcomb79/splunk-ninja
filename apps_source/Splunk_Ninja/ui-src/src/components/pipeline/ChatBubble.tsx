@@ -41,7 +41,11 @@ const bubbleVariants = {
  * - Positioned below node via top: calc(100% + 8px), z-index 10
  * - Triangle pointer at TOP pointing UP toward node above
  * - Agent name header in var(--color-link-blue)
- * - Message body: single line, truncated
+ * - Message body: width-bounded (maxWidth 220-280px) AND height-bounded
+ *   (line-clamp-3) — prevents collision with adjacent pipeline node bubbles
+ *   when SSE delivers unusually long actionText (UI-02). PipelineDAG's
+ *   BUBBLE_HEIGHT=48 offset stagger handles the remaining vertical
+ *   collision case when two adjacent nodes both have bubbles active.
  */
 export function ChatBubble({ agentName, message, ttl = 30000, variant = 'primary' }: ChatBubbleProps) {
   const [visible, setVisible] = useState(true)
@@ -106,14 +110,25 @@ export function ChatBubble({ agentName, message, ttl = 30000, variant = 'primary
           {agentName}
         </span>
 
-        {/* Message body */}
+        {/* Message body
+            UI-02: line-clamp-3 caps the message body at 3 lines — combined with
+            the parent motion.div's maxWidth (220/280px), this prevents a
+            pathologically long agent message from stretching the bubble tall
+            enough to visually collide with the adjacent pipeline node's bubble.
+            PipelineDAG's BUBBLE_HEIGHT=48 offset stagger (PipelineDAG.tsx:59-70)
+            handles the remaining vertical collision case. The `title={message}`
+            attribute surfaces the full message on hover for truncated text.
+            `aria-live="polite"` on the parent motion.div (line 70) continues to
+            announce the full message for screen readers — line-clamp is purely
+            visual. */}
         <span
-          className="block whitespace-pre-wrap"
+          className="block whitespace-pre-wrap line-clamp-3"
           style={{
             fontSize: msgSize,
             fontStyle: msgStyle,
             ...(msgColor ? { color: msgColor } : {}),
           }}
+          title={message}
         >
           {(() => {
             const ToolIcon = getToolIcon(message)
