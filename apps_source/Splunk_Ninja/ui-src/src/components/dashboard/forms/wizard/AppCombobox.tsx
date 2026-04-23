@@ -213,7 +213,10 @@ export function AppCombobox({ apps, value, onChange, gatewayUrl, authToken, onPr
   // completes, we call onChange(name, true) so the wizard's selectedProject state
   // updates and the new project is auto-selected in the dropdown (PROJ-04).
   async function handleCreateApp(name: string): Promise<void> {
-    if (!gatewayUrl || !authToken) {
+    // gatewayUrl is required; authToken is optional — gateway runs in dev
+    // mode when GATEWAY_TOKEN is unset and accepts requests without a Bearer
+    // header. Only the URL being missing is a true "not connected" case.
+    if (!gatewayUrl) {
       throw new Error('Gateway not connected')
     }
     let res: Response
@@ -221,8 +224,8 @@ export function AppCombobox({ apps, value, onChange, gatewayUrl, authToken, onPr
       res = await fetch(`${gatewayUrl}/ui/projects`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${authToken}`,
           'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
         body: JSON.stringify({ name }),
         signal: AbortSignal.timeout(15000),
