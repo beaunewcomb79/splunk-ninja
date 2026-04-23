@@ -83,6 +83,7 @@ Recent decisions affecting current work:
 | 260422-4hx | Replace BuildStatsCard with auto-return to builds list; add duration/tokens/model/cost to BuildDetailPopup | 2026-04-22 | 1c2c265 | [260422-4hx-replace-buildstatscard-with-auto-return-](./quick/260422-4hx-replace-buildstatscard-with-auto-return-/) |
 | 260422-5lq | Running-state UX fixes: blurred preview below pipeline; ThemeCarousel click-dismiss; stop theme re-prompt | 2026-04-22 | 19d52a1 | [260422-5lq-running-state-ux-fixes-move-blurred-back](./quick/260422-5lq-running-state-ux-fixes-move-blurred-back/) |
 | 260423-j35 | Remove Ninja built vs All toggle — ninja-only builds list | 2026-04-23 | e18b4f0 | [260423-j35-remove-ninja-built-vs-all-toggle-ninja-o](./quick/260423-j35-remove-ninja-built-vs-all-toggle-ninja-o/) |
+| 260423-jqk | Theme details card above carousel + combined into one card | 2026-04-23 | b2ffb45 | [260423-jqk-theme-details-card-above-carousel-combin](./quick/260423-jqk-theme-details-card-above-carousel-combin/) |
 
 ## Session Continuity
 
