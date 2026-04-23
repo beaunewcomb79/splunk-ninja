@@ -73,11 +73,14 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
     return () => { document.body.style.overflow = prev }
   }, [])
 
-  // Build Splunk view URL — splunk_app_target is the deploy target (always Splunk_Ninja
-  // for current deploys); fall back to 'Splunk_Ninja' for legacy records without the field
-  const { viewName } = parseDashboardPath(build.file_path)
+  // Prefer the server-authoritative splunk_url (gateway already computed the correct
+  // /en-US/app/<app>/<view_name> for every row — see agent-gateway/src/ui/router.py).
+  // Fall back to view_name, then to file-stem parsing, to handle any legacy row that
+  // pre-dates the gateway's splunk_url field.
   const splunkApp = build.splunk_app_target || 'Splunk_Ninja'
-  const splunkUrl = `/en-US/app/${splunkApp}/${viewName}`
+  const splunkUrl =
+    build.splunk_url ||
+    `/en-US/app/${splunkApp}/${build.view_name || parseDashboardPath(build.file_path).viewName}`
 
   return (
     <div
