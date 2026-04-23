@@ -3,6 +3,7 @@ import { ArrowLeft, Lightbulb } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
 import { AppCombobox } from './AppCombobox'
@@ -16,6 +17,13 @@ interface SmartFormProps {
   onBack: () => void
   onRun: (commandName: string, args: string) => void
   onInterview?: (prompt: string, args: string) => void  // NEW — interview intercept
+  // PROJ-02/03/04 — optional; when absent, CreateWizard falls back to
+  // useGatewayStore and a no-op refetchContext. DashboardsView always supplies
+  // these for dash:studio:create so the AppCombobox POST /ui/projects flow has
+  // the gateway URL + token and can refresh the project list after creation.
+  gatewayUrl?: string | null
+  authToken?: string | null
+  refetchContext?: () => Promise<void>
 }
 
 interface WizardData {
@@ -46,11 +54,28 @@ const PROMPT_TIPS = [
  *
  * Replaces the multi-step wizard — all context visible at once for faster iteration.
  */
-export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormProps) {
+export function CreateWizard({
+  command,
+  onBack,
+  onRun,
+  onInterview,
+  gatewayUrl: gatewayUrlProp,
+  authToken: authTokenProp,
+  refetchContext: refetchContextProp,
+}: SmartFormProps) {
   const storeProject = useWorkflowStore((s) => s.selectedProject)
   const projectList = useWorkflowStore((s) => s.projectList)
   const themeList = useWorkflowStore((s) => s.themeList)
   const setSelectedProject = useWorkflowStore((s) => s.setSelectedProject)
+
+  // PROJ-02/04 — fallbacks: when DashboardsView doesn't pass these (shouldn't
+  // happen for dash:studio:create, but defensive), read from Zustand. The
+  // refetchContext fallback is a no-op so AppCombobox still resolves normally.
+  const gatewayStoreUrl = useGatewayStore((s) => s.gatewayUrl)
+  const gatewayStoreToken = useGatewayStore((s) => s.authToken)
+  const gatewayUrl = gatewayUrlProp ?? gatewayStoreUrl
+  const authToken = authTokenProp ?? gatewayStoreToken
+  const refetchContext = refetchContextProp ?? (async () => {})
 
   const [wizardData, setWizardData] = useState<WizardData>({
     selectedProject: storeProject,
@@ -112,6 +137,16 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
           onChange={(app, isNew) => {
             setWizardData(prev => ({ ...prev, selectedProject: app, isNewApp: isNew }))
             setSelectedProject(app)
+          }}
+          gatewayUrl={gatewayUrl}
+          authToken={authToken}
+          // PROJ-02/04 — after POST /ui/projects 200 returns, refetch
+          // /ui/context so the new project appears in the Zustand projectList.
+          // AppCombobox then calls onChange(name, true) above, which sets
+          // wizardData.selectedProject → the dropdown auto-selects the new
+          // project (UI state never leads the filesystem).
+          onProjectCreated={async () => {
+            await refetchContext()
           }}
         />
 

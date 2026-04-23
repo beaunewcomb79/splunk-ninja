@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, PlusCircle } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
@@ -96,43 +96,66 @@ export function DashboardsView() {
       })
   }, [gatewayUrl, gwStatus, commandsLoaded, authToken, setCommands])
 
-  // ── Load context (app names, dashboards) from gateway on mount ─────────
-  useEffect(() => {
+  // ── Load context (app names, dashboards) from gateway ───────────────────────
+  //
+  // PROJ-03: /ui/context refetch is factored into `refetchContext` so the create
+  // form can refresh the project list after a successful POST /ui/projects AND
+  // on every form-entry mount (projects created in another tab / by CLI show up
+  // without a hard refresh). The initial-load useEffect below retains the
+  // FRM-20 retry-on-failure loop.
+  const refetchContext = useCallback(async (): Promise<void> => {
     if (!gatewayUrl || gwStatus !== 'connected') return
-
-    let cancelled = false
-    let retryTimer: ReturnType<typeof setTimeout> | undefined
-
-    const fetchContext = () => {
-      fetch(`${gatewayUrl}/ui/context`, {
+    try {
+      const res = await fetch(`${gatewayUrl}/ui/context`, {
         headers: { Authorization: `Bearer ${authToken}` },
         signal: AbortSignal.timeout(10000),
       })
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`)
-          return res.json()
-        })
-        .then((data: { projects?: string[]; indexes?: string[]; dashboards?: string[] } | undefined) => {
-          if (cancelled) return
-          if (data?.projects) setProjectList(data.projects)
-          if (data?.indexes) setIndexList(data.indexes)
-          if (data?.dashboards) setDashboardList(data.dashboards)
-        })
-        .catch(() => {
-          // Retry once after 3s on failure (FRM-20)
-          if (!cancelled && !retryTimer) {
-            retryTimer = setTimeout(fetchContext, 3000)
-          }
-        })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = (await res.json()) as
+        | { projects?: string[]; indexes?: string[]; dashboards?: string[] }
+        | undefined
+      if (data?.projects) setProjectList(data.projects)
+      if (data?.indexes) setIndexList(data.indexes)
+      if (data?.dashboards) setDashboardList(data.dashboards)
+    } catch {
+      // Caller (e.g. AppCombobox onProjectCreated) can decide how to handle a
+      // refetch failure; the initial-load useEffect below retries separately
+      // via its setTimeout loop.
     }
+  }, [gatewayUrl, gwStatus, authToken, setProjectList, setIndexList, setDashboardList])
 
-    fetchContext()
+  // Initial mount + retry-on-failure loop (FRM-20 semantics preserved)
+  useEffect(() => {
+    if (!gatewayUrl || gwStatus !== 'connected') return
+    let cancelled = false
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+
+    const load = () => {
+      refetchContext().finally(() => {
+        // Retry once after 3s only if the store still has no projects — the
+        // heuristic mirrors the pre-refactor behavior where catch scheduled a
+        // single retry on fetch failure. useCallback swallows errors, so the
+        // post-run projectList check is our only retry signal.
+        if (!cancelled && !retryTimer && useWorkflowStore.getState().projectList.length === 0) {
+          retryTimer = setTimeout(load, 3000)
+        }
+      })
+    }
+    load()
 
     return () => {
       cancelled = true
       if (retryTimer) clearTimeout(retryTimer)
     }
-  }, [gatewayUrl, gwStatus, authToken, setProjectList, setIndexList, setDashboardList])
+  }, [gatewayUrl, gwStatus, authToken, refetchContext])
+
+  // PROJ-03: refetch on every transition INTO the form state so projects
+  // created in another tab / by CLI appear without a hard refresh.
+  useEffect(() => {
+    if (pageState === 'form') {
+      void refetchContext()
+    }
+  }, [pageState, refetchContext])
 
   // Builds list now sourced from GET /ui/builds which merges Splunk view registry
   // with KV Store metadata — no separate sync/backfill call needed on page load
@@ -358,7 +381,15 @@ export function DashboardsView() {
                       setPageState('grid')
                     }}
                     onRun={handleRun}
-                    {...(selectedCommand.name === 'dash:studio:create' ? { onInterview: handleInterviewStart } : {})}
+                    {...(selectedCommand.name === 'dash:studio:create' ? {
+                      onInterview: handleInterviewStart,
+                      // PROJ-02/03/04 — supply gateway info + refetchContext so
+                      // AppCombobox's POST /ui/projects flow can refresh the
+                      // project list and auto-select the new entry.
+                      gatewayUrl,
+                      authToken,
+                      refetchContext,
+                    } : {})}
                   />
                 </div>
               )}
