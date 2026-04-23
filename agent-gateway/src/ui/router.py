@@ -38,6 +38,79 @@ from src.ui.session import WorkflowSessionManager, format_sse
 ui_router = APIRouter(prefix="/ui", tags=["ui"])
 
 
+# ── LIFE-04: /ui/run argument parsing helpers ────────────────────────────────
+
+def _parse_run_arguments(arguments: str) -> dict[str, str]:
+    """Parse a free-form CLI-ish arguments string into a flag dict (LIFE-04).
+
+    Extracts --name, --theme, --project, and --layout flags. Keys missing from
+    the arguments string are returned as empty strings. The leading free-text
+    prompt (before any `--` flag) is stored under key `"prompt"`.
+
+    This is intentionally permissive: users may quote values or not, and the
+    frontend (CreateWizard.tsx:buildFinalArgs) produces an unquoted
+    space-separated form. shlex handles both.
+
+    Args:
+        arguments: Raw arguments string from POST /ui/run body.
+
+    Returns:
+        Dict with keys: prompt, name, theme, project, layout. Missing → "".
+    """
+    import shlex
+    try:
+        tokens = shlex.split(arguments)
+    except ValueError:
+        # Unbalanced quotes — fall back to naive split so we never 500 here
+        tokens = arguments.split()
+
+    result = {"prompt": "", "name": "", "theme": "", "project": "", "layout": ""}
+    prompt_tokens: list[str] = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("--name", "--theme", "--project", "--layout") and i + 1 < len(tokens):
+            result[tok[2:]] = tokens[i + 1]
+            i += 2
+            continue
+        if tok == "--skip-planning":
+            i += 1
+            continue  # boolean flag, no value
+        # Anything before the first `--flag` is prompt text
+        if not any(r for r in result.values() if r):
+            prompt_tokens.append(tok)
+        i += 1
+    result["prompt"] = " ".join(prompt_tokens)
+    return result
+
+
+def _derive_dashboard_name(prompt: str) -> str:
+    """Derive a slug-like dashboard name from free-form prompt text.
+
+    Mirrors .claude/commands/dash/studio/create.md Step 1 derivation:
+    take first 3-4 meaningful words, lowercase, replace spaces/underscores
+    with hyphens, strip non-alphanumeric/hyphen.
+
+    If the result is empty (e.g., prompt is empty or all stopwords), return
+    "dashboard" as a last-resort fallback so the hash is still computable.
+
+    Args:
+        prompt: Free-form dashboard description from the wizard.
+
+    Returns:
+        Slug string, e.g., "cpu-usage-dashboard". Never empty.
+    """
+    import re as _re
+    stopwords = {"a", "an", "the", "for", "of", "to", "and", "or", "with",
+                 "show", "showing", "display", "build", "create", "me"}
+    words = [w for w in _re.split(r"[\s_]+", prompt.lower().strip())
+             if w and w not in stopwords]
+    meaningful = words[:4]
+    slug = "-".join(_re.sub(r"[^a-z0-9-]", "", w) for w in meaningful)
+    slug = _re.sub(r"-+", "-", slug).strip("-")
+    return slug or "dashboard"
+
+
 # ── Auth dependency ──────────────────────────────────────────────────────────
 
 async def _verify_ui_token(authorization: str | None = Header(None)) -> None:
@@ -256,10 +329,19 @@ async def run_workflow(body: RunRequest, request: Request) -> dict:
     Validates that the command name exists in the cached command catalog
     (T-02-08: injection mitigation). Returns session_id + initial status.
 
+    For `dash:studio:create`: server-computes the 8-char content-addressed
+    hash from (name, theme, project) BEFORE handing off to the agent, and
+    injects `--hash <hash8>` (plus `--name <name>` if missing) into the
+    arguments string. This is the sole hash origin (LIFE-04 §SC-1 — hash is
+    "derived server-side — never generated in the browser"; see
+    PITFALLS.md Anti-Pattern 1).
+
     Raises:
         400: If command is not in the known command catalog.
         409: If a session is already active (D-08: max 1 concurrent session).
     """
+    from src.ui.session import _generate_build_hash  # local import — same pkg
+
     # T-02-08: Validate command against cached command list; reject unknown commands
     known_commands = {cmd["name"] for cmd in request.app.state.commands}
     if body.command not in known_commands:
@@ -269,8 +351,25 @@ async def run_workflow(body: RunRequest, request: Request) -> dict:
                    f"Available: {sorted(known_commands)}",
         )
 
+    # ── LIFE-04: server-side hash injection for dash:studio:create ──
+    enriched_arguments = body.arguments
+    if body.command == "dash:studio:create":
+        parsed = _parse_run_arguments(body.arguments)
+        name = parsed["name"] or _derive_dashboard_name(parsed["prompt"])
+        theme = parsed["theme"] or "none"
+        project = parsed["project"] or "default"
+        hash8 = _generate_build_hash(name, theme, project)
+
+        # Append --hash (always) and --name (only if absent — don't clobber wizard's pick)
+        if "--hash " not in body.arguments and not body.arguments.endswith("--hash"):
+            enriched_arguments = f"{body.arguments} --hash {hash8}"
+        if not parsed["name"]:
+            enriched_arguments = f"{enriched_arguments} --name {name}"
+
     manager: WorkflowSessionManager = request.app.state.session_manager
-    session = await manager.create_session(body.command, body.arguments, splunk_user=body.splunk_user)
+    session = await manager.create_session(
+        body.command, enriched_arguments, splunk_user=body.splunk_user
+    )
     return {"session_id": session.session_id, "status": session.status.value}
 
 
@@ -903,29 +1002,11 @@ async def save_build(body: BuildRecord, request: Request) -> dict:
 
 
 @ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
-async def interview(body: InterviewRequest, request: Request) -> InterviewResponse:
+async def interview(body: InterviewRequest) -> InterviewResponse:
     """Run a single-turn AI interview to refine a dashboard prompt (INT-01).
 
-    Calls AsyncAnthropic with claude-3-5-haiku directly (INT-02).
-    System prompt enforces a hard cap of 4 questions (INT-03).
-
-    Falls back to an empty interview response if the Anthropic client is
-    unavailable (no API key — subscription-only mode). The UI treats an
-    empty questions list as "skip interview" and proceeds directly to the
-    build pipeline, which runs through claude-agent-sdk and is therefore
-    subscription-capable.
+    Runs through the Claude Agent SDK (subscription auth, same as the build
+    pipeline) — no ANTHROPIC_API_KEY required. System prompt enforces a hard
+    cap of 4 questions (INT-03).
     """
-    settings = get_settings()
-    if not settings.anthropic.api_key:
-        # No API key configured — skip interview (it's AsyncAnthropic-only).
-        # Build pipeline still works via claude-agent-sdk subscription auth.
-        # UI treats empty questions as "skip" and proceeds straight to build.
-        from src.ui.interview import UnderstandingSection
-        return InterviewResponse(
-            understanding=UnderstandingSection(
-                data_sources=[], visualizations=[], layout=[], filters=[],
-            ),
-            questions=[],
-        )
-    client = request.app.state.anthropic_client
-    return await run_interview_call(client, body)
+    return await run_interview_call(body)
