@@ -184,6 +184,10 @@ class BuildRecord(BaseModel):
     cost_usd: float | None = None
     duration_ms: int | None = None
     model: str | None = None
+    deleted_at: str = ""      # ISO 8601 — set by DELETE /ui/builds/{hash_id} (soft-delete);
+                              # hides row from default get_builds list but preserves record for
+                              # cost/usage aggregations. Rebuilding same identity clears the marker
+                              # automatically (save_build POSTs a new record without deleted_at).
 
 
 class SyncDashboard(BaseModel):
@@ -716,7 +720,7 @@ async def get_history(request: Request) -> list[dict]:
 
 
 @ui_router.get("/builds", dependencies=[Depends(_verify_ui_token)])
-async def get_builds(request: Request) -> list[dict]:
+async def get_builds(request: Request, include_deleted: bool = False) -> list[dict]:
     """Return all dashboards reachable on disk + in KV + in the Splunk view registry.
 
     **LIFE-08 source-of-truth inversion:** KV Store + filesystem (ninja-owned) are
@@ -765,6 +769,15 @@ async def get_builds(request: Request) -> list[dict]:
                 data = resp.json()
                 records = data if isinstance(data, list) else []
                 for r in records:
+                    # ── Soft-delete filter ──
+                    # Rows with a `deleted_at` marker are hidden from the default
+                    # response so the UI builds list reflects only active dashboards.
+                    # The record survives in KV so cost/usage aggregations still see
+                    # historical builds. Pass `?include_deleted=true` to surface them
+                    # (e.g. for stats endpoints).
+                    if not include_deleted and r.get("deleted_at"):
+                        continue
+
                     # ── In-memory backfill (Pitfall 3 recovery strategy) ──
                     # Legacy records may have `timestamp` but no `created_at`.
                     # Populate `created_at` from `timestamp` so the UI renders a stable
@@ -1180,6 +1193,190 @@ async def save_build(body: BuildRecord, request: Request) -> dict:
         raise HTTPException(
             status_code=500,
             detail=f"KV Store write failed: {exc}",
+        ) from exc
+
+
+
+@ui_router.delete("/builds/{hash_id}", dependencies=[Depends(_verify_ui_token)])
+async def delete_build(hash_id: str, request: Request) -> dict:
+    """Soft-delete a dashboard build (LIFE-09).
+
+    Removes the deployed Splunk view + both source files from
+    ``projects/<project>/dashboards/`` and marks the KV Store record with a
+    ``deleted_at`` timestamp. The KV record itself is preserved so historical
+    cost/usage/duration data remains available for stats aggregations
+    (pass ``?include_deleted=true`` to ``GET /ui/builds`` to see them).
+
+    Rebuilding the same ``(dashboard_name, theme, project)`` identity produces
+    the same content-addressed ``hash_id`` (Phase 48), and ``save_build``
+    POSTs a new record without the ``deleted_at`` field — so rebuilds
+    automatically undelete.
+
+    **Removes:**
+      - Splunk view via ``DELETE /data/ui/views/<view_name>`` + ``_reload``
+      - ``projects/<project>/dashboards/<view_name>.json`` (if present)
+      - ``projects/<project>/dashboards/<view_name>.xml`` (if present)
+
+    **Preserves:**
+      - KV Store record (adds ``deleted_at`` marker, leaves all other fields)
+      - Project directory itself (only the two source files are removed)
+      - Any other builds in the same project
+
+    Returns ``200`` with a breakdown of what was removed, even if some
+    artifacts were already missing (idempotent). Returns ``404`` if the
+    ``hash_id`` has no KV record. Returns ``500`` on KV write failure.
+    """
+    from datetime import datetime, timezone
+    import logging
+    import pathlib
+
+    logger = logging.getLogger("ninja.ui.router")
+
+    settings = get_settings()
+    collection_url = (
+        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        f"/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
+    )
+    record_url = f"{collection_url}/{hash_id}"
+    views_base = (
+        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+        f"/servicesNS/nobody/Splunk_Ninja/data/ui/views"
+    )
+    auth = (settings.splunk.username, settings.splunk.password)
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    removed = {"splunk_view": False, "json": False, "xml": False, "already_deleted": False}
+
+    try:
+        async with httpx.AsyncClient(verify=False) as client:
+            # ── Step 1: load the KV record ──
+            try:
+                get_resp = await client.get(
+                    record_url, auth=auth,
+                    params={"output_mode": "json"}, timeout=10.0,
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"KV Store read failed: {exc}",
+                ) from exc
+
+            if get_resp.status_code == 404:
+                raise HTTPException(
+                    status_code=404,
+                    detail={"error": "build_not_found", "hash_id": hash_id},
+                )
+            if get_resp.status_code != 200:
+                raise HTTPException(
+                    status_code=500,
+                    detail=(
+                        f"KV Store read returned {get_resp.status_code}: "
+                        f"{get_resp.text[:200]}"
+                    ),
+                )
+
+            existing = get_resp.json() if isinstance(get_resp.json(), dict) else {}
+            if existing.get("deleted_at"):
+                # Already soft-deleted — idempotent no-op
+                removed["already_deleted"] = True
+                return {
+                    "status": "deleted",
+                    "hash_id": hash_id,
+                    "deleted_at": existing["deleted_at"],
+                    "removed": removed,
+                    "note": "already soft-deleted; no side effects re-applied",
+                }
+
+            file_path = existing.get("file_path", "") or ""
+            view_name = pathlib.Path(file_path).stem if file_path else ""
+
+            # ── Step 2: delete Splunk view (best-effort, never blocks) ──
+            if view_name:
+                try:
+                    del_resp = await client.delete(
+                        f"{views_base}/{view_name}",
+                        auth=auth, timeout=10.0,
+                    )
+                    removed["splunk_view"] = del_resp.status_code in (200, 201)
+                    # Trigger reload so Splunk registry drops the entry immediately
+                    try:
+                        await client.post(f"{views_base}/_reload", auth=auth, timeout=10.0)
+                    except Exception:
+                        pass
+                except Exception as exc:
+                    logger.warning(
+                        "delete_build: Splunk view DELETE failed for %s: %s",
+                        view_name, exc,
+                    )
+
+            # ── Step 3: remove filesystem files (best-effort) ──
+            manager = request.app.state.session_manager
+            project_root = pathlib.Path(manager._project_root).resolve()
+
+            if file_path:
+                # Resolve JSON path and assert it stays inside projects/ for safety
+                json_path = (project_root / file_path).resolve()
+                projects_root = (project_root / "projects").resolve()
+                if (
+                    json_path.is_relative_to(projects_root)
+                    and json_path.suffix == ".json"
+                    and json_path.exists()
+                ):
+                    try:
+                        json_path.unlink()
+                        removed["json"] = True
+                    except Exception as exc:
+                        logger.warning(
+                            "delete_build: JSON unlink failed for %s: %s",
+                            json_path, exc,
+                        )
+                # XML sibling (same stem)
+                xml_path = json_path.with_suffix(".xml")
+                if (
+                    xml_path.is_relative_to(projects_root)
+                    and xml_path.exists()
+                ):
+                    try:
+                        xml_path.unlink()
+                        removed["xml"] = True
+                    except Exception as exc:
+                        logger.warning(
+                            "delete_build: XML unlink failed for %s: %s",
+                            xml_path, exc,
+                        )
+
+            # ── Step 4: mark KV record as soft-deleted (UPDATE path) ──
+            merged = {**existing, "deleted_at": now_iso}
+            # _key is required on POST to collection; keep it explicit.
+            merged.setdefault("_key", hash_id)
+            write_resp = await client.post(
+                record_url,
+                auth=auth,
+                json=merged,
+                headers={"Content-Type": "application/json"},
+                timeout=10.0,
+            )
+            if write_resp.status_code not in (200, 201):
+                raise HTTPException(
+                    status_code=500,
+                    detail=(
+                        f"KV Store write failed: {write_resp.status_code} "
+                        f"{write_resp.text[:200]}"
+                    ),
+                )
+
+            return {
+                "status": "deleted",
+                "hash_id": hash_id,
+                "deleted_at": now_iso,
+                "removed": removed,
+            }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"delete_build failed: {exc}",
         ) from exc
 
 

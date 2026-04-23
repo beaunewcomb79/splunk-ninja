@@ -214,6 +214,35 @@ export async function saveBuildRecord(
   } catch { /* fire-and-forget — save failure is non-fatal */ }
 }
 
+/**
+ * DELETE a build (soft-delete) via the gateway.
+ *
+ * Removes the Splunk view + project JSON/XML sources. KV Store record is
+ * preserved with `deleted_at` set so historical cost/usage data survives
+ * for stats aggregations. Rebuilding the same identity triple automatically
+ * undeletes (save_build POSTs a record without `deleted_at`).
+ *
+ * @returns true if the gateway returned 200 (deleted or already_deleted);
+ *          false on any failure.
+ */
+export async function deleteBuildRecord(
+  hashId: string,
+  gatewayUrl: string,
+  authToken: string,
+): Promise<boolean> {
+  try {
+    const resp = await fetch(`${gatewayUrl}/ui/builds/${encodeURIComponent(hashId)}`, {
+      method: 'DELETE',
+      headers: {
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+    })
+    return resp.ok
+  } catch {
+    return false
+  }
+}
+
 // ── Splunk User Identity (D-36) ──
 
 /**

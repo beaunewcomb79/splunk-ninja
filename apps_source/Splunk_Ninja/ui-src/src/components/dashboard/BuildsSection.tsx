@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Wrench, Hammer, Eye, Rocket } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { BuildRecord } from '@/lib/splunk'
+import { deleteBuildRecord } from '@/lib/splunk'
 import { formatCost } from '@/lib/format'
 import { BuildDetailPopup } from '@/components/dashboard/BuildDetailPopup'
 import { useWorkflowStore } from '@/stores/workflowStore'
@@ -43,9 +44,37 @@ function formatDate(iso: string): string {
 
 export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSectionProps) {
   const buildListVersion = useWorkflowStore((s) => s.buildListVersion)
+  const bumpBuildListVersion = useWorkflowStore((s) => s.bumpBuildListVersion)
   const [builds, setBuilds] = useState<BuildRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedBuild, setSelectedBuild] = useState<BuildRecord | null>(null)
+  const [deletingHash, setDeletingHash] = useState<string | null>(null)
+
+  // LIFE-09 soft-delete handler. Hash_id is the KV `_key`; gateway removes
+  // Splunk view + project JSON/XML, marks KV with deleted_at (record survives
+  // for historical cost/usage stats). `bumpBuildListVersion` triggers the Phase
+  // 43 reactive refetch pathway so the row disappears immediately.
+  const handleDelete = async (build: BuildRecord) => {
+    if (!build.hash_id) return
+    const label = build.dashboard_name || build.hash_id
+    const ok = window.confirm(
+      `Delete "${label}"?\n\nThis removes the Splunk view and source files. ` +
+      `The KV Store record (cost, tokens, duration) is kept for historical ` +
+      `stats. Rebuilding the same identity restores the row.`,
+    )
+    if (!ok) return
+    setDeletingHash(build.hash_id)
+    try {
+      const success = await deleteBuildRecord(build.hash_id, gatewayUrl, authToken)
+      if (success) {
+        bumpBuildListVersion()
+      } else {
+        window.alert(`Failed to delete "${label}". See gateway logs for details.`)
+      }
+    } finally {
+      setDeletingHash(null)
+    }
+  }
 
   // Filter state
   const [filterProject, setFilterProject] = useState('')
@@ -460,6 +489,25 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
                           <Icon size={14} />
                         </button>
                       ))}
+                      {/* LIFE-09 soft-delete — only available on ninja-owned rows
+                          that have a hash_id (registry-only rows have none). */}
+                      {build.hash_id && build.source !== 'registry' && (
+                        <button
+                          type="button"
+                          title="Delete (removes Splunk view + files; keeps stats)"
+                          aria-label={`Delete ${build.dashboard_name}`}
+                          disabled={deletingHash === build.hash_id}
+                          onClick={() => handleDelete(build)}
+                          className={[
+                            'p-[4px] rounded transition-colors',
+                            deletingHash === build.hash_id
+                              ? 'text-muted-foreground/30 cursor-not-allowed'
+                              : 'text-muted-foreground hover:text-red-400 hover:bg-red-500/[0.08]',
+                          ].join(' ')}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
