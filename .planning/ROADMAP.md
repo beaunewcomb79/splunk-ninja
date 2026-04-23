@@ -337,7 +337,9 @@ Plans:
   - `.planning/research/ARCHITECTURE.md` §Anti-Pattern 2 (lookups break if `_startup_sync` deleted wholesale)
   - `agent-gateway/src/main.py:141-227` — `_startup_sync`
   - `agent-gateway/src/ui/session.py:415-515` — `_auto_deploy_to_splunk`
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 50-01-PLAN.md — Split `_startup_sync` into `_startup_deploy_lookups()` (CSV deploy kept); delete XML push-at-boot loop; add RED/GREEN regression tests + e2e SYNC-01/02/03 guard; zero-line diff guard on `session.py`
 **UI hint**: no
 
 ### Phase 51: Cost Column + POST /ui/projects
