@@ -295,18 +295,26 @@ export function useWorkflowSSE(
             output_files: event.output_files ?? [],
           }).catch(() => {})
           // BLD-06: Auto-save build metadata to KV Store via gateway
+          // LIFE-01/LIFE-02: frontend stamps a fresh ISO-8601 for all three timestamp
+          // fields on every POST. The gateway's read-modify-write guard (save_build)
+          // preserves the earliest `created_at` on rebuild; `updated_at` is bumped on
+          // every write. Do NOT try to detect rebuild vs first-build here — gateway
+          // is the single authority (see .planning/research/PITFALLS.md §Pitfall 3).
           {
             const outputFiles = event.output_files ?? []
             const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
+              const nowIso = new Date().toISOString()
               saveBuildRecord(
                 {
                   hash_id: parsed.hash || parsed.viewName.slice(0, 8),
                   dashboard_name: parsed.dashboardName,
                   version: parsed.version,
                   theme: parsed.theme,
-                  timestamp: new Date().toISOString(),
+                  timestamp: nowIso,
+                  created_at: nowIso,                       // LIFE-01 — gateway preserves earliest on UPDATE
+                  updated_at: nowIso,                       // LIFE-02 — gateway bumps on every write
                   project: parsed.project,                  // Ninja project (e.g. "Ninja_Lab")
                   prompt_summary: argumentInput.slice(0, 200),
                   final_prompt: argumentInput,               // NEW UX-04: full prompt text
