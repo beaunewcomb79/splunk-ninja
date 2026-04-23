@@ -86,27 +86,6 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
   const [sortKey, setSortKey] = useState<SortKey>('timestamp')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
 
-  // LIFE-03: ninja-built-only filter toggle (default ninja; persists to localStorage).
-  // PITFALLS.md §Pitfall 2 — server never drops registry rows; filtering is client-side only.
-  const [filter, setFilter] = useState<"ninja" | "all">(() => {
-    if (typeof window === 'undefined') return "ninja"
-    const stored = window.localStorage.getItem('ninja.builds.filter')
-    return stored === 'all' ? 'all' : 'ninja'   // fail-safe to 'ninja' on any unexpected value
-  })
-
-  // LIFE-03: first-load banner dismissal (persists to localStorage).
-  const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true
-    return window.localStorage.getItem('ninja.builds.banner_dismissed') === 'true'
-  })
-
-  // Persist filter changes to localStorage
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('ninja.builds.filter', filter)
-    }
-  }, [filter])
-
   // ── Fetch on mount ──────────────────────────────────────────────────────────
   useEffect(() => {
     setLoading(true)
@@ -157,12 +136,6 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
   // ── Filtered + sorted rows ──────────────────────────────────────────────────
   const filteredBuilds = useMemo(() => {
     let result = builds.slice()
-
-    // LIFE-03: ninja-built filter — hide source === 'registry' rows when filter=ninja.
-    // PITFALLS.md §Pitfall 2: NEVER drop registry rows server-side; UI filters client-side only.
-    if (filter === "ninja") {
-      result = result.filter((b) => b.source !== "registry")
-    }
 
     // Project substring filter (case-insensitive)
     if (filterProject.trim()) {
@@ -215,7 +188,7 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
     })
 
     return result
-  }, [builds, filter, filterProject, filterTheme, filterDateFrom, filterDateTo, sortKey, sortDir])
+  }, [builds, filterProject, filterTheme, filterDateFrom, filterDateTo, sortKey, sortDir])
 
   // ── Shared th class ─────────────────────────────────────────────────────────
   const thClass =
@@ -230,81 +203,8 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
       <Separator className="my-[8px]" />
       <h2 className="text-[16px] font-semibold text-foreground mb-[16px]">Builds</h2>
 
-      {/* LIFE-03 first-load banner — shown until dismissed and only while filter=ninja */}
-      {!bannerDismissed && filter === "ninja" && (
-        <div
-          className="glass-panel rounded-lg px-[12px] py-[8px] mb-[12px] flex items-center justify-between gap-[12px] border-l-2 border-l-primary"
-          role="region"
-          aria-label="Filter notice"
-        >
-          <div className="text-[13px] text-foreground">
-            Showing ninja-built dashboards only.{' '}
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className="underline underline-offset-2 hover:text-primary transition-colors"
-            >
-              Show all
-            </button>
-            {' '}to see every view in Splunk_Ninja.
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setBannerDismissed(true)
-              if (typeof window !== 'undefined') {
-                window.localStorage.setItem('ninja.builds.banner_dismissed', 'true')
-              }
-            }}
-            aria-label="Dismiss notice"
-            className="text-muted-foreground hover:text-foreground transition-colors text-[13px] px-[8px] py-[2px]"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       {/* Filter bar */}
       <div className="glass-panel rounded-lg p-[12px] mb-[16px] flex flex-wrap items-end gap-[12px]">
-        {/* LIFE-03 source filter toggle — segmented control; first control in the filter bar */}
-        <div className="flex flex-col gap-[4px]">
-          <label className="text-[11px] text-muted-foreground">View</label>
-          <div
-            role="radiogroup"
-            aria-label="Build source filter"
-            className="inline-flex rounded-md border border-border glass-input h-[32px] overflow-hidden"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={filter === 'ninja'}
-              onClick={() => setFilter('ninja')}
-              className={[
-                'px-[12px] text-[13px] transition-colors',
-                filter === 'ninja'
-                  ? 'bg-white/[0.10] text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-              ].join(' ')}
-            >
-              Ninja built
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={filter === 'all'}
-              onClick={() => setFilter('all')}
-              className={[
-                'px-[12px] text-[13px] transition-colors border-l border-border',
-                filter === 'all'
-                  ? 'bg-white/[0.10] text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-              ].join(' ')}
-            >
-              All
-            </button>
-          </div>
-        </div>
-
         {/* Project text filter */}
         <div className="flex flex-col gap-[4px]">
           <label className="text-[11px] text-muted-foreground">Project</label>
@@ -366,25 +266,9 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
         <p className="text-[13px] text-muted-foreground">Loading builds...</p>
       ) : filteredBuilds.length === 0 ? (
         <p className="text-[14px] text-muted-foreground">
-          {builds.length === 0 ? (
-            'No dashboards built yet. Use the Create command to get started.'
-          ) : filter === 'ninja' ? (
-            <>
-              No ninja-built dashboards yet. Create one with{' '}
-              <code className="px-[4px] py-[1px] rounded bg-white/[0.06] text-[12px]">/dash:studio:create</code>
-              {' '}or{' '}
-              <button
-                type="button"
-                onClick={() => setFilter('all')}
-                className="underline underline-offset-2 hover:text-primary transition-colors"
-              >
-                Show all
-              </button>
-              {' '}to see registry views.
-            </>
-          ) : (
-            'No builds match the current filters.'
-          )}
+          {builds.length === 0
+            ? 'No dashboards built yet. Use the Create command to get started.'
+            : 'No builds match the current filters.'}
         </p>
       ) : (
         <div className="glass-panel rounded-lg overflow-hidden">
@@ -447,11 +331,9 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
                     <Badge variant="outline">{build.theme || 'default'}</Badge>
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
-                    {/* LIFE-03 + PITFALLS.md §Pitfall 4: registry rows render '—' (never view.updated).
-                        Ninja rows render formatDate(created_at) with timestamp fallback for Phase 47 backfill. */}
-                    {build.source === 'registry'
-                      ? '—'
-                      : formatDate(build.created_at || build.timestamp)}
+                    {/* Phase 47 backfill-aware: created_at preferred, timestamp fallback.
+                        formatDate returns '—' on empty string, handling null sentinels. */}
+                    {formatDate(build.created_at || build.timestamp)}
                   </td>
                   {/* LIFE-06: Cost cell — null sentinel (muted em-dash) distinct from $0.00. PITFALLS.md §Pitfall 6 */}
                   <td className="px-[12px] py-[10px] text-foreground">
@@ -489,9 +371,8 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
                           <Icon size={14} />
                         </button>
                       ))}
-                      {/* LIFE-09 soft-delete — only available on ninja-owned rows
-                          that have a hash_id (registry-only rows have none). */}
-                      {build.hash_id && build.source !== 'registry' && (
+                      {/* LIFE-09 soft-delete — shown when row has a hash_id (ninja-owned). */}
+                      {build.hash_id && (
                         <button
                           type="button"
                           title="Delete (removes Splunk view + files; keeps stats)"
