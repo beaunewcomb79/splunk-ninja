@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, PlusCircle } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
@@ -330,6 +331,19 @@ export function DashboardsView() {
     }
   }, [phase, reset])
 
+  // ── Body scroll lock while mid-build QuestionForm modal is open (UI-03) ────
+  // Mirrors BuildDetailPopup.tsx:70-74. Locks body overflow so the
+  // portal-rendered question modal is the only scrollable context; restores
+  // the prior overflow value on unmount or when `currentQuestion` clears.
+  useEffect(() => {
+    if (!currentQuestion) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [currentQuestion])
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="relative flex flex-col gap-[12px]">
@@ -446,11 +460,6 @@ export function DashboardsView() {
                     {/* Pipeline DAG */}
                     <PipelineDAG />
 
-                    {/* Q&A overlay */}
-                    {currentQuestion && (
-                      <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
-                    )}
-
                     {/* Abort button */}
                     {(phase === 'running' || phase === 'paused') && (
                       <div className="flex justify-end">
@@ -477,6 +486,44 @@ export function DashboardsView() {
                     onConfirm={handleAbort}
                     onCancel={() => setAbortDialogOpen(false)}
                   />
+
+                  {/* UI-03 / PITFALLS.md §Pitfall 10: mid-build QuestionForm rendered
+                      via portal so it's viewport-centered, top-z-index, backdrop-blurred,
+                      and NEVER clipped by ancestor overflow-hidden or by motion.div's
+                      transform-created containing block. Portal target is #ninja-root so
+                      Splunk Ninja theme CSS vars (--color-*, --radius-*, glass-*) cascade
+                      into the portal subtree. Fallback to document.body is defensive —
+                      #ninja-root always exists in the deployed Splunk Web host shell.
+
+                      Escape is intentionally NOT wired as a dismiss — the agent owns the
+                      question lifecycle. The backdrop click is also a no-op for the same
+                      reason. Users answer via the form (or Abort the whole session via
+                      the AbortButton that remains visible behind the backdrop). */}
+                  {currentQuestion && createPortal(
+                    <div
+                      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Agent question"
+                    >
+                      {/* Backdrop — no click-to-dismiss */}
+                      <div
+                        className="absolute inset-0 bg-black/60"
+                        aria-hidden="true"
+                      />
+
+                      {/* Panel */}
+                      <motion.div
+                        initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ duration: 0.28, ease: 'easeOut' as const }}
+                        className="relative z-10 w-full max-w-[640px] mx-[24px] my-[24px] glass-modal rounded-xl p-[24px] overflow-hidden"
+                      >
+                        <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
+                      </motion.div>
+                    </div>,
+                    document.getElementById('ninja-root') ?? document.body
+                  )}
                 </>
               )}
             </motion.div>
