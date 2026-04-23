@@ -127,6 +127,8 @@ export interface BuildRecord {
   version: string
   theme: string
   timestamp: string
+  created_at?: string       // ISO-8601 — first-seen; preserved across rebuild upserts by gateway (LIFE-01)
+  updated_at?: string       // ISO-8601 — last modified; bumped on every upsert (LIFE-02)
   project: string
   prompt_summary: string
   final_prompt?: string    // full user prompt text (not truncated)
