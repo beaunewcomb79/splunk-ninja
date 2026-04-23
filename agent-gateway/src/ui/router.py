@@ -1144,6 +1144,9 @@ async def save_build(body: BuildRecord, request: Request) -> dict:
             resolved_updated_at = body.updated_at or body.timestamp or now_iso
 
             # ── Step 4: build merged record and POST (upsert) ──
+            # Splunk KV Store upsert semantics: POST /<collection> is INSERT-only
+            # (409 if _key exists); POST /<collection>/<_key> is UPDATE. Route
+            # based on path_hint so rebuilds land on the UPDATE path.
             merged = {
                 "_key": body.hash_id,
                 **body.model_dump(),
@@ -1151,8 +1154,9 @@ async def save_build(body: BuildRecord, request: Request) -> dict:
                 "updated_at": resolved_updated_at,
             }
 
+            write_url = record_url if path_hint == "update" else collection_url
             post_resp = await client.post(
-                collection_url,
+                write_url,
                 auth=auth,
                 json=merged,
                 headers={"Content-Type": "application/json"},
