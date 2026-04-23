@@ -721,28 +721,30 @@ async def get_history(request: Request) -> list[dict]:
 
 @ui_router.get("/builds", dependencies=[Depends(_verify_ui_token)])
 async def get_builds(request: Request, include_deleted: bool = False) -> list[dict]:
-    """Return all dashboards reachable on disk + in KV + in the Splunk view registry.
+    """Return ninja-owned dashboards from KV Store + filesystem.
 
-    **LIFE-08 source-of-truth inversion:** KV Store + filesystem (ninja-owned) are
-    the PRIMARY sources; the Splunk view registry is a READ-ONLY merge fallback for
-    legacy views deployed via `sudo cp`, `/dash:studio:deploy`, or hand-authored XML.
+    **Ninja-owned only (2026-04-23 scope change, quick task 260423-j35):**
+    The Splunk view registry is NO LONGER merged into the response. Only
+    rows with a KV Store record (source="kv") or a ninja-authored JSON
+    file under projects/*/dashboards/ (source="filesystem") are returned.
 
-    **LIFE-03 per-row source tagging:** every response row carries a `source` field
-    with value in `{"kv", "filesystem", "registry"}` so the UI filter toggle in
-    Plan 49-02 can hide/show registry-only rows client-side.
+    This INTENTIONALLY REVERSES Phase 49's "registry rows NEVER server-side
+    dropped" contract — see quick/260423-j35 for rationale. Users who need
+    to see every deployed Splunk view can use native Splunk navigation.
 
-    **PITFALLS.md §Pitfall 2:** NEVER server-side drop — every view currently
-    reachable on disk remains in the response regardless of whether it has a KV
-    record. Only the `_BUILTIN` set (genuine Splunk infra views) is filtered from
-    the registry block.
+    **LIFE-03 per-row source tagging:** every row still carries a `source`
+    field with value in {"kv", "filesystem"} so other consumers can
+    introspect origin.
 
-    **PITFALLS.md §Pitfall 4:** Splunk's view `updated` timestamp is the last
-    `_reload` mtime, NOT a creation date. Registry-only rows (no KV record) MUST
-    render `created_at: None`; the UI displays `—` for nulls.
+    **Phase 47 guard:** the in-memory backfill of `created_at`/`updated_at`
+    from `timestamp` for legacy KV records is preserved verbatim so the UI
+    shows stable first-seen dates immediately (persistence happens on next
+    `save_build` POST).
 
-    **Phase 47 guard:** the in-memory backfill of `created_at`/`updated_at` from
-    `timestamp` for legacy KV records is preserved verbatim so the UI shows stable
-    first-seen dates immediately (persistence happens on next `save_build` POST).
+    **Phase 48 guard:** the identity-collision 409 in `save_build` is
+    unaffected (this function only reads KV, never writes).
+
+    `include_deleted=True` surfaces soft-deleted rows for stats endpoints.
 
     Returns [] on error so the UI degrades gracefully.
     """
@@ -754,7 +756,6 @@ async def get_builds(request: Request, include_deleted: bool = False) -> list[di
     auth = (settings.splunk.username, settings.splunk.password)
 
     kv_records_raw: list[dict] = []   # raw KV Store records as fetched
-    registry_views: list[dict] = []   # raw registry entries as fetched (post _BUILTIN filter)
 
     async with httpx.AsyncClient(verify=False) as client:
         # ── Fetch KV Store records (primary ninja-owned source) ──────────────
@@ -791,66 +792,16 @@ async def get_builds(request: Request, include_deleted: bool = False) -> list[di
         except Exception:
             pass
 
-        # ── Fetch Splunk view registry (read-only merge fallback) ────────────
-        try:
-            resp = await client.get(
-                f"{base}/servicesNS/nobody/Splunk_Ninja/data/ui/views",
-                auth=auth,
-                params={
-                    "output_mode": "json",
-                    "count": "200",
-                    "search": "isDashboard=1 AND isVisible=1",
-                },
-                timeout=10.0,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                # Built-in views to exclude (Splunk infrastructure, not user dashboards).
-                # NOTE: `control_plane` is INTENTIONALLY NOT in this set — it is a real
-                # user dashboard (ROADMAP SC 1 regression guard for legacy-view visibility).
-                _BUILTIN = {
-                    "_admin", "alert", "alerts", "analysis_workspace",
-                    "analytics_workspace", "charting", "configuration",
-                    "dashboard", "dashboards",
-                    "data_model_editor", "data_model_explorer",
-                    "data_model_manager", "data_models", "dataset",
-                    "datasets", "dm-home", "field_extractor",
-                    "flashtimeline", "inputs", "job_management",
-                    "job_manager", "mod_setup", "pivot", "report",
-                    "report_builder_define_data", "report_builder_display",
-                    "report_builder_format_report", "report_builder_print",
-                    "reports", "search", "show_source", "status",
-                    "splunk_archiver_dashboard", "tab_apm_dashboard",
-                    "tab_app_inspect_monitor", "tab_home", "tab_main_flow",
-                    "tab_modular_alert", "table", "triggered_alerts",
-                    "scheduled_export_dashboard",
-                }
-                for entry in data.get("entry", []):
-                    name = entry.get("name", "")
-                    content = entry.get("content", {})
-                    updated = entry.get("updated", "")
-                    root_node = content.get("rootNode", "")
-                    if root_node != "dashboard" or name in _BUILTIN:
-                        continue
-                    registry_views.append({
-                        "name": name,
-                        "updated": updated,
-                        "label": content.get("label", name),
-                    })
-        except Exception:
-            pass
-
-    # ── LIFE-03 / LIFE-08 source determination: kv > filesystem > registry ──
-    # Build the view_name keyspace across all three sources, resolving priority
-    # kv > filesystem > registry. Every row is tagged with a `source` value so
-    # the UI can filter client-side (Plan 49-02). PITFALLS.md §Pitfall 2:
-    # registry rows are NEVER server-side-dropped — the client toggles visibility.
+    # ── LIFE-03 source determination: kv > filesystem ──
+    # Build the view_name keyspace across ninja-owned sources. Every row is tagged
+    # with a `source` value in {"kv", "filesystem"} so downstream consumers can
+    # introspect origin. Quick task 260423-j35 removed the registry merge —
+    # Splunk view registry is NO LONGER server-side merged. See function
+    # docstring for rationale.
 
     manager: WorkflowSessionManager = request.app.state.session_manager
     project_root = pathlib.Path(manager._project_root)
     projects_dir = project_root / "projects"
-
-    splunk_view_names = {v["name"] for v in registry_views}
 
     seen_view_names: set[str] = set()
     results: list[dict] = []
@@ -913,7 +864,8 @@ async def get_builds(request: Request, include_deleted: bool = False) -> list[di
             "duration_ms": kv.get("duration_ms"),
             "model": kv.get("model"),
             "hash_id": kv.get("hash_id", ""),
-            "needs_deploy": view_name not in splunk_view_names,
+            # needs_deploy no longer computable (registry fetch removed per quick 260423-j35); frontend does not consume this field.
+            "needs_deploy": False,
             "source": "kv",   # ← LIFE-03
         })
 
@@ -962,59 +914,11 @@ async def get_builds(request: Request, include_deleted: bool = False) -> list[di
                     "duration_ms": None,
                     "model": None,
                     "hash_id": "",
-                    "needs_deploy": stem not in splunk_view_names,
+                    "needs_deploy": False,
                     "source": "filesystem",   # ← LIFE-03
                 })
 
-    # ── Step C: Splunk view registry as read-only fallback (source="registry") ──
-    # Legacy views deployed via sudo cp, /dash:studio:deploy, or manually-authored XML.
-    # PITFALLS.md §Pitfall 2: these MUST remain visible in the response. UI client-side
-    # filter hides them by default (Plan 49-02). The ONLY valid skip in this loop is
-    # the seen_view_names dedup (higher-priority source already emitted the row).
-    for view in registry_views:
-        name = view["name"]
-        if name in seen_view_names:
-            continue
-        seen_view_names.add(name)
-
-        parts = name.split("--")
-        reg_theme = parts[1] if len(parts) >= 2 else ""
-        reg_version = "1"
-        if len(parts) >= 3:
-            v_match = re.match(r"v(\d+)", parts[2])
-            if v_match:
-                reg_version = v_match.group(1)
-
-        results.append({
-            "dashboard_name": parts[0] if parts else name,
-            "view_name": name,
-            "version": reg_version,
-            "theme": reg_theme,
-            # Do NOT use view.get("updated") — that's Splunk's _reload mtime (Pitfall 4)
-            "timestamp": "",
-            # LIFE-03 + Pitfall 4: registry-only row has no KV record. created_at MUST
-            # be null. The UI renders "—" for null (Plan 49-02). NEVER substitute
-            # view.updated as a creation date.
-            "created_at": None,
-            "updated_at": None,
-            "project": "",
-            "prompt_summary": "",
-            "final_prompt": "",
-            "file_path": "",
-            "splunk_app_target": "Splunk_Ninja",
-            "splunk_url": f"/en-US/app/Splunk_Ninja/{name}",
-            "input_tokens": None,
-            "output_tokens": None,
-            "cost_usd": None,
-            "duration_ms": None,
-            "model": None,
-            "hash_id": "",
-            "needs_deploy": False,
-            "source": "registry",   # ← LIFE-03
-        })
-
-    # Sort by created_at (LIFE-01) with timestamp as fallback for legacy rows; registry
-    # rows (created_at=None, timestamp="") sort to the end deterministically.
+    # Sort by created_at (LIFE-01) with timestamp as fallback for legacy KV rows.
     results.sort(
         key=lambda r: (r.get("created_at") or r.get("timestamp") or ""),
         reverse=True,
