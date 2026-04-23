@@ -140,7 +140,7 @@
 **Milestone Goal:** Rebuild the dashboard build list around a ninja-owned lifecycle (persisted creation dates, hash-prefixed naming, ninja-only filter, push-only from UI) and complete the v3.3 carryover (project creation from UI, create-form enhancements, build-time polish).
 
 - [x] **Phase 47: Lifecycle Data-Shape Foundation** — Add `created_at` / `updated_at` persistence and the upsert read-modify-write guard so rebuild dates never reset (completed 2026-04-23)
-- [ ] **Phase 48: Hash-Prefixed Deterministic Naming** — Wire 8-char content-addressed hash into view filenames with a pre-write collision check
+- [x] **Phase 48: Hash-Prefixed Deterministic Naming** — Wire 8-char content-addressed hash into view filenames with a pre-write collision check (completed 2026-04-23)
 - [ ] **Phase 49: Build List Source-of-Truth Inversion** — Flip `/ui/builds` to KV+filesystem primary; registry read-only with `source` field; UI toggle filters ninja-only
 - [ ] **Phase 50: Push-Only Deploy (Delete `_startup_sync` XML loop)** — Remove cold-boot XML backfill; `_auto_deploy_to_splunk` is sole XML writer; lookup CSV deploy preserved
 - [ ] **Phase 51: Cost Column + POST /ui/projects** — Add cost column to the builds table with null-sentinel; add sanitized `POST /ui/projects` endpoint
@@ -284,8 +284,8 @@ Plans:
   - `.planning/research/PITFALLS.md` §Pitfall 1 (collision on 8-char SHA256)
 **Plans**: 2 plans
 Plans:
-- [ ] 48-01-PLAN.md — Gateway: content-addressed `_generate_build_hash`, 4-segment `_FILE_PATH_RE`, server-side hash injection in `/ui/run`, identity-collision 409 in `save_build`
-- [ ] 48-02-PLAN.md — Agent prompt threading: `create.md` accepts `--hash <hash8>` verbatim, composes 4-segment `DASHBOARD_NAME`, keeps display label clean
+- [x] 48-01-PLAN.md — Gateway: content-addressed `_generate_build_hash`, 4-segment `_FILE_PATH_RE`, server-side hash injection in `/ui/run`, identity-collision 409 in `save_build`
+- [x] 48-02-PLAN.md — Agent prompt threading: `create.md` accepts `--hash <hash8>` verbatim, composes 4-segment `DASHBOARD_NAME`, keeps display label clean
 **UI hint**: no
 
 ### Phase 49: Build List Source-of-Truth Inversion
@@ -444,7 +444,7 @@ Plans:
 | 45. Create Form Enhancements | v3.3 | 0/0 | Superseded by v3.4 | - |
 | 46. Build-time UI Polish | v3.3 | 0/0 | Superseded by v3.4 | - |
 | 47. Lifecycle Data-Shape Foundation | v3.4 | 2/2 | Complete    | 2026-04-23 |
-| 48. Hash-Prefixed Deterministic Naming | v3.4 | 0/0 | Not started | - |
+| 48. Hash-Prefixed Deterministic Naming | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 49. Build List Source-of-Truth Inversion | v3.4 | 0/0 | Not started | - |
 | 50. Push-Only Deploy | v3.4 | 0/0 | Not started | - |
 | 51. Cost Column + POST /ui/projects | v3.4 | 0/0 | Not started | - |
