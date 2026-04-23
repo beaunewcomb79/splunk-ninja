@@ -141,7 +141,7 @@
 
 - [x] **Phase 47: Lifecycle Data-Shape Foundation** — Add `created_at` / `updated_at` persistence and the upsert read-modify-write guard so rebuild dates never reset (completed 2026-04-23)
 - [x] **Phase 48: Hash-Prefixed Deterministic Naming** — Wire 8-char content-addressed hash into view filenames with a pre-write collision check (completed 2026-04-23)
-- [ ] **Phase 49: Build List Source-of-Truth Inversion** — Flip `/ui/builds` to KV+filesystem primary; registry read-only with `source` field; UI toggle filters ninja-only
+- [x] **Phase 49: Build List Source-of-Truth Inversion** — Flip `/ui/builds` to KV+filesystem primary; registry read-only with `source` field; UI toggle filters ninja-only (completed 2026-04-23)
 - [ ] **Phase 50: Push-Only Deploy (Delete `_startup_sync` XML loop)** — Remove cold-boot XML backfill; `_auto_deploy_to_splunk` is sole XML writer; lookup CSV deploy preserved
 - [ ] **Phase 51: Cost Column + POST /ui/projects** — Add cost column to the builds table with null-sentinel; add sanitized `POST /ui/projects` endpoint
 - [ ] **Phase 52: Create Form + UI Polish** — Dashboard name input, `--theme none` propagation, project auto-refresh + auto-select + close-on-select, portal-rendered centered question modal, refined chat-bubble collision avoidance
@@ -312,8 +312,8 @@ Plans:
   - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildsSection.tsx` — filter toggle
 **Plans**: 2 plans
 Plans:
-- [ ] 49-01-PLAN.md — Backend: rewrite `get_builds` with KV+filesystem primary, registry read-only merge, `source` tag per row; remove `control_plane` from `_BUILTIN`; preserve Phase 47 backfill + Phase 48 collision 409; add unit test coverage for source tagging and no-registry-drop contract
-- [ ] 49-02-PLAN.md — Frontend: extend `BuildRecord` with `source?: 'kv' | 'filesystem' | 'registry'`; add segmented filter toggle (default `ninja`), first-load banner, source-aware Date column (`—` for registry/no-KV rows), filter-aware empty-state copy; preserve Phase 43 `bumpBuildListVersion` contract byte-identical
+- [x] 49-01-PLAN.md — Backend: rewrite `get_builds` with KV+filesystem primary, registry read-only merge, `source` tag per row; remove `control_plane` from `_BUILTIN`; preserve Phase 47 backfill + Phase 48 collision 409; add unit test coverage for source tagging and no-registry-drop contract
+- [x] 49-02-PLAN.md — Frontend: extend `BuildRecord` with `source?: 'kv' | 'filesystem' | 'registry'`; add segmented filter toggle (default `ninja`), first-load banner, source-aware Date column (`—` for registry/no-KV rows), filter-aware empty-state copy; preserve Phase 43 `bumpBuildListVersion` contract byte-identical
 **UI hint**: yes
 
 ### Phase 50: Push-Only Deploy (Delete `_startup_sync` XML Loop)
@@ -448,7 +448,7 @@ Plans:
 | 46. Build-time UI Polish | v3.3 | 0/0 | Superseded by v3.4 | - |
 | 47. Lifecycle Data-Shape Foundation | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 48. Hash-Prefixed Deterministic Naming | v3.4 | 2/2 | Complete    | 2026-04-23 |
-| 49. Build List Source-of-Truth Inversion | v3.4 | 0/0 | Not started | - |
+| 49. Build List Source-of-Truth Inversion | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 50. Push-Only Deploy | v3.4 | 0/0 | Not started | - |
 | 51. Cost Column + POST /ui/projects | v3.4 | 0/0 | Not started | - |
 | 52. Create Form + UI Polish | v3.4 | 0/0 | Not started | - |
