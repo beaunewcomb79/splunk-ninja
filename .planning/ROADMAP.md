@@ -358,7 +358,10 @@ Plans:
   - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildsSection.tsx` — sort framework
   - `apps_source/Splunk_Ninja/ui-src/src/components/dashboard/BuildDetailPopup.tsx:43-46` — existing `formatCost` helper (extract to `lib/format.ts` or inline)
   - `agent-gateway/src/ui/router.py` — add `POST /ui/projects` handler
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 51-01-PLAN.md — Backend: POST /ui/projects endpoint with Pydantic name validation, path-traversal hardening (regex + is_relative_to), 4-subdir scaffold, 409 on existing, _verify_ui_token dep; parametrized pytest covering all adversarial inputs (PROJ-01, SC 3/4/5/6)
+- [ ] 51-02-PLAN.md — Frontend: extract formatCost to lib/format.ts; add sortable Cost column in BuildsSection between Date and Project; 3-way null-aware comparator placing nulls at end in both directions (LIFE-06, SC 1/2)
 **UI hint**: yes
 
 ### Phase 52: Create Form + UI Polish
