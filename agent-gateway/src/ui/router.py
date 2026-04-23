@@ -1659,7 +1659,7 @@ async def import_dashboard(body: ImportDashboardRequest, request: Request) -> di
         raise HTTPException(status_code=400, detail={"error": "invalid_source_app"})
     if not _re.match(r"^[a-zA-Z0-9_\-]{1,200}$", body.view_name):
         raise HTTPException(status_code=400, detail={"error": "invalid_view_name"})
-    if not _re.match(r"^[a-z][a-z0-9-]{0,99}$", body.project):
+    if not _re.match(r"^[a-zA-Z0-9][a-zA-Z0-9_\-]{0,99}$", body.project):
         raise HTTPException(status_code=400, detail={"error": "invalid_project"})
 
     # ── Ensure project exists ──
