@@ -31,6 +31,11 @@ REQUIRED_TOP_KEYS = {"dataSources", "visualizations", "inputs", "defaults", "lay
 VALID_DS_TYPES = {"ds.search", "ds.chain", "ds.savedSearch"}
 VALID_LAYOUT_TYPES = {"grid", "absolute"}
 
+# Splunk Web rejects data source `name` values outside this charset when opening
+# the dashboard in the Dashboard Studio editor. Allowed: letters, numbers, spaces,
+# underscores, dashes, periods.
+DS_NAME_PATTERN = re.compile(r'^[A-Za-z0-9 _.-]+$')
+
 # All valid visualization types in Dashboard Studio v1.20.5
 VALID_VIZ_TYPES = {
     "splunk.singlevalue",
@@ -194,6 +199,18 @@ def validate_dashboard(filepath):
             ref = ds_def.get("options", {}).get("ref")
             if not ref:
                 errors.append(f"SavedSearch DataSource '{ds_id}' missing 'options.ref'")
+
+        # Dashboard Studio editor charset: letters, numbers, spaces, underscores,
+        # dashes, periods. Other characters (`:`, `|`, `()`, `/`, `?`, `*`, quotes,
+        # `#`, `&`) cause Splunk Web to throw a modal error when opening the dashboard
+        # in the Studio editor. `name` is optional — skip if absent or empty.
+        ds_name = ds_def.get("name")
+        if ds_name and not DS_NAME_PATTERN.match(ds_name):
+            errors.append(
+                f"DataSource '{ds_id}' has invalid characters in name "
+                f"'{ds_name}' — only letters, numbers, spaces, underscores, dashes, "
+                f"and periods are allowed (Splunk Studio editor rejects others)"
+            )
 
     # Check for circular chain references
     def detect_chain_cycle(ds_id, visited=None):
@@ -584,6 +601,7 @@ def main():
         print("  - Valid visualization types (splunk.line, splunk.table, etc.)")
         print("  - Valid input types (input.dropdown, input.timerange, etc.)")
         print("  - Valid data source types (ds.search, ds.chain, ds.savedSearch)")
+        print("  - Data source 'name' charset (letters, digits, spaces, _ . -)")
         print("  - Cross-references: viz→dataSource, input→dataSource, layout→viz/input")
         print("  - Chain data source parent references and circular chain detection")
         print("  - Layout tab→layoutDefinition references")
