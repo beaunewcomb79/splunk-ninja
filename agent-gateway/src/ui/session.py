@@ -161,26 +161,43 @@ SCRIPT_TO_STEP: dict[str, str] = {
     "deploy_dashboard":    "Deploy",
 }
 
-# Regex to extract dashboard file paths from agent result text
-# Matches both old format (name--theme--v1.json) and new hash format (name--theme--v1--a3f8b2c1.json)
+# Regex to extract dashboard file paths from agent result text.
+# Matches both legacy 3-segment format (name--theme--v1.json) and the new
+# hash-prefixed 4-segment format (name--theme--v1--a3f8b2c1.json). Both
+# coexist because the UI's parseDashboardPath helper already handles either
+# shape (apps_source/.../lib/splunk.ts:160-189). The character class `[^\s]+`
+# is intentionally permissive — it spans `--` segments without truncation.
 _FILE_PATH_RE = re.compile(r"projects/[^\s]+/dashboards/[^\s]+\.(?:json|xml)")
 
 
-def _generate_build_hash(dashboard_name: str, theme: str, timestamp: float) -> str:
-    """Generate an 8-char SHA256 hash for dashboard filename uniqueness (BLD-02).
+def _generate_build_hash(dashboard_name: str, theme: str, project: str) -> str:
+    """Generate a content-addressed 8-char SHA256 hash for dashboard filename uniqueness (LIFE-04).
 
-    Hash is derived from dashboard_name + theme + timestamp to ensure
-    each build gets a unique suffix even if name and theme repeat.
+    Inputs form a stable identity triple — rebuilding the same dashboard produces
+    the same hash, enabling clean `created_at` inheritance across rebuilds (Phase 47
+    save_build read-modify-write guard relies on this determinism).
+
+    Pipe separator ("|") is used instead of ":" so slug collisions cannot happen:
+    e.g. ("foo-bar", "baz", "p") and ("foo", "bar-baz", "p") hash to different values.
+
+    Empty `project` is coerced to "default" so the wizard's "no project" path is
+    still deterministic.
 
     Args:
         dashboard_name: Base name of the dashboard (e.g., "splunk-usage-stats").
-        theme:          Theme name (e.g., "ocean-glass") or empty string.
-        timestamp:      Unix timestamp of the build start.
+        theme:          Theme name (e.g., "ocean-glass") or empty string ("none" sentinel allowed).
+        project:        Ninja project / workspace name. Empty string → "default".
 
     Returns:
-        8-character lowercase hex string (first 8 chars of SHA256).
+        8-character lowercase hex string (first 8 chars of SHA256(name|theme|project)).
+
+    See:
+        PITFALLS.md §Pitfall 1 — 8-char collision birthday bound ~65k; save_build
+        collision check (Task 3) is the safety net when identity differs.
+        PITFALLS.md Anti-Pattern 1 — MUST be called server-side, never in browser.
     """
-    raw = f"{dashboard_name}:{theme}:{timestamp}"
+    coerced_project = project or "default"
+    raw = f"{dashboard_name}|{theme}|{coerced_project}"
     return hashlib.sha256(raw.encode()).hexdigest()[:8]
 
 
