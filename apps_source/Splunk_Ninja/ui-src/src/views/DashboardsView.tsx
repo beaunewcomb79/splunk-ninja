@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, PlusCircle } from 'lucide-react'
+import { ArrowLeft, PlusCircle, Download } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useInterviewStore } from '@/stores/interviewStore'
@@ -9,6 +9,7 @@ import { useThemeList } from '@/hooks/useThemeList'
 import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
+import { ImportDashboardModal } from '@/components/dashboard/ImportDashboardModal'
 import { getCommandForm } from '@/components/dashboard/forms'
 // LogPanel moved to LogsView — agent log is on the Logs page now
 import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
@@ -45,6 +46,9 @@ export function DashboardsView() {
   // Abort dialog state
   const [abortDialogOpen, setAbortDialogOpen] = useState(false)
 
+  // Import Dashboard modal state (quick task 260423 — Import from Splunk App)
+  const [showImportModal, setShowImportModal] = useState(false)
+
   // AbortController ref for in-flight interview fetch (INT-10)
   const abortControllerRef = useRef<AbortController | null>(null)
 
@@ -64,6 +68,7 @@ export function DashboardsView() {
     errorMessage,
     sessionStartedAt,
     argumentInput,
+    projectList,
     setCommands,
     setProjectList,
     setIndexList,
@@ -356,21 +361,40 @@ export function DashboardsView() {
             animate="animate"
             exit="exit"
           >
-            <button
-              type="button"
-              onClick={() => {
-                const createCmd = commands.find((c) => c.name === 'dash:studio:create')
-                if (createCmd) {
-                  setSelectedCommand(createCmd)
-                  setPageState('form')
-                }
-              }}
-              className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg bg-accent text-accent-foreground text-[14px] font-semibold hover:opacity-90 transition-opacity"
-            >
-              <PlusCircle size={18} />
-              Create Dashboard
-            </button>
+            <div className="flex items-center gap-[8px]">
+              <button
+                type="button"
+                onClick={() => {
+                  const createCmd = commands.find((c) => c.name === 'dash:studio:create')
+                  if (createCmd) {
+                    setSelectedCommand(createCmd)
+                    setPageState('form')
+                  }
+                }}
+                className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg bg-accent text-accent-foreground text-[14px] font-semibold hover:opacity-90 transition-opacity"
+              >
+                <PlusCircle size={18} />
+                Create Dashboard
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(true)}
+                className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-border bg-transparent text-foreground text-[14px] font-semibold hover:bg-white/[0.06] transition-colors"
+              >
+                <Download size={18} />
+                Import Dashboard from Splunk App
+              </button>
+            </div>
           </motion.div>
+        )}
+
+        {showImportModal && (
+          <ImportDashboardModal
+            gatewayUrl={gatewayUrl}
+            authToken={authToken}
+            projects={projectList.map((name) => ({ name }))}
+            onClose={() => setShowImportModal(false)}
+          />
         )}
 
         {(pageState === 'form' || pageState === 'interviewing' || pageState === 'running') && selectedCommand && (() => {

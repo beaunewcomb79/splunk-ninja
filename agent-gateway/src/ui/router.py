@@ -1411,6 +1411,330 @@ async def create_project(body: CreateProjectRequest, request: Request) -> dict:
     }
 
 
+# ── Dashboard import endpoints (quick task 260423) ────────────────────────
+
+class ImportDashboardRequest(BaseModel):
+    """Body for POST /ui/import-dashboard — copy a Splunk view into a ninja project."""
+
+    source_app: str         # Splunk app the view lives in, e.g. "search"
+    view_name: str          # Splunk view name (the stem, not the display label)
+    project: str            # destination ninja project (must exist in projects/)
+
+
+@ui_router.get("/apps", dependencies=[Depends(_verify_ui_token)])
+async def list_splunk_apps(request: Request) -> list[dict]:
+    """List visible Splunk apps with dashboard counts for the import modal.
+
+    Returns rows like ``{name, label, dashboard_count}``. Filters out
+    disabled or non-visible apps plus ``Splunk_Ninja`` itself (importing
+    from ninja into ninja is a no-op). Sorts by label for display.
+    """
+    settings = get_settings()
+    base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+    auth = (settings.splunk.username, settings.splunk.password)
+
+    apps: list[dict] = []
+    async with httpx.AsyncClient(verify=False) as client:
+        try:
+            resp = await client.get(
+                f"{base}/services/apps/local",
+                auth=auth,
+                params={"output_mode": "json", "count": "200"},
+                timeout=10.0,
+            )
+            resp.raise_for_status()
+            for entry in resp.json().get("entry", []):
+                name = entry.get("name", "")
+                content = entry.get("content", {}) or {}
+                if not name or name == "Splunk_Ninja":
+                    continue
+                if content.get("disabled") or not content.get("visible", True):
+                    continue
+                apps.append({
+                    "name": name,
+                    "label": content.get("label", name),
+                })
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"apps fetch failed: {exc}") from exc
+
+        # Count dashboards per app in parallel
+        async def count_views(app_name: str) -> int:
+            try:
+                r = await client.get(
+                    f"{base}/servicesNS/nobody/{app_name}/data/ui/views",
+                    auth=auth,
+                    params={
+                        "output_mode": "json",
+                        "count": "500",
+                        "search": "isDashboard=1 AND isVisible=1",
+                    },
+                    timeout=10.0,
+                )
+                if r.status_code != 200:
+                    return 0
+                # Exclude built-in infra views the same way get_builds did pre-j35
+                _BUILTIN = {
+                    "_admin", "alert", "alerts", "analysis_workspace",
+                    "analytics_workspace", "charting", "configuration",
+                    "dashboard", "dashboards", "data_model_editor",
+                    "data_model_explorer", "data_model_manager", "data_models",
+                    "dataset", "datasets", "dm-home", "field_extractor",
+                    "flashtimeline", "inputs", "job_management", "job_manager",
+                    "mod_setup", "pivot", "report", "reports", "search",
+                    "show_source", "status", "triggered_alerts",
+                }
+                n = 0
+                for e in r.json().get("entry", []):
+                    nm = e.get("name", "")
+                    c = e.get("content", {}) or {}
+                    if c.get("rootNode") == "dashboard" and nm not in _BUILTIN:
+                        n += 1
+                return n
+            except Exception:
+                return 0
+
+        counts = await asyncio.gather(*(count_views(a["name"]) for a in apps))
+        for a, c in zip(apps, counts):
+            a["dashboard_count"] = c
+
+    # Only return apps that actually have dashboards, sorted by label
+    apps = [a for a in apps if a["dashboard_count"] > 0]
+    apps.sort(key=lambda a: a["label"].lower())
+    return apps
+
+
+@ui_router.get("/apps/{app_name}/views", dependencies=[Depends(_verify_ui_token)])
+async def list_splunk_app_views(app_name: str, request: Request) -> list[dict]:
+    """List importable dashboards in a given Splunk app.
+
+    Returns rows like ``{name, label, rootNode}``. Filters to visible dashboards
+    and excludes built-in Splunk infrastructure views.
+    """
+    settings = get_settings()
+    base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+    auth = (settings.splunk.username, settings.splunk.password)
+
+    _BUILTIN = {
+        "_admin", "alert", "alerts", "analysis_workspace", "analytics_workspace",
+        "charting", "configuration", "dashboard", "dashboards",
+        "data_model_editor", "data_model_explorer", "data_model_manager",
+        "data_models", "dataset", "datasets", "dm-home", "field_extractor",
+        "flashtimeline", "inputs", "job_management", "job_manager", "mod_setup",
+        "pivot", "report", "reports", "search", "show_source", "status",
+        "triggered_alerts",
+    }
+
+    async with httpx.AsyncClient(verify=False) as client:
+        try:
+            r = await client.get(
+                f"{base}/servicesNS/nobody/{app_name}/data/ui/views",
+                auth=auth,
+                params={
+                    "output_mode": "json",
+                    "count": "500",
+                    "search": "isDashboard=1 AND isVisible=1",
+                },
+                timeout=10.0,
+            )
+            if r.status_code == 404:
+                raise HTTPException(status_code=404, detail=f"app not found: {app_name}")
+            r.raise_for_status()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"views fetch failed: {exc}") from exc
+
+    views: list[dict] = []
+    for entry in r.json().get("entry", []):
+        name = entry.get("name", "")
+        content = entry.get("content", {}) or {}
+        if not name or name in _BUILTIN:
+            continue
+        if content.get("rootNode") != "dashboard":
+            continue
+        views.append({
+            "name": name,
+            "label": content.get("label", name),
+        })
+    views.sort(key=lambda v: v["label"].lower())
+    return views
+
+
+@ui_router.post("/import-dashboard", dependencies=[Depends(_verify_ui_token)])
+async def import_dashboard(body: ImportDashboardRequest, request: Request) -> dict:
+    """Import a Splunk view into a ninja project (quick task 260423).
+
+    Copies the source view's XML from Splunk into
+    ``projects/<project>/dashboards/<view_name>--imported--v1--<hash8>.xml``
+    plus a Splunk_Ninja app deploy at
+    ``/opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views/<same-stem>.xml``
+    (root:splunk 644 + views _reload), and creates a KV Store record so the
+    dashboard shows up in the ninja builds list. Cost/tokens/duration are
+    null (this wasn't an agent build).
+
+    Hash is content-addressed per Phase 48:
+    ``sha256(view_name|source_app|project)[:8]``. Re-importing the same view
+    into the same project is idempotent (same hash → save_build UPDATE path
+    preserves created_at via the Phase 47 guard; XML is overwritten).
+
+    Project must already exist (use ``POST /ui/projects`` to scaffold a new
+    one first).
+    """
+    from datetime import datetime, timezone
+    import hashlib
+    import pathlib
+    import re as _re
+    import subprocess
+
+    settings = get_settings()
+    base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+    auth = (settings.splunk.username, settings.splunk.password)
+
+    # ── Validate inputs ──
+    if not _re.match(r"^[a-zA-Z0-9_\-]{1,100}$", body.source_app):
+        raise HTTPException(status_code=400, detail={"error": "invalid_source_app"})
+    if not _re.match(r"^[a-zA-Z0-9_\-]{1,200}$", body.view_name):
+        raise HTTPException(status_code=400, detail={"error": "invalid_view_name"})
+    if not _re.match(r"^[a-z][a-z0-9-]{0,99}$", body.project):
+        raise HTTPException(status_code=400, detail={"error": "invalid_project"})
+
+    # ── Ensure project exists ──
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    project_root = pathlib.Path(manager._project_root).resolve()
+    projects_root = (project_root / "projects").resolve()
+    project_dir = (projects_root / body.project).resolve()
+    dashboards_dir = project_dir / "dashboards"
+    if not project_dir.is_relative_to(projects_root):
+        raise HTTPException(status_code=400, detail={"error": "path_escape"})
+    if not dashboards_dir.is_dir():
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "project_not_found",
+                "message": (
+                    f"Project {body.project!r} has no dashboards/ directory. "
+                    f"Create the project first via POST /ui/projects."
+                ),
+            },
+        )
+
+    # ── Compute content-addressed hash (matches session._generate_build_hash shape) ──
+    hash_input = f"{body.view_name}|{body.source_app}|{body.project}"
+    hash_id = hashlib.sha256(hash_input.encode()).hexdigest()[:8]
+    view_stem = f"{body.view_name}--imported--v1--{hash_id}"
+    xml_path = dashboards_dir / f"{view_stem}.xml"
+
+    # ── Fetch source view XML ──
+    async with httpx.AsyncClient(verify=False) as client:
+        try:
+            r = await client.get(
+                f"{base}/servicesNS/nobody/{body.source_app}/data/ui/views/{body.view_name}",
+                auth=auth,
+                params={"output_mode": "json"},
+                timeout=15.0,
+            )
+            if r.status_code == 404:
+                raise HTTPException(
+                    status_code=404,
+                    detail={"error": "view_not_found", "app": body.source_app, "view": body.view_name},
+                )
+            r.raise_for_status()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"source view fetch failed: {exc}") from exc
+
+        entry = (r.json().get("entry") or [{}])[0]
+        eai_data = (entry.get("content", {}) or {}).get("eai:data", "")
+        if not eai_data:
+            raise HTTPException(
+                status_code=500,
+                detail={"error": "empty_view_xml", "app": body.source_app, "view": body.view_name},
+            )
+
+    # ── Write XML to project dashboards/ ──
+    try:
+        xml_path.write_text(eai_data, encoding="utf-8")
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"write projects XML failed: {exc}") from exc
+
+    # ── Deploy to Splunk_Ninja app (best-effort perm-repair + reload) ──
+    splunk_views_dir = pathlib.Path("/opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views")
+    splunk_target = splunk_views_dir / f"{view_stem}.xml"
+    deploy_ok = False
+    try:
+        subprocess.run(
+            ["sudo", "cp", str(xml_path), str(splunk_target)],
+            capture_output=True, timeout=10, check=True,
+        )
+        subprocess.run(
+            ["sudo", "chown", "root:splunk", str(splunk_target)],
+            capture_output=True, timeout=5,
+        )
+        subprocess.run(
+            ["sudo", "chmod", "644", str(splunk_target)],
+            capture_output=True, timeout=5,
+        )
+        deploy_ok = True
+    except Exception as exc:
+        # Non-fatal — the XML is still in projects/, user can deploy manually
+        pass
+
+    # Reload Splunk views registry so the imported dashboard is reachable
+    if deploy_ok:
+        try:
+            async with httpx.AsyncClient(verify=False) as client:
+                await client.post(
+                    f"{base}/servicesNS/nobody/Splunk_Ninja/data/ui/views/_reload",
+                    auth=auth, timeout=10.0,
+                )
+        except Exception:
+            pass
+
+    # ── Persist KV record via save_build pathway (keeps Phase 47/48 guards intact) ──
+    now_iso = datetime.now(timezone.utc).isoformat()
+    rec = BuildRecord(
+        hash_id=hash_id,
+        dashboard_name=body.view_name,
+        version="1",
+        theme="imported",
+        timestamp=now_iso,
+        created_at=now_iso,
+        updated_at=now_iso,
+        project=body.project,
+        prompt_summary=f"Imported from Splunk app: {body.source_app}",
+        final_prompt="",
+        file_path=f"projects/{body.project}/dashboards/{view_stem}.json",
+        splunk_app_target="Splunk_Ninja",
+    )
+    # The json sibling isn't produced for imports (there's no dash:studio:create
+    # output), but file_path still points at .json so the UI's parseDashboardPath
+    # produces a clean view_name. Store the .xml path as the actual on-disk artifact.
+
+    try:
+        await save_build(rec, request)
+    except HTTPException as exc:
+        # save_build may return 200 on INSERT/UPDATE, or 409 on identity
+        # collision. Re-import with same identity should take UPDATE path.
+        if exc.status_code == 409:
+            # Identity collision — this should not happen since hash is derived
+            # from (view_name, source_app, project) and save_build's identity
+            # check uses (dashboard_name, theme, project). The mismatch here is
+            # that our "theme=imported" differs from any existing hash's stored
+            # theme. Surface the conflict.
+            raise
+        raise
+
+    return {
+        "status": "imported",
+        "hash_id": hash_id,
+        "view_stem": view_stem,
+        "xml_path": str(xml_path),
+        "deploy_ok": deploy_ok,
+        "splunk_view_name": view_stem,
+    }
+
+
 @ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
 async def interview(body: InterviewRequest) -> InterviewResponse:
     """Run a single-turn AI interview to refine a dashboard prompt (INT-01).
