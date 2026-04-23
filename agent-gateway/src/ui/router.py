@@ -699,26 +699,68 @@ async def get_history(request: Request) -> list[dict]:
 
 @ui_router.get("/builds", dependencies=[Depends(_verify_ui_token)])
 async def get_builds(request: Request) -> list[dict]:
-    """Return all dashboards in the Splunk_Ninja app, enriched with KV Store metadata.
+    """Return all dashboards reachable on disk + in KV + in the Splunk view registry.
 
-    Primary source: Splunk view registry (data/ui/views) — the authoritative list
-    of every dashboard deployed to the app, regardless of how it was created.
-    Enrichment: KV Store ninja_dashboard_builds — adds prompt, tokens, cost, theme
-    metadata for dashboards built through Splunk Ninja workflows.
+    **LIFE-08 source-of-truth inversion:** KV Store + filesystem (ninja-owned) are
+    the PRIMARY sources; the Splunk view registry is a READ-ONLY merge fallback for
+    legacy views deployed via `sudo cp`, `/dash:studio:deploy`, or hand-authored XML.
+
+    **LIFE-03 per-row source tagging:** every response row carries a `source` field
+    with value in `{"kv", "filesystem", "registry"}` so the UI filter toggle in
+    Plan 49-02 can hide/show registry-only rows client-side.
+
+    **PITFALLS.md §Pitfall 2:** NEVER server-side drop — every view currently
+    reachable on disk remains in the response regardless of whether it has a KV
+    record. Only the `_BUILTIN` set (genuine Splunk infra views) is filtered from
+    the registry block.
+
+    **PITFALLS.md §Pitfall 4:** Splunk's view `updated` timestamp is the last
+    `_reload` mtime, NOT a creation date. Registry-only rows (no KV record) MUST
+    render `created_at: None`; the UI displays `—` for nulls.
+
+    **Phase 47 guard:** the in-memory backfill of `created_at`/`updated_at` from
+    `timestamp` for legacy KV records is preserved verbatim so the UI shows stable
+    first-seen dates immediately (persistence happens on next `save_build` POST).
 
     Returns [] on error so the UI degrades gracefully.
     """
+    import pathlib
     import re
 
     settings = get_settings()
     base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
     auth = (settings.splunk.username, settings.splunk.password)
 
-    views: list[dict] = []
-    kv_records: dict[str, dict] = {}  # keyed by dashboard_name for joining
+    kv_records_raw: list[dict] = []   # raw KV Store records as fetched
+    registry_views: list[dict] = []   # raw registry entries as fetched (post _BUILTIN filter)
 
     async with httpx.AsyncClient(verify=False) as client:
-        # 1. Query Splunk view registry — authoritative list
+        # ── Fetch KV Store records (primary ninja-owned source) ──────────────
+        try:
+            kv_url = f"{base}/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
+            resp = await client.get(
+                kv_url, auth=auth,
+                params={"output_mode": "json", "count": "500"},
+                timeout=10.0,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                records = data if isinstance(data, list) else []
+                for r in records:
+                    # ── In-memory backfill (Pitfall 3 recovery strategy) ──
+                    # Legacy records may have `timestamp` but no `created_at`.
+                    # Populate `created_at` from `timestamp` so the UI renders a stable
+                    # first-seen date immediately. Non-destructive — no write to KV here;
+                    # the next POST through save_build carries the value forward.
+                    if not r.get("created_at"):
+                        r["created_at"] = r.get("timestamp", "")
+                    if not r.get("updated_at"):
+                        r["updated_at"] = r.get("timestamp", "")
+                    kv_records_raw.append(r)
+        except Exception:
+            pass
+
+        # ── Fetch Splunk view registry (read-only merge fallback) ────────────
         try:
             resp = await client.get(
                 f"{base}/servicesNS/nobody/Splunk_Ninja/data/ui/views",
@@ -732,11 +774,13 @@ async def get_builds(request: Request) -> list[dict]:
             )
             if resp.status_code == 200:
                 data = resp.json()
-                # Built-in views to exclude (Splunk infrastructure, not user dashboards)
+                # Built-in views to exclude (Splunk infrastructure, not user dashboards).
+                # NOTE: `control_plane` is INTENTIONALLY NOT in this set — it is a real
+                # user dashboard (ROADMAP SC 1 regression guard for legacy-view visibility).
                 _BUILTIN = {
                     "_admin", "alert", "alerts", "analysis_workspace",
                     "analytics_workspace", "charting", "configuration",
-                    "control_plane", "dashboard", "dashboards",
+                    "dashboard", "dashboards",
                     "data_model_editor", "data_model_explorer",
                     "data_model_manager", "data_models", "dataset",
                     "datasets", "dm-home", "field_extractor",
@@ -754,87 +798,53 @@ async def get_builds(request: Request) -> list[dict]:
                     name = entry.get("name", "")
                     content = entry.get("content", {})
                     updated = entry.get("updated", "")
-                    # Only include Dashboard Studio dashboards, skip built-in views
                     root_node = content.get("rootNode", "")
                     if root_node != "dashboard" or name in _BUILTIN:
                         continue
-                    views.append({
-                        "dashboard_name": name,
-                        "splunk_url": f"/en-US/app/Splunk_Ninja/{name}",
+                    registry_views.append({
+                        "name": name,
                         "updated": updated,
                         "label": content.get("label", name),
                     })
         except Exception:
             pass
 
-        # 2. Query KV Store for enrichment metadata
-        try:
-            kv_url = f"{base}/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
-            resp = await client.get(
-                kv_url, auth=auth,
-                params={"output_mode": "json", "count": "500"},
-                timeout=10.0,
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                records = data if isinstance(data, list) else []
-                for r in records:
-                    # Index by dashboard_name for joining with views
-                    dn = r.get("dashboard_name", "")
-                    if dn:
-                        # ── In-memory backfill (Pitfall 3 recovery strategy) ──
-                        # Legacy records may have `timestamp` but no `created_at`.
-                        # Populate `created_at` from `timestamp` so the UI renders a stable
-                        # first-seen date immediately. Non-destructive — no write to KV here;
-                        # the next POST through save_build carries the value forward.
-                        if not r.get("created_at"):
-                            r["created_at"] = r.get("timestamp", "")
-                        if not r.get("updated_at"):
-                            r["updated_at"] = r.get("timestamp", "")
-                        # If multiple records for same name, keep the latest
-                        existing = kv_records.get(dn)
-                        if not existing or r.get("timestamp", "") > existing.get("timestamp", ""):
-                            kv_records[dn] = r
-        except Exception:
-            pass
+    # ── LIFE-03 / LIFE-08 source determination: kv > filesystem > registry ──
+    # Build the view_name keyspace across all three sources, resolving priority
+    # kv > filesystem > registry. Every row is tagged with a `source` value so
+    # the UI can filter client-side (Plan 49-02). PITFALLS.md §Pitfall 2:
+    # registry rows are NEVER server-side-dropped — the client toggles visibility.
 
-    # 3. Merge: views as primary, KV Store as enrichment
-    # Also scan filesystem for dashboards with JSON files but no deployed view
     manager: WorkflowSessionManager = request.app.state.session_manager
-    import pathlib
     project_root = pathlib.Path(manager._project_root)
     projects_dir = project_root / "projects"
 
-    # Build set of view names already in Splunk
-    deployed_names = {v["dashboard_name"] for v in views}
+    splunk_view_names = {v["name"] for v in registry_views}
 
-    # Add undeployed dashboards from filesystem (projects/*/dashboards/*.json)
-    if projects_dir.is_dir():
-        for proj_child in sorted(projects_dir.iterdir()):
-            dash_dir = proj_child / "dashboards"
-            if not dash_dir.is_dir():
-                continue
-            for json_file in sorted(dash_dir.glob("*.json")):
-                stem = json_file.stem
-                if stem not in deployed_names:
-                    views.append({
-                        "dashboard_name": stem,
-                        "splunk_url": f"/en-US/app/Splunk_Ninja/{stem}",
-                        "updated": "",
-                        "label": stem,
-                        "needs_deploy": True,
-                        "file_path": f"projects/{proj_child.name}/dashboards/{json_file.name}",
-                    })
-                    deployed_names.add(stem)
-
-    # 4. Enrich each view with KV Store metadata
+    seen_view_names: set[str] = set()
     results: list[dict] = []
-    for view in views:
-        name = view["dashboard_name"]
-        kv = kv_records.get(name, {})
 
-        # Parse name for theme/version if no KV record
-        parts = name.split("--")
+    # ── Step A: KV Store as primary (source="kv") ──────────────────────────────
+    # Every KV record is a ninja-built dashboard. Its view_name is derived from
+    # the file_path stem — matches frontend lib/splunk.ts:parseDashboardPath.
+    # Deduplicate by view_name; when two KV records alias the same view_name,
+    # keep the one with the latest timestamp so the newest identity wins.
+    kv_by_view: dict[str, dict] = {}
+    for kv_record in kv_records_raw:
+        fp = kv_record.get("file_path", "") or ""
+        view_name = pathlib.Path(fp).stem if fp else (kv_record.get("hash_id", "") or "")
+        if not view_name:
+            continue
+        prior = kv_by_view.get(view_name)
+        if not prior or kv_record.get("timestamp", "") > prior.get("timestamp", ""):
+            kv_by_view[view_name] = kv_record
+
+    for view_name, kv in kv_by_view.items():
+        if view_name in seen_view_names:
+            continue
+        seen_view_names.add(view_name)
+
+        parts = view_name.split("--")
         fallback_theme = parts[1] if len(parts) >= 2 else ""
         fallback_version = "1"
         if len(parts) >= 3:
@@ -842,11 +852,8 @@ async def get_builds(request: Request) -> list[dict]:
             if v_match:
                 fallback_version = v_match.group(1)
 
-        # Derive project from file_path (projects/<project>/...) so the Project
-        # column reflects the Ninja project context, not the Splunk deploy app.
-        # Fall back to "" when the path doesn't include a project segment.
         fallback_project = ""
-        fp = kv.get("file_path", view.get("file_path", ""))
+        fp = kv.get("file_path", "") or ""
         fp_parts = fp.split("/") if fp else []
         if "projects" in fp_parts:
             idx = fp_parts.index("projects")
@@ -854,14 +861,13 @@ async def get_builds(request: Request) -> list[dict]:
                 fallback_project = fp_parts[idx + 1]
 
         results.append({
-            "dashboard_name": parts[0] if parts else name,
-            "view_name": name,
+            "dashboard_name": parts[0] if parts else view_name,
+            "view_name": view_name,
             "version": kv.get("version", fallback_version),
             "theme": kv.get("theme", fallback_theme),
-            "timestamp": kv.get("timestamp", view.get("updated", "")),
+            "timestamp": kv.get("timestamp", ""),
             # LIFE-01 / LIFE-02: distinct created_at and updated_at fields.
             # KV rows: populated (with in-memory backfill from `timestamp` when legacy).
-            # Registry-only rows (no KV record): null — do NOT use view.updated per Pitfall 4.
             "created_at": kv.get("created_at") or None,
             "updated_at": kv.get("updated_at") or None,
             "project": kv.get("project") or fallback_project,
@@ -869,18 +875,119 @@ async def get_builds(request: Request) -> list[dict]:
             "final_prompt": kv.get("final_prompt", ""),
             "file_path": fp,
             "splunk_app_target": kv.get("splunk_app_target", "Splunk_Ninja"),
-            "splunk_url": view["splunk_url"],
+            "splunk_url": f"/en-US/app/Splunk_Ninja/{view_name}",
             "input_tokens": kv.get("input_tokens"),
             "output_tokens": kv.get("output_tokens"),
             "cost_usd": kv.get("cost_usd"),
             "duration_ms": kv.get("duration_ms"),
             "model": kv.get("model"),
             "hash_id": kv.get("hash_id", ""),
-            "needs_deploy": view.get("needs_deploy", False),
+            "needs_deploy": view_name not in splunk_view_names,
+            "source": "kv",   # ← LIFE-03
         })
 
-    # Sort by timestamp descending, undated last
-    results.sort(key=lambda r: r.get("timestamp") or "", reverse=True)
+    # ── Step B: Filesystem as secondary (source="filesystem") ──────────────────
+    # Catches ninja-built dashboards whose JSON file exists under projects/*/dashboards/
+    # but whose POST to save_build failed (network error, KV down, etc.). created_at
+    # is null — on next successful save_build the row is promoted to source="kv".
+    if projects_dir.is_dir():
+        for proj_child in sorted(projects_dir.iterdir()):
+            dash_dir = proj_child / "dashboards"
+            if not dash_dir.is_dir():
+                continue
+            for json_file in sorted(dash_dir.glob("*.json")):
+                stem = json_file.stem
+                if stem in seen_view_names:
+                    continue
+                seen_view_names.add(stem)
+
+                parts = stem.split("--")
+                fs_theme = parts[1] if len(parts) >= 2 else ""
+                fs_version = "1"
+                if len(parts) >= 3:
+                    v_match = re.match(r"v(\d+)", parts[2])
+                    if v_match:
+                        fs_version = v_match.group(1)
+
+                results.append({
+                    "dashboard_name": parts[0] if parts else stem,
+                    "view_name": stem,
+                    "version": fs_version,
+                    "theme": fs_theme,
+                    "timestamp": "",
+                    # LIFE-03 + Pitfall 4: no KV record → created_at/updated_at are null.
+                    # Do NOT fall back to file mtime or view.updated — UI renders "—".
+                    "created_at": None,
+                    "updated_at": None,
+                    "project": proj_child.name,
+                    "prompt_summary": "",
+                    "final_prompt": "",
+                    "file_path": f"projects/{proj_child.name}/dashboards/{json_file.name}",
+                    "splunk_app_target": "Splunk_Ninja",
+                    "splunk_url": f"/en-US/app/Splunk_Ninja/{stem}",
+                    "input_tokens": None,
+                    "output_tokens": None,
+                    "cost_usd": None,
+                    "duration_ms": None,
+                    "model": None,
+                    "hash_id": "",
+                    "needs_deploy": stem not in splunk_view_names,
+                    "source": "filesystem",   # ← LIFE-03
+                })
+
+    # ── Step C: Splunk view registry as read-only fallback (source="registry") ──
+    # Legacy views deployed via sudo cp, /dash:studio:deploy, or manually-authored XML.
+    # PITFALLS.md §Pitfall 2: these MUST remain visible in the response. UI client-side
+    # filter hides them by default (Plan 49-02). The ONLY valid skip in this loop is
+    # the seen_view_names dedup (higher-priority source already emitted the row).
+    for view in registry_views:
+        name = view["name"]
+        if name in seen_view_names:
+            continue
+        seen_view_names.add(name)
+
+        parts = name.split("--")
+        reg_theme = parts[1] if len(parts) >= 2 else ""
+        reg_version = "1"
+        if len(parts) >= 3:
+            v_match = re.match(r"v(\d+)", parts[2])
+            if v_match:
+                reg_version = v_match.group(1)
+
+        results.append({
+            "dashboard_name": parts[0] if parts else name,
+            "view_name": name,
+            "version": reg_version,
+            "theme": reg_theme,
+            # Do NOT use view.get("updated") — that's Splunk's _reload mtime (Pitfall 4)
+            "timestamp": "",
+            # LIFE-03 + Pitfall 4: registry-only row has no KV record. created_at MUST
+            # be null. The UI renders "—" for null (Plan 49-02). NEVER substitute
+            # view.updated as a creation date.
+            "created_at": None,
+            "updated_at": None,
+            "project": "",
+            "prompt_summary": "",
+            "final_prompt": "",
+            "file_path": "",
+            "splunk_app_target": "Splunk_Ninja",
+            "splunk_url": f"/en-US/app/Splunk_Ninja/{name}",
+            "input_tokens": None,
+            "output_tokens": None,
+            "cost_usd": None,
+            "duration_ms": None,
+            "model": None,
+            "hash_id": "",
+            "needs_deploy": False,
+            "source": "registry",   # ← LIFE-03
+        })
+
+    # Sort by created_at (LIFE-01) with timestamp as fallback for legacy rows; registry
+    # rows (created_at=None, timestamp="") sort to the end deterministically.
+    results.sort(
+        key=lambda r: (r.get("created_at") or r.get("timestamp") or ""),
+        reverse=True,
+    )
     return results
 
 
