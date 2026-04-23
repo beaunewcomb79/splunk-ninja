@@ -12,6 +12,7 @@ Provides:
   POST /ui/cancel/{session_id}       — cancel a running session with SIGTERM
   POST /ui/deploy                    — deploy a dashboard JSON/XML to Splunk REST API
   POST /ui/sync                     — sync dashboards to Splunk_Ninja app
+  POST /ui/projects                  — create a new project workspace (scaffold dashboards/, themes/, lookups/, plans/)
   GET  /ui/history                   — run history from Splunk KV Store
 
 Auth: mirrors the verify_token pattern from main.py without importing from it
@@ -195,6 +196,23 @@ class SyncRequest(BaseModel):
     """Body for POST /ui/sync — sync dashboards to Splunk."""
 
     dashboards: list[SyncDashboard]
+
+
+class CreateProjectRequest(BaseModel):
+    """Body for POST /ui/projects — create a new project workspace (PROJ-01).
+
+    The ``name`` must be a lowercase-kebab slug, start with a letter, and be
+    at most 100 chars total. Path traversal is rejected at the regex layer
+    plus at a ``Path.resolve().is_relative_to()`` ancestry check in the handler
+    (PITFALLS.md §Pitfall 8 defense in depth).
+
+    Note: no ``@field_validator`` — Pydantic v2 validation errors return HTTP
+    422 from FastAPI by default, and ROADMAP SC 4 requires HTTP 400. Name
+    validation is therefore performed inside the handler with an explicit
+    ``HTTPException(status_code=400, ...)``.
+    """
+
+    name: str
 
 
 # ── Endpoints ────────────────────────────────────────────────────────────────
@@ -1160,6 +1178,132 @@ async def save_build(body: BuildRecord, request: Request) -> dict:
             detail=f"KV Store write failed: {exc}",
         ) from exc
 
+
+
+@ui_router.post("/projects", dependencies=[Depends(_verify_ui_token)])
+async def create_project(body: CreateProjectRequest, request: Request) -> dict:
+    """Create a new project workspace on the gateway host (PROJ-01).
+
+    Scaffolds the four canonical subdirectories under
+    ``<project_root>/projects/<name>/``::
+
+        dashboards/   themes/   lookups/   plans/
+
+    All four directories exist on disk **before** this function returns 200.
+
+    **Name validation (PITFALLS.md §Pitfall 8)**: rejects any input that does
+    not match the regex ``^[a-z][a-z0-9-]{0,99}$`` with HTTP 400 — kebab-case
+    only, starts with a letter, max 100 chars. NEVER 500, NEVER silent mkdir
+    outside the projects root. Adversarial inputs enumerated by ROADMAP SC 4
+    (``../foo``, ``/etc/passwd``, ``foo/../bar``, ``""``, ``"a" * 1000``,
+    ``foo$bar``, ``foo bar``, ``Foo``) all return HTTP 400.
+
+    **Path-traversal defense in depth**: after the regex gate, the resolved
+    target path is checked with
+    ``Path.resolve().is_relative_to(<projects_root>.resolve())`` before any
+    mkdir call, so even if a regex bypass is discovered, the file system escape
+    is still blocked (belt-and-suspenders per PITFALLS.md §Pitfall 8 —
+    ``startswith`` on strings is defeatable by symlinks and shared prefixes;
+    ``Path.resolve().is_relative_to()`` canonicalizes first, then checks true
+    ancestry).
+
+    **409 collision**: if ``projects/<name>/`` already exists AND is non-empty,
+    returns 409 to avoid quietly merging into an existing workspace. An empty
+    leftover directory from a prior failed attempt is safe to reuse (200).
+
+    **mode=0o775**: the default umask (often 0o022) gives 0755, which blocks
+    the group write that subsequent builds may need. Explicit mode makes the
+    behavior deterministic.
+
+    Raises:
+        400: name fails regex validation or resolves outside projects root.
+        409: target directory already exists with at least one child.
+        500: filesystem mkdir or post-mkdir verification failed.
+    """
+    import pathlib
+    import re
+
+    # ── Step 1: strict name regex (belt) ──
+    # ^[a-z][a-z0-9-]{0,99}$ — start with lowercase letter, allow lowercase
+    # letters/digits/hyphens, total length 1-100. Rejects: `..`, `/etc/passwd`,
+    # `foo/../bar`, ``, `"a" * 1000`, `foo$bar`, `foo bar`, `Foo` (uppercase).
+    if not re.fullmatch(r"^[a-z][a-z0-9-]{0,99}$", body.name):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "invalid_project_name",
+                "message": (
+                    f"Project name must match ^[a-z][a-z0-9-]{{0,99}}$ "
+                    f"(lowercase-kebab, starts with a letter, max 100 chars). "
+                    f"Received: {body.name!r}"
+                ),
+            },
+        )
+
+    # ── Step 2: resolve target and verify ancestry (suspenders) ──
+    # Even if the regex is ever bypassed, `.resolve().is_relative_to()` stops
+    # the mkdir from landing outside the projects root.
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    project_root = pathlib.Path(manager._project_root).resolve()
+    projects_root = (project_root / "projects").resolve()
+    target = (projects_root / body.name).resolve()
+
+    if not target.is_relative_to(projects_root):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "path_escape",
+                "message": f"Resolved target escapes projects root: {target!s}",
+            },
+        )
+
+    # ── Step 3: 409 on existing non-empty directory ──
+    if target.exists():
+        try:
+            has_children = any(target.iterdir())
+        except OSError:
+            has_children = True  # fail closed — treat unreadable dir as occupied
+        if has_children:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": "project_exists",
+                    "message": (
+                        f"Project {body.name!r} already exists with content at "
+                        f"{target!s}; refusing to merge into an existing workspace."
+                    ),
+                    "name": body.name,
+                },
+            )
+
+    # ── Step 4: create the four canonical subdirs ──
+    # mkdir(parents=True, exist_ok=True) is safe here: we've already gated on
+    # ancestry + 409. mode=0o775 so the gateway user can write and group-read.
+    subdirs = ("dashboards", "themes", "lookups", "plans")
+    try:
+        for sub in subdirs:
+            (target / sub).mkdir(parents=True, exist_ok=True, mode=0o775)
+    except OSError as exc:
+        # Genuine filesystem failure — 500 is correct here (not validation).
+        raise HTTPException(
+            status_code=500,
+            detail=f"mkdir failed for {target!s}: {exc}",
+        ) from exc
+
+    # ── Step 5: verify all four exist before returning 200 ──
+    missing = [s for s in subdirs if not (target / s).is_dir()]
+    if missing:
+        raise HTTPException(
+            status_code=500,
+            detail=f"post-mkdir verification failed; missing subdirs: {missing}",
+        )
+
+    return {
+        "status": "created",
+        "name": body.name,
+        "path": str(target),
+        "subdirs": list(subdirs),
+    }
 
 
 @ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
