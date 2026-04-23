@@ -282,7 +282,10 @@ Plans:
   - `agent-gateway/src/ui/session.py:164-184` — `_generate_build_hash`, `_FILE_PATH_RE`
   - `.claude/commands/dash/studio/create.md` — agent prompt arg threading
   - `.planning/research/PITFALLS.md` §Pitfall 1 (collision on 8-char SHA256)
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 48-01-PLAN.md — Gateway: content-addressed `_generate_build_hash`, 4-segment `_FILE_PATH_RE`, server-side hash injection in `/ui/run`, identity-collision 409 in `save_build`
+- [ ] 48-02-PLAN.md — Agent prompt threading: `create.md` accepts `--hash <hash8>` verbatim, composes 4-segment `DASHBOARD_NAME`, keeps display label clean
 **UI hint**: no
 
 ### Phase 49: Build List Source-of-Truth Inversion
