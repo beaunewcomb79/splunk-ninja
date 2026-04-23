@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-04-22)
 Phase: 52
 Plan: Not started
 Status: Executing Phase 52
-Last activity: 2026-04-23 - Completed quick task 260423-lev: Add data source name charset validation rule
+Last activity: 2026-04-23 - Completed quick task 260423-maw: Delete filesystem-only orphans from Build List
 
 Progress: [░░░░░░░░░░] 0% (0/6 v3.4 phases)
 
@@ -87,6 +87,7 @@ Recent decisions affecting current work:
 | 260423-jzs | Import Dashboard from Splunk App modal + backend | 2026-04-23 | 98e8d50 | [260423-jzs-import-dashboard-from-splunk-app-modal-b](./quick/260423-jzs-import-dashboard-from-splunk-app-modal-b/) |
 | 260423-knr | Fix dashboard links in build list that return 404 (use gateway splunk_url + /en-US/ prefix) | 2026-04-23 | 32fa391 | [260423-knr-fix-dashboard-links-in-build-list-that-r](./quick/260423-knr-fix-dashboard-links-in-build-list-that-r/) |
 | 260423-lev | Add data source name charset validation rule (letters, numbers, spaces, dashes, underscores, periods) | 2026-04-23 | a67620e | [260423-lev-add-data-source-name-validation-rule-let](./quick/260423-lev-add-data-source-name-validation-rule-let/) |
+| 260423-maw | Delete 18 filesystem-only orphans from Build List + reusable scripts/cleanup-build-orphans.py | 2026-04-23 | 057fedc | [260423-maw-delete-filesystem-only-orphans-from-buil](./quick/260423-maw-delete-filesystem-only-orphans-from-buil/) |
 
 ## Session Continuity
 
