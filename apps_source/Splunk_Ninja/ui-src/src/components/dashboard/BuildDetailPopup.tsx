@@ -5,6 +5,7 @@ import { NinjaHero } from '@/components/interview/NinjaHero'
 import { Badge } from '@/components/ui/badge'
 import type { BuildRecord } from '@/lib/splunk'
 import { parseDashboardPath } from '@/lib/splunk'
+import { formatCost } from '@/lib/format'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -38,11 +39,6 @@ function formatDuration(ms?: number): string | null {
 function formatTokens(n?: number): string | null {
   if (n == null) return null
   return n > 999 ? `${(n / 1000).toFixed(1)}K` : String(n)
-}
-
-function formatCost(usd?: number): string | null {
-  if (usd == null) return null
-  return `$${usd.toFixed(2)}`
 }
 
 // ── MetaRow ───────────────────────────────────────────────────────────────────
