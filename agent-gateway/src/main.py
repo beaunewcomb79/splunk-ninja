@@ -138,11 +138,19 @@ async def lifespan(app: FastAPI):
         settings.anthropic.model,
     )
 
-    # ── Background sync: deploy dashboards + lookups to Splunk on startup ──
+    # ── Background sync: deploy lookups to Splunk on startup (XML is push-only per Phase 50 / LIFE-07) ──
     import asyncio
 
-    async def _startup_sync():
-        """Deploy all dashboard XMLs and lookup CSVs from projects/ to Splunk_Ninja app."""
+    async def _startup_deploy_lookups():
+        """Deploy lookup CSVs from projects/*/lookups/*.csv into the Splunk_Ninja app.
+
+        Lookups have no per-build push path — dropdown population searches
+        would break if this deploy loop were deleted (Phase 50 / LIFE-07,
+        ARCHITECTURE.md Anti-Pattern 2). XML views are NOT deployed here;
+        the sole XML write path after Phase 50 is _auto_deploy_to_splunk
+        in src/ui/session.py, which fires on build completion
+        (PITFALLS.md Pitfall 5 KEEP/REMOVE contract).
+        """
         import httpx
         pr = pathlib.Path(project_root)
         projects_dir = pr / "projects"
@@ -150,31 +158,9 @@ async def lifespan(app: FastAPI):
             return
         base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
         auth = (settings.splunk.username, settings.splunk.password)
-        views_url = f"{base}/servicesNS/nobody/Splunk_Ninja/data/ui/views"
         lookups_url = f"{base}/servicesNS/admin/Splunk_Ninja/data/lookup-table-files"
 
         async with httpx.AsyncClient(verify=False) as client:
-            # Deploy dashboard XMLs
-            xml_count = 0
-            for proj in sorted(projects_dir.iterdir()):
-                dash_dir = proj / "dashboards"
-                if not dash_dir.is_dir():
-                    continue
-                for xml_file in dash_dir.glob("*.xml"):
-                    name = xml_file.stem
-                    xml_content = xml_file.read_text(encoding="utf-8")
-                    # Upsert: update first, create on 404
-                    resp = await client.post(
-                        f"{views_url}/{name}", auth=auth,
-                        data={"eai:data": xml_content}, timeout=15.0,
-                    )
-                    if resp.status_code == 404:
-                        await client.post(
-                            views_url, auth=auth,
-                            data={"name": name, "eai:data": xml_content}, timeout=15.0,
-                        )
-                    xml_count += 1
-
             # Deploy lookup CSVs via sudo cp (gateway runs as ec2-user, Splunk dir owned by splunk)
             import subprocess
             csv_count = 0
@@ -201,30 +187,15 @@ async def lifespan(app: FastAPI):
                     except Exception:
                         logger.debug("Lookup deploy failed for %s — skipping", csv_file.name)
 
-            # Fix permissions on REST-deployed views (created as root:root 600, need root:splunk 644)
-            views_dir = "/opt/splunk/etc/apps/Splunk_Ninja/local/data/ui/views"
-            try:
-                subprocess.run(
-                    ["sudo", "chmod", "-R", "a+r", views_dir],
-                    capture_output=True, timeout=5,
-                )
-                subprocess.run(
-                    ["sudo", "chown", "-R", "root:splunk", views_dir],
-                    capture_output=True, timeout=5,
-                )
-            except Exception:
-                logger.debug("View permission fix failed — dashboards may not load in browser")
-
-            # Reload views + lookups
-            await client.post(f"{views_url}/_reload", auth=auth, timeout=10.0)
+            # Reload lookups
             await client.post(
                 f"{base}/servicesNS/admin/Splunk_Ninja/data/lookup-table-files/_reload",
                 auth=auth, timeout=10.0,
             )
 
-            logger.info("Startup sync: %d dashboards, %d lookups deployed", xml_count, csv_count)
+            logger.info("Startup sync: %d lookups deployed", csv_count)
 
-    asyncio.create_task(_startup_sync())
+    asyncio.create_task(_startup_deploy_lookups())
 
     yield  # ---- application is running ----
 
