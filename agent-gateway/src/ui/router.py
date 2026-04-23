@@ -756,6 +756,11 @@ async def get_builds(request: Request, include_deleted: bool = False) -> list[di
     auth = (settings.splunk.username, settings.splunk.password)
 
     kv_records_raw: list[dict] = []   # raw KV Store records as fetched
+    # View-name stems for soft-deleted KV records. Populated from the FULL records
+    # payload (independent of `include_deleted`) so the filesystem scanner below
+    # can suppress leftover files that match a soft-deleted record — prevents
+    # "deleted build reappears as filesystem row" resurrection (quick 260423-nsu).
+    soft_deleted_view_names: set[str] = set()
 
     async with httpx.AsyncClient(verify=False) as client:
         # ── Fetch KV Store records (primary ninja-owned source) ──────────────
@@ -770,6 +775,15 @@ async def get_builds(request: Request, include_deleted: bool = False) -> list[di
                 data = resp.json()
                 records = data if isinstance(data, list) else []
                 for r in records:
+                    # Remember soft-deleted view_names for the filesystem-scanner skip,
+                    # even when `include_deleted=False` hides them from the response.
+                    # Built here (before the filter) so the set reflects the FULL KV state.
+                    if r.get("deleted_at"):
+                        fp = r.get("file_path", "") or ""
+                        stem = pathlib.Path(fp).stem if fp else (r.get("hash_id", "") or "")
+                        if stem:
+                            soft_deleted_view_names.add(stem)
+
                     # ── Soft-delete filter ──
                     # Rows with a `deleted_at` marker are hidden from the default
                     # response so the UI builds list reflects only active dashboards.
@@ -880,6 +894,11 @@ async def get_builds(request: Request, include_deleted: bool = False) -> list[di
                 continue
             for json_file in sorted(dash_dir.glob("*.json")):
                 stem = json_file.stem
+                if stem in soft_deleted_view_names:
+                    # Soft-deleted KV record exists — leftover files should stay hidden.
+                    # This file will be reaped on next delete_build of the same hash_id
+                    # (the glob sweep in delete_build) or by scripts/cleanup-build-orphans.py.
+                    continue
                 if stem in seen_view_names:
                     continue
                 seen_view_names.add(stem)
