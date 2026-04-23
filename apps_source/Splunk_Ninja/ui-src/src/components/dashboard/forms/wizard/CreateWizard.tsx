@@ -24,6 +24,7 @@ interface WizardData {
   selectedTheme: string | null
   selectedLayout: 'grid' | 'absolute'
   prompt: string
+  dashboardName: string   // FORM-01/02: flows through --name CLI flag to the agent
 }
 
 // ── Prompt Tips ──────────────────────────────────────────────────────────────
@@ -57,6 +58,7 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
     selectedTheme: null,
     selectedLayout: 'absolute',
     prompt: '',
+    dashboardName: '',
   })
 
   const charCount = wizardData.prompt.length
@@ -64,7 +66,12 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
 
   function buildFinalArgs(): string {
     let args = wizardData.prompt.trim()
+    const trimmedName = wizardData.dashboardName.trim()
+    if (trimmedName) args += ` --name ${trimmedName}`                                // FORM-01/02
     if (wizardData.selectedProject) args += ` --project ${wizardData.selectedProject}`
+    // FORM-03: ThemePicker emits 'none' string (not null) when user picks No Theme,
+    // so this truthy check passes and `--theme none` appears in CLI args — agent
+    // reads it as explicit no-theme resolution (see .claude/commands/dash/studio/create.md section 2c).
     if (wizardData.selectedTheme) args += ` --theme ${wizardData.selectedTheme}`
     if (wizardData.selectedLayout === 'absolute') args += ` --layout absolute`
     return args
@@ -96,8 +103,8 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
 
       <Separator />
 
-      {/* ── App + Layout row ─────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-[24px]">
+      {/* ── App + Name + Layout row ──────────────────────────────────────── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-[24px]">
         {/* App selector */}
         <AppCombobox
           apps={projectList}
@@ -107,6 +114,26 @@ export function CreateWizard({ command, onBack, onRun, onInterview }: SmartFormP
             setSelectedProject(app)
           }}
         />
+
+        {/* Dashboard name input (FORM-01, FORM-02) */}
+        <div className="flex flex-col gap-[12px]">
+          <div className="flex flex-col gap-[4px]">
+            <label htmlFor="wizard-dashboard-name" className="text-[14px] font-semibold text-foreground">
+              Dashboard Name
+            </label>
+            <p className="text-[12px] text-muted-foreground">
+              Kebab-case recommended. Leave blank to derive from prompt.
+            </p>
+          </div>
+          <input
+            id="wizard-dashboard-name"
+            type="text"
+            value={wizardData.dashboardName}
+            onChange={(e) => setWizardData(prev => ({ ...prev, dashboardName: e.target.value }))}
+            placeholder="my-dashboard-name"
+            className="glass-input border border-border rounded-lg px-[12px] py-[8px] text-[14px] text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+        </div>
 
         {/* Layout picker */}
         <LayoutPicker
