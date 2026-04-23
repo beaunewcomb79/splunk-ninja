@@ -184,6 +184,18 @@ Chains from an existing data source for additional processing:
 - Visualizations: `viz_` prefix (e.g., `viz_chart1`, `viz_kpiTotal`)
 - Inputs: `input_` prefix (e.g., `input_host`, `input_timerange`)
 
+### `name` Field Charset
+
+Every data source may include an optional `name` field — the human-readable label shown in the Dashboard Studio editor's data source picker. Unlike the `ds_*` ID key (which is internal), the `name` value is parsed by Splunk Web and must match the character class `[A-Za-z0-9 _.-]+`.
+
+| Good | Bad — rejected by Studio editor |
+|---|---|
+| `"Events over time"` | `"Events \| timechart"` (pipe) |
+| `"Host list"` | `"host_list (from csv)"` (parens) |
+| `"Error rate 24h"` | `"errors/min"` (slash) |
+
+Splunk Web throws a modal error on dashboard open when any `name` value contains `:`, `|`, `()`, `/`, `?`, `*`, quotes, `#`, `&`, or similar punctuation. The validator (`scripts/validate-dashboard.py`) enforces this rule at build time. This rule applies to **data source `name` fields only** — visualization and input `title` fields have different rules.
+
 ---
 
 ## Visualization Types

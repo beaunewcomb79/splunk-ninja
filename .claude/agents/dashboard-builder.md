@@ -746,7 +746,18 @@ There is never a reason to write the `OR "$tok$"="*"` pattern. It's a holdover f
 
 Build sections in this order:
 
-1. **dataSources** — Base searches first, then chains. Every visualization should use a chain search where possible. **Naming rule**: Data source `name` values (the display name, not the ID key) can only contain letters, numbers, spaces, dashes, underscores, and periods. No colons, slashes, parentheses, or special characters — Dashboard Studio silently fails or shows errors with invalid name characters.
+1. **dataSources** — Base searches first, then chains. Every visualization should use a chain search where possible.
+
+   **`name` field charset rule**: Data source `name` values (the human-readable display name shown in the Studio picker — NOT the `ds_*` ID key) must match `[A-Za-z0-9 _.-]+` only. Splunk Web throws a modal error when opening the dashboard in the Studio editor if a `name` contains `:`, `|`, `()`, `/`, `?`, `*`, quotes, `#`, `&`, or other punctuation.
+
+   | Good `name` | Bad `name` — why |
+   |---|---|
+   | `"Events over time"` | `"Events \| timechart"` — pipe rejected |
+   | `"Error count 24h"` | `"Errors (prod)"` — parens rejected |
+   | `"splunkd_log_level"` | `"splunkd:log_level"` — colon rejected |
+   | `"API v1.2 requests"` | `"API v1.2 requests/sec"` — slash rejected |
+
+   When auto-generating a `name` (e.g., from a descriptive phrase), sanitize: replace any character outside `[A-Za-z0-9 _.-]` with a space, collapse runs of whitespace, and trim. Never embed the SPL string as the name.
 2. **visualizations** — Reference data sources by ID. Use exact type names from the schema reference. For EVERY viz, consult the schema and enable all options that add value (see "Visualization Feature Maximization" below). Do NOT set colors — use `#000000` placeholders; the Theme Builder handles all color decisions. Focus on sparklines, trends, formatting, legends, axis labels, table options, conditional coloring thresholds (with placeholder colors), and `seriesColorsByField` structure where series have semantic meaning.
 3. **inputs** — Prefer dynamic dropdowns over static whenever the values come from data. Use the `context` DSL pattern (NOT `encoding`). For "All" options, use `| search field="$tok|s$"` filtering — `*` is a native wildcard. See "Dropdown Search Strategy" below for how to power them efficiently. **CRITICAL:** The `statics` array in the DSL context must use columnar format `[["All"], ["*"]]` (each inner array is a column), NOT row format `[["All", "*"]]`. Row format breaks the `formattedStatics` pipeline and causes blank dropdowns.
 4. **defaults** — MUST include the global time token binding:
@@ -930,6 +941,7 @@ Before presenting as complete:
 - [ ] `defaults` includes `global_time` token binding
 - [ ] All IDs follow convention: `ds_`, `viz_`, `input_` prefixes
 - [ ] All cross-references valid (viz->ds, input->ds, layout->viz/input)
+- [ ] All data source `name` fields match `[A-Za-z0-9 _.-]+` — Studio editor rejects other characters with a modal error
 - [ ] No `viz.tab`, no `encoding` blocks, no custom token handlers
 - [ ] No `$tok|s$` inside `| where` clauses — use plain `$tok$` in `where`, reserve `|s$` for `search` commands
 - [ ] Tab-local inputs have `h: 80` minimum (not 60) — subsequent items start at `y: 80`

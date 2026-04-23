@@ -227,6 +227,7 @@ Plan the optimized data source tree. Goals:
    - Chain searches: `ds_<viz_purpose>` (e.g., `ds_kpi_total_events`, `ds_chart_errors_by_host`)
    - Visualizations: `viz_<what_it_shows>` (e.g., `viz_kpi_error_count`, `viz_line_events_over_time`)
    - Inputs: `input_<what_it_filters>` (e.g., `input_host`, `input_log_level`)
+   - Data source `name` field (display name, distinct from the `ds_*` ID key): must match `[A-Za-z0-9 _.-]+` — Splunk Web's Studio editor rejects other characters (`:`, `|`, `()`, `/`, `?`, `*`, quotes) with a modal error. When consolidating or renaming, sanitize the new `name` (replace forbidden chars with spaces, collapse whitespace, trim) and never embed the raw SPL string.
 
 Present the proposed new architecture before implementing:
 ```
@@ -374,6 +375,7 @@ Now rewrite the entire dashboard with the new data source architecture:
 - `item` in layout structure
 - `globalInputs` array
 - Any token references that include data source names
+- Data source `name` values: sanitize to `[A-Za-z0-9 _.-]+` — use spaces/dashes in place of forbidden characters. The validator catches violations but sanitizing at rename time avoids a re-validation loop.
 
 ### Step 6: Save Both Output Files
 
