@@ -141,7 +141,13 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
             <MetaRow label="Version">v{build.version}</MetaRow>
             <MetaRow label="Theme">{build.theme || <span className="text-muted-foreground">default</span>}</MetaRow>
             {build.project && <MetaRow label="Project">{build.project}</MetaRow>}
-            <MetaRow label="Date">{formatDate(build.timestamp)}</MetaRow>
+            {/* LIFE-01 / LIFE-02: "Created" is the stable first-seen date (preserved across rebuilds
+                by the save_build read-modify-write guard); "Updated" is bumped on every rebuild.
+                Falls back to timestamp for legacy rows that predate Phase 47's data-shape work. */}
+            <MetaRow label="Created">{formatDate(build.created_at || build.timestamp)}</MetaRow>
+            {build.updated_at && build.updated_at !== (build.created_at || build.timestamp) && (
+              <MetaRow label="Updated">{formatDate(build.updated_at)}</MetaRow>
+            )}
 
             {/* Build stats (QT-4hx-02) — each row is skipped when its field is missing */}
             {build.duration_ms != null && (
