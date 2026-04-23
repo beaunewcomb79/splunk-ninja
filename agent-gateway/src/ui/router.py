@@ -954,6 +954,60 @@ async def save_build(body: BuildRecord, request: Request) -> dict:
                 )
                 existing = {}
 
+            # ── Step 1b: LIFE-05 identity-collision check ──
+            # hash_id is content-addressed (sha256(name|theme|project)[0:8] in session.py
+            # _generate_build_hash). Same hash_id MUST mean same identity triple. If
+            # the existing record's (dashboard_name, theme, project) differs from the
+            # incoming body, this is an 8-char SHA256 collision — birthday-bound ~65k
+            # (PITFALLS.md §Pitfall 1). Reject with 409 rather than silently overwrite
+            # the earlier record's history.
+            #
+            # Coerce empty project → "default" on both sides so legacy records without
+            # a project field compare cleanly (matches _generate_build_hash coercion).
+            if path_hint == "update" and existing:
+                existing_triple = (
+                    (existing.get("dashboard_name") or "").strip(),
+                    (existing.get("theme") or "").strip(),
+                    (existing.get("project") or "default").strip(),
+                )
+                incoming_triple = (
+                    body.dashboard_name.strip(),
+                    body.theme.strip(),
+                    (body.project or "default").strip(),
+                )
+                if existing_triple != incoming_triple:
+                    logger.warning(
+                        "save_build identity-collision REJECTED (LIFE-05): hash_id=%s "
+                        "existing=(%s, %s, %s) incoming=(%s, %s, %s) — this is an "
+                        "8-char SHA256 collision (PITFALLS.md §Pitfall 1); rename the "
+                        "incoming dashboard or widen hash to 12 chars.",
+                        body.hash_id,
+                        existing_triple[0], existing_triple[1], existing_triple[2],
+                        incoming_triple[0], incoming_triple[1], incoming_triple[2],
+                    )
+                    raise HTTPException(
+                        status_code=409,
+                        detail={
+                            "error": "hash_id_identity_mismatch",
+                            "message": (
+                                f"Hash {body.hash_id!r} already exists in KV Store "
+                                f"bound to a different dashboard identity. This is an "
+                                f"8-char SHA256 collision; rename the new dashboard."
+                            ),
+                            "hash_id": body.hash_id,
+                            "existing": {
+                                "dashboard_name": existing_triple[0],
+                                "theme": existing_triple[1],
+                                "project": existing_triple[2],
+                            },
+                            "incoming": {
+                                "dashboard_name": incoming_triple[0],
+                                "theme": incoming_triple[1],
+                                "project": incoming_triple[2],
+                            },
+                        },
+                    )
+
             # ── Step 2: compute created_at (preserve earliest known value) ──
             # Priority: existing.created_at > existing.timestamp (legacy migration)
             #        > body.created_at > body.timestamp > server clock
