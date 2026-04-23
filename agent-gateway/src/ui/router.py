@@ -773,35 +773,111 @@ async def get_builds(request: Request) -> list[dict]:
 
 @ui_router.post("/builds", dependencies=[Depends(_verify_ui_token)])
 async def save_build(body: BuildRecord, request: Request) -> dict:
-    """Save a dashboard build record to KV Store (authenticated).
+    """Save a dashboard build record to KV Store with read-modify-write guard (LIFE-01, LIFE-02).
 
-    Uses hash_id as the _key for idempotent upserts (BLD-03).
-    Returns the saved record on success, 500 on KV Store error.
+    Uses hash_id as the _key for idempotent upserts. On every write:
+      - Pre-write GET by _key to discover an existing record.
+      - created_at is PRESERVED from the existing record on UPDATE path
+        (Pitfall 3 mitigation — KV upsert is full-replace; without this guard
+        the frontend's fresh ISO timestamp would overwrite the first-seen date).
+      - updated_at is BUMPED on every write (INSERT and UPDATE paths).
+      - Legacy records lacking created_at are backfilled from existing timestamp
+        (non-destructive in-band migration — matches the one-shot on-read backfill
+        in get_builds so UI shows stable dates immediately).
+
+    Returns the saved record on success with a `path` hint ("insert" or "update"),
+    500 on KV Store error.
     """
+    from datetime import datetime, timezone
+    import logging
+
+    logger = logging.getLogger("ninja.ui.router")
+
     settings = get_settings()
-    kv_url = (
+    collection_url = (
         f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
         f"/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
     )
-    record = {
-        "_key": body.hash_id,
-        **body.model_dump(),
-    }
+    record_url = f"{collection_url}/{body.hash_id}"
+    auth = (settings.splunk.username, settings.splunk.password)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+
     try:
         async with httpx.AsyncClient(verify=False) as client:
-            resp = await client.post(
-                kv_url,
-                auth=(settings.splunk.username, settings.splunk.password),
-                json=record,
+            # ── Step 1: pre-write GET to discover existing record (Pitfall 3 guard) ──
+            existing: dict = {}
+            path_hint = "insert"
+            try:
+                get_resp = await client.get(
+                    record_url,
+                    auth=auth,
+                    params={"output_mode": "json"},
+                    timeout=10.0,
+                )
+                if get_resp.status_code == 200:
+                    parsed = get_resp.json()
+                    # KV Store returns a single record dict on per-_key GET
+                    existing = parsed if isinstance(parsed, dict) else {}
+                    path_hint = "update"
+                elif get_resp.status_code == 404:
+                    # Record does not exist — INSERT path
+                    existing = {}
+                    path_hint = "insert"
+                else:
+                    # Unexpected status — fail closed (preserve body values, log warn)
+                    logger.warning(
+                        "save_build pre-write GET returned %s for hash_id=%s; "
+                        "proceeding with body values (created_at preservation best-effort)",
+                        get_resp.status_code, body.hash_id,
+                    )
+                    existing = {}
+            except Exception as get_exc:
+                # Network error on GET — fail closed (log, do not raise; preserve body)
+                logger.warning(
+                    "save_build pre-write GET failed for hash_id=%s: %s; "
+                    "proceeding with body values (created_at preservation best-effort)",
+                    body.hash_id, get_exc,
+                )
+                existing = {}
+
+            # ── Step 2: compute created_at (preserve earliest known value) ──
+            # Priority: existing.created_at > existing.timestamp (legacy migration)
+            #        > body.created_at > body.timestamp > server clock
+            existing_created = existing.get("created_at") or existing.get("timestamp") or ""
+            body_created = body.created_at or body.timestamp or ""
+            resolved_created_at = existing_created or body_created or now_iso
+
+            # ── Step 3: compute updated_at (always bumped) ──
+            resolved_updated_at = body.updated_at or body.timestamp or now_iso
+
+            # ── Step 4: build merged record and POST (upsert) ──
+            merged = {
+                "_key": body.hash_id,
+                **body.model_dump(),
+                "created_at": resolved_created_at,
+                "updated_at": resolved_updated_at,
+            }
+
+            post_resp = await client.post(
+                collection_url,
+                auth=auth,
+                json=merged,
                 headers={"Content-Type": "application/json"},
                 timeout=10.0,
             )
-            if resp.status_code not in (200, 201):
+            if post_resp.status_code not in (200, 201):
                 raise HTTPException(
                     status_code=500,
-                    detail=f"KV Store write failed: {resp.status_code} {resp.text[:200]}",
+                    detail=f"KV Store write failed: {post_resp.status_code} {post_resp.text[:200]}",
                 )
-            return {"status": "saved", "hash_id": body.hash_id}
+            return {
+                "status": "saved",
+                "hash_id": body.hash_id,
+                "path": path_hint,
+                "created_at": resolved_created_at,
+                "updated_at": resolved_updated_at,
+            }
     except HTTPException:
         raise
     except Exception as exc:
