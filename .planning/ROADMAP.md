@@ -142,7 +142,7 @@
 - [x] **Phase 47: Lifecycle Data-Shape Foundation** — Add `created_at` / `updated_at` persistence and the upsert read-modify-write guard so rebuild dates never reset (completed 2026-04-23)
 - [x] **Phase 48: Hash-Prefixed Deterministic Naming** — Wire 8-char content-addressed hash into view filenames with a pre-write collision check (completed 2026-04-23)
 - [x] **Phase 49: Build List Source-of-Truth Inversion** — Flip `/ui/builds` to KV+filesystem primary; registry read-only with `source` field; UI toggle filters ninja-only (completed 2026-04-23)
-- [ ] **Phase 50: Push-Only Deploy (Delete `_startup_sync` XML loop)** — Remove cold-boot XML backfill; `_auto_deploy_to_splunk` is sole XML writer; lookup CSV deploy preserved
+- [x] **Phase 50: Push-Only Deploy (Delete `_startup_sync` XML loop)** — Remove cold-boot XML backfill; `_auto_deploy_to_splunk` is sole XML writer; lookup CSV deploy preserved (completed 2026-04-23)
 - [ ] **Phase 51: Cost Column + POST /ui/projects** — Add cost column to the builds table with null-sentinel; add sanitized `POST /ui/projects` endpoint
 - [ ] **Phase 52: Create Form + UI Polish** — Dashboard name input, `--theme none` propagation, project auto-refresh + auto-select + close-on-select, portal-rendered centered question modal, refined chat-bubble collision avoidance
 
@@ -339,7 +339,7 @@ Plans:
   - `agent-gateway/src/ui/session.py:415-515` — `_auto_deploy_to_splunk`
 **Plans**: 1 plan
 Plans:
-- [ ] 50-01-PLAN.md — Split `_startup_sync` into `_startup_deploy_lookups()` (CSV deploy kept); delete XML push-at-boot loop; add RED/GREEN regression tests + e2e SYNC-01/02/03 guard; zero-line diff guard on `session.py`
+- [x] 50-01-PLAN.md — Split `_startup_sync` into `_startup_deploy_lookups()` (CSV deploy kept); delete XML push-at-boot loop; add RED/GREEN regression tests + e2e SYNC-01/02/03 guard; zero-line diff guard on `session.py`
 **UI hint**: no
 
 ### Phase 51: Cost Column + POST /ui/projects
@@ -451,6 +451,6 @@ Plans:
 | 47. Lifecycle Data-Shape Foundation | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 48. Hash-Prefixed Deterministic Naming | v3.4 | 2/2 | Complete    | 2026-04-23 |
 | 49. Build List Source-of-Truth Inversion | v3.4 | 2/2 | Complete    | 2026-04-23 |
-| 50. Push-Only Deploy | v3.4 | 0/0 | Not started | - |
+| 50. Push-Only Deploy | v3.4 | 1/1 | Complete    | 2026-04-23 |
 | 51. Cost Column + POST /ui/projects | v3.4 | 0/0 | Not started | - |
 | 52. Create Form + UI Polish | v3.4 | 0/0 | Not started | - |
