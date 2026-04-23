@@ -1142,10 +1142,6 @@ async def delete_build(hash_id: str, request: Request) -> dict:
         f"/servicesNS/nobody/Splunk_Ninja/storage/collections/data/ninja_dashboard_builds"
     )
     record_url = f"{collection_url}/{hash_id}"
-    views_base = (
-        f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
-        f"/servicesNS/nobody/Splunk_Ninja/data/ui/views"
-    )
     auth = (settings.splunk.username, settings.splunk.password)
     now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -1193,6 +1189,14 @@ async def delete_build(hash_id: str, request: Request) -> dict:
 
             file_path = existing.get("file_path", "") or ""
             view_name = pathlib.Path(file_path).stem if file_path else ""
+
+            # Resolve which Splunk app owns this view (fixes BUG-DELETE-03).
+            # Legacy records that predate `splunk_app_target` fall back to Splunk_Ninja.
+            splunk_app = existing.get("splunk_app_target") or "Splunk_Ninja"
+            views_base = (
+                f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
+                f"/servicesNS/nobody/{splunk_app}/data/ui/views"
+            )
 
             # ── Step 2: delete Splunk view (best-effort, never blocks) ──
             if view_name:
@@ -1248,6 +1252,47 @@ async def delete_build(hash_id: str, request: Request) -> dict:
                             "delete_build: XML unlink failed for %s: %s",
                             xml_path, exc,
                         )
+
+            # ── Step 3b: glob-sweep for files under any project dir (handles stale file_path) ──
+            # Guards against data drift where KV's file_path disagrees with actual files on disk
+            # (e.g. user migrated project, manual file move). Caps at projects/*/dashboards/
+            # to preserve the path-traversal safety the earlier block establishes.
+            if view_name:
+                projects_root_for_glob = (project_root / "projects").resolve()
+                if projects_root_for_glob.is_dir():
+                    # Match both .json and .xml with the exact view_name stem across every project dir.
+                    glob_patterns = [
+                        f"*/dashboards/{view_name}.json",
+                        f"*/dashboards/{view_name}.xml",
+                    ]
+                    for pattern in glob_patterns:
+                        for extra in projects_root_for_glob.glob(pattern):
+                            try:
+                                extra_resolved = extra.resolve()
+                            except Exception:
+                                continue
+                            # Path-traversal guard (mirrors scripts/cleanup-build-orphans.py:delete_orphan_files)
+                            if not extra_resolved.is_relative_to(projects_root_for_glob):
+                                continue
+                            if extra_resolved.suffix not in (".json", ".xml"):
+                                continue
+                            if not extra_resolved.exists():
+                                continue
+                            try:
+                                extra_resolved.unlink()
+                                if extra_resolved.suffix == ".json":
+                                    removed["json"] = True
+                                else:
+                                    removed["xml"] = True
+                                logger.info(
+                                    "delete_build: glob-swept %s (stale file_path cleanup for hash_id=%s)",
+                                    extra_resolved, hash_id,
+                                )
+                            except Exception as exc:
+                                logger.warning(
+                                    "delete_build: glob unlink failed for %s: %s",
+                                    extra_resolved, exc,
+                                )
 
             # ── Step 4: mark KV record as soft-deleted (UPDATE path) ──
             merged = {**existing, "deleted_at": now_iso}
