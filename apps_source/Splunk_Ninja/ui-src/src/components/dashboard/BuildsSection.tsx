@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { BuildRecord } from '@/lib/splunk'
+import { formatCost } from '@/lib/format'
 import { BuildDetailPopup } from '@/components/dashboard/BuildDetailPopup'
 import { useWorkflowStore } from '@/stores/workflowStore'
 
@@ -22,7 +23,7 @@ interface BuildsSectionProps {
   onAction?: (commandName: string, dashboardPath: string) => void
 }
 
-type SortKey = 'dashboard_name' | 'version' | 'theme' | 'timestamp'
+type SortKey = 'dashboard_name' | 'version' | 'theme' | 'timestamp' | 'cost_usd'
 type SortDir = 'asc' | 'desc'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -157,6 +158,22 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
 
     // Sort
     result.sort((a, b) => {
+      // 3-way null-aware comparator for cost — PITFALLS.md §Pitfall 6.
+      // Nulls ALWAYS last regardless of direction; NEVER use `?? 0` (that
+      // visually pretends unknown-cost is free). Direction is computed
+      // INTERNALLY here and this branch returns BEFORE the outer flip
+      // below — else null rows would jump to the top on descending sort.
+      if (sortKey === 'cost_usd') {
+        const aNull = a.cost_usd == null
+        const bNull = b.cost_usd == null
+        if (aNull && bNull) return 0
+        if (aNull) return 1    // null always last
+        if (bNull) return -1   // null always last
+        return sortDir === 'asc'
+          ? (a.cost_usd! - b.cost_usd!)
+          : (b.cost_usd! - a.cost_usd!)
+      }
+
       let cmp = 0
       if (sortKey === 'version') {
         cmp = parseInt(a.version, 10) - parseInt(b.version, 10)
@@ -369,6 +386,13 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
                 >
                   Date <SortIcon col="timestamp" />
                 </th>
+                {/* LIFE-06: sortable Cost column — 3-way null-last comparator, PITFALLS.md §Pitfall 6 */}
+                <th
+                  className={thClass}
+                  onClick={() => handleSort('cost_usd')}
+                >
+                  Cost <SortIcon col="cost_usd" />
+                </th>
                 <th className={thStaticClass}>Project</th>
                 <th className={thStaticClass}>Actions</th>
               </tr>
@@ -399,6 +423,14 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
                     {build.source === 'registry'
                       ? '—'
                       : formatDate(build.created_at || build.timestamp)}
+                  </td>
+                  {/* LIFE-06: Cost cell — null sentinel (muted em-dash) distinct from $0.00. PITFALLS.md §Pitfall 6 */}
+                  <td className="px-[12px] py-[10px] text-foreground">
+                    {build.cost_usd == null ? (
+                      <span className="text-muted-foreground" aria-label="no cost data">—</span>
+                    ) : (
+                      formatCost(build.cost_usd)
+                    )}
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
                     {build.project || '—'}
