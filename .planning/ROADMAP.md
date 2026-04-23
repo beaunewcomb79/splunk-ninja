@@ -14,7 +14,7 @@
 - ✅ **v2.3 Projects, Sync, Live Preview & Polish** — Phases 34-37 (shipped 2026-04-16)
 - ✅ **v3.0 Comprehensive Agent Telemetry** — Phases 38-42 (shipped 2026-04-17)
 - ✅ **v3.3 Build List Sync (partial)** — Phase 43 shipped 2026-04-17; Phases 44-46 SUPERSEDED by v3.4 (requirements carried over as PROJ/FORM/UI into Phases 51-52)
-- 🚧 **v3.4 Dashboard Lifecycle & Polish Completion** — Phases 47-52 (in progress, started 2026-04-22)
+- ✅ **v3.4 Dashboard Lifecycle & Polish Completion** — Phases 47-52 (shipped 2026-04-23)
 
 ## Phases
 
@@ -135,7 +135,8 @@
 - [ ] **Phase 45: Create Form Enhancements** — *SUPERSEDED BY v3.4 — requirements FORM-01..03 carried over to Phase 52*
 - [ ] **Phase 46: Build-time UI Polish** — *SUPERSEDED BY v3.4 — requirements UI-01..03 carried over to Phase 52*
 
-### v3.4 Dashboard Lifecycle & Polish Completion (In Progress)
+<details>
+<summary>✅ v3.4 Dashboard Lifecycle & Polish Completion (Phases 47-52) — SHIPPED 2026-04-23</summary>
 
 **Milestone Goal:** Rebuild the dashboard build list around a ninja-owned lifecycle (persisted creation dates, hash-prefixed naming, ninja-only filter, push-only from UI) and complete the v3.3 carryover (project creation from UI, create-form enhancements, build-time polish).
 
@@ -145,6 +146,10 @@
 - [x] **Phase 50: Push-Only Deploy (Delete `_startup_sync` XML loop)** — Remove cold-boot XML backfill; `_auto_deploy_to_splunk` is sole XML writer; lookup CSV deploy preserved (completed 2026-04-23)
 - [x] **Phase 51: Cost Column + POST /ui/projects** — Add cost column to the builds table with null-sentinel; add sanitized `POST /ui/projects` endpoint (completed 2026-04-23)
 - [x] **Phase 52: Create Form + UI Polish** — Dashboard name input, `--theme none` propagation, project auto-refresh + auto-select + close-on-select, portal-rendered centered question modal, refined chat-bubble collision avoidance (completed 2026-04-23)
+
+Full details: `.planning/milestones/v3.4-ROADMAP.md`
+
+</details>
 
 ## Phase Details
 

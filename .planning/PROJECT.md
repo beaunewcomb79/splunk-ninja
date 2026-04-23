@@ -96,25 +96,22 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 
 - ✓ Build list syncs every completed dashboard as a Splunk view (auto-deploy + reactive refresh) — v3.3 (Phase 43; to be replaced by ninja-owned push-only architecture in v3.4)
 
+- ✓ Build list shows only dashboards created by `/dash:studio:create` (ninja-built filter) — v3.4 (LIFE-03, LIFE-08)
+- ✓ Build list preserves each dashboard's initial creation date via KV read-modify-write guard — v3.4 (LIFE-01, LIFE-02)
+- ✓ Dashboards deploy with hash-prefixed naming (`<name>--<theme>--v<N>--<hash8>.xml`) — v3.4 (LIFE-04, LIFE-05)
+- ✓ Build list reads from KV+filesystem primary; registry read-only with `source` field — v3.4 (LIFE-08)
+- ✓ XML push only on build completion; startup `_startup_sync` XML loop removed — v3.4 (LIFE-07)
+- ✓ Build list table shows sortable Cost column with null-aware comparator — v3.4 (LIFE-06)
+- ✓ Gateway `POST /ui/projects` scaffolds project dirs with path-traversal hardening — v3.4 (PROJ-01)
+- ✓ Create wizard auto-refresh + auto-select + close-on-select — v3.4 (PROJ-02..05)
+- ✓ Dashboard name input + `--theme none` sentinel — v3.4 (FORM-01..03)
+- ✓ Portal question modal + preview reflow + bubble collision avoidance — v3.4 (UI-01..03)
+
 ### Active
 
-- [ ] Build list shows only dashboards created by `/dash:studio:create` (ninja-built filter)
-- [ ] Build list preserves each dashboard's initial creation date (never resets)
-- [ ] Dashboards deploy with a hash-prefixed naming convention to prevent duplicates
-- [ ] Build list reads from ninja sources of truth (KV Store + filesystem) — no reverse sync from Splunk view registry
-- [ ] XML push to search head only happens after a UI-driven create workflow produces it (no background sync)
-- [ ] Build list table shows cost alongside name, project, theme, timestamp
-- [ ] Build details card shows duration, input/output tokens, model, and cost
-- [ ] Gateway creates new project with skeleton dirs (themes, dashboards, lookups, plans)
-- [ ] Create page refreshes project list on load and after new project created
-- [ ] New project auto-selected in dropdown after creation
-- [ ] Dashboard name input field added to top of create form
-- [ ] theme=none propagates to agent (so it doesn't ask for theme later)
-- [ ] Project dropdown closes on select (doesn't stick open)
-- [ ] Chat bubbles use collision detection to avoid overlap
-- [ ] Agent question modal centered, top-level, properly laid out
+- [ ] (v3.5 requirements TBD)
 
-## Current Milestone: v3.4 Dashboard Lifecycle & Polish Completion
+## Shipped Milestone: v3.4 Dashboard Lifecycle & Polish Completion (2026-04-23)
 
 **Goal:** Rebuild the dashboard build list around a ninja-owned lifecycle (persisted creation dates, hash-prefixed naming, ninja-only filter, push-only from UI) and complete the v3.3 carryover (project creation from UI, create-form enhancements, build-time polish).
 
@@ -182,4 +179,4 @@ Users can execute any dashboard workflow from the Splunk web UI with real-time i
 - TH-08 interpretation B (dynamic form field generation from agent schema) not implemented — shows agent description as text
 
 ---
-*Last updated: 2026-04-22 after starting milestone v3.4 (Dashboard Lifecycle & Polish Completion)*
+*Last updated: 2026-04-23 after shipping milestone v3.4 (Dashboard Lifecycle & Polish Completion)*

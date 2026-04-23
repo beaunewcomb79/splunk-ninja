@@ -1,5 +1,33 @@
 # Milestones
 
+## v3.4 Dashboard Lifecycle & Polish Completion (Shipped: 2026-04-23)
+
+**Phases completed:** 12 phases, 21 plans, 43 tasks
+
+**Key accomplishments:**
+
+- RED phase:
+- TL;DR:
+- RED phase:
+- 1. [Rule 3 - Blocking] Fixed test_message_routing.py mock_hec_writer fixture
+- Every completed build (including partial error-path builds) now auto-deploys to Splunk with correct permissions, reloads the views registry, and refreshes the frontend builds list within 2 seconds — no gateway restart, no page reload.
+- bumpBuildListVersion action exposed on workflowStore + useWorkflowSSE handles deploy_complete SSE events and bumps on error-with-outputs, closing the SYNC-02 reactive-refetch loop including Pitfall 7.
+- Wave 1 source changes are now observable in production: bundle.js rebuilt and invalidated, gateway restarted on new PID, live end-to-end test proves per-build permission self-heal + views reload + three-source builds list merge all work. All three SYNC requirements PASS.
+- Location:
+- Location:
+- Location:
+- Before (L9):
+- Location:
+- None — plan executed exactly as written.
+- Gateway cold-boot no longer force-pushes filesystem XML views to Splunk; `_auto_deploy_to_splunk` in `session.py` is the sole XML write path, and the lookup-CSV startup deploy is preserved to keep dropdown population searches working.
+- Authenticated `POST /ui/projects` endpoint scaffolding `projects/<name>/{dashboards,themes,lookups,plans}/` with regex-gated name validation, `Path.resolve().is_relative_to()` ancestry check, and 409 on existing workspaces — plus 14-test pytest suite covering the full ROADMAP SC 4 adversarial enumeration and defense-in-depth bypass.
+- Sortable Cost column between Date and Project with null-last 3-way comparator, backed by a shared `formatCost` helper in `src/lib/format.ts` consumed by both the new table cell and the existing BuildDetailPopup.
+- One-liner:
+- One-liner:
+- One-liner:
+
+---
+
 ## v3.0 Comprehensive Agent Telemetry (Shipped: 2026-04-17)
 
 **Phases completed:** 5 phases, 6 plans, 9 tasks
