@@ -97,7 +97,9 @@ class BuildRecord(BaseModel):
     dashboard_name: str       # e.g., "splunk-usage-stats"
     version: str              # e.g., "1"
     theme: str = ""           # e.g., "ocean-glass"
-    timestamp: str            # ISO 8601 string
+    timestamp: str            # ISO 8601 string (legacy — sort key / last-build time; kept for back-compat)
+    created_at: str = ""      # ISO 8601 — first-seen; preserved across rebuild upserts (LIFE-01)
+    updated_at: str = ""      # ISO 8601 — last modified; bumped on every upsert (LIFE-02)
     project: str = ""         # workspace/project name
     prompt_summary: str = ""  # first 200 chars of user prompt
     final_prompt: str = ""    # full user prompt text (not truncated)
