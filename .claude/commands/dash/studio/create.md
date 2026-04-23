@@ -6,7 +6,18 @@ Extract from the arguments:
 - **Description** (required): The natural language description of the desired dashboard
 - **--theme** (optional): Path to a color theme JSON to override theme selection (e.g., `projects/<app>/themes/my-theme.json` or `themes/ocean-breeze.json`)
 - **--layout** (optional): `grid` or `absolute` (default)
-- **--name** (optional): Dashboard name/ID for the output file
+- **--name** (optional; server-injected for UI-triggered builds): Dashboard
+  name/ID for the output file. When invoked from the Create wizard, the gateway
+  derives this from the prompt and injects it so the filename matches the
+  server-computed `--hash`. CLI users may still omit it (falls back to Step 1
+  derivation); UI users always receive it.
+- **--hash** (server-injected): 8-char lowercase hex hash computed by the gateway
+  from `(name, theme, project)` identity. **Treat this as opaque input** — use it
+  verbatim as the fourth segment of the output filename. NEVER compute or modify
+  this value yourself. See `.planning/research/PITFALLS.md` Anti-Pattern 1.
+- **--project** (optional): Ninja workspace/project name used by the gateway for
+  hash derivation. You may ignore it in your output unless the description asks
+  you to scope data to a specific project.
 - **--skip-planning** (optional): Skip the interactive planning phase and go straight to building
 
 If no description is provided, ask the user what dashboard they want to build.
@@ -50,6 +61,11 @@ Dashboard filename follows the naming convention: `<name>--<theme>--v<N>` (doubl
 ### Step 1: Parse and Prepare
 
 Determine the dashboard base name from `--name` flag or by deriving from the description (first 3-4 meaningful words, lowercase, hyphens, no special characters or underscores).
+
+Capture the `--hash` flag value if present — store it as `HASH8` (an opaque
+8-char lowercase hex string from the gateway). If `--hash` is absent (bare CLI
+invocation, no gateway in front), leave `HASH8` empty and fall back to the
+3-segment filename format in Step 4.
 
 ### Step 2: Interactive Planning Phase
 
@@ -186,9 +202,25 @@ curl -sk -u admin:$SPLUNK_PASS \
   -d output_mode=json -d "search=name=<BASE_NAME>--<THEME_NAME>--v*" -d count=0
 ```
 
-Parse the results to find the highest version number and increment by 1. If no matches, start at `v1`.
+Parse the results to find the highest version number and increment by 1. If no
+matches, start at `v1`.
 
-Set `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>` (e.g., `splunk-usage-stats--liquidglass--v1`).
+**Filename composition (LIFE-04 / SC-1):**
+
+- **If `HASH8` was provided** (Step 1 captured `--hash` from the server):
+  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>--<HASH8>`
+  (e.g., `splunk-usage-stats--liquidglass--v1--a3f8b2c1`)
+
+- **If `HASH8` is empty** (bare CLI invocation):
+  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>`
+  (e.g., `splunk-usage-stats--liquidglass--v1`)
+
+**CRITICAL: Use `HASH8` VERBATIM.** Do NOT compute it yourself (no `sha256`,
+`uuid`, `md5`, `Date.now()`, or any other derivation). The hash is content-
+addressed by the gateway from `(name, theme, project)` identity — fabricating
+your own value breaks `created_at` inheritance across rebuilds and can silently
+overwrite unrelated records in KV Store. See `.planning/research/PITFALLS.md`
+Anti-Pattern 1 and §Pitfall 1.
 
 ### Step 5: Create Output Directory
 
@@ -210,6 +242,10 @@ App context: <APP_NAME>
 Dashboard name: <DASHBOARD_NAME>
 Output JSON: projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 Output XML: projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml
+
+The `<DASHBOARD_NAME>` you received already includes the full `--<HASH8>`
+segment when the gateway provided one. Write to exactly those paths —
+do not alter the filename.
 
 Specific requirements from planning:
 <Include all the confirmed details: panels, data sources, inputs, tabs, thresholds, etc.>
@@ -288,10 +324,17 @@ structural pattern likely to recur, add it to the appropriate agent MD file and/
 
 Once validation passes, present to the user:
 - Summary of what was built (panels, data sources, inputs, tabs)
+- Dashboard label: `<BASE_NAME>` (LIFE-04 / SC-4 — show the CLEAN name in the
+  "Dashboard" / "Label" field. The hash must appear ONLY in file paths, the
+  view name, and the deploy URL — NEVER as a suffix on the label.)
 - App context: `<APP_NAME>`
 - Validation result (pass/warnings)
-- Output files:
-  - `projects/<app>/dashboards/<name>.json` — raw JSON definition (for editing in Dashboard Studio source editor)
-  - `projects/<app>/dashboards/<name>.xml` — full XML envelope (for REST API deployment or filesystem copy)
-- Deploy command: `SPLUNK_APP=<app> ./scripts/deploy-dashboard.sh projects/<app>/dashboards/<name>.json --auto`
-- Live validation: `python3 scripts/validate-dashboard.py --live projects/<app>/dashboards/<name>.json`
+- Output files (hash visible in path, as intended):
+  - `projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json` — raw JSON definition
+    (for editing in Dashboard Studio source editor)
+  - `projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml` — full XML envelope
+    (for REST API deployment or filesystem copy)
+- Deploy command: `SPLUNK_APP=<APP_NAME> ./scripts/deploy-dashboard.sh projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json <BASE_NAME> <THEME_NAME>`
+  (use explicit-name mode for 4-segment filenames; `--auto` mode works only
+  for legacy 3-segment names)
+- Live validation: `python3 scripts/validate-dashboard.py --live projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json`
