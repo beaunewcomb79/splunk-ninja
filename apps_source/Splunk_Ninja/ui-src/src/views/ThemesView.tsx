@@ -221,24 +221,31 @@ export function ThemesView() {
               </button>
             </div>
 
-            {/* Browse tab content */}
+            {/* Browse tab content — details card + carousel combined into one unified card */}
             {browseTab === 'browse' && (
               <>
-                {/* Scroll Strip Carousel (TH-05) */}
-                <div className="mt-[24px]">
+                <div className="mt-[24px] rounded-[12px] border border-border bg-white/[0.02] p-[20px] flex flex-col gap-[20px]">
+                  {/* Metadata Panel (TH-06) — moved ABOVE the carousel per user request.
+                      Renders only when themes exist and one is selected; placeholder keeps
+                      the combined card height stable during empty-state. */}
+                  {themeList.length > 0 && themeList[selectedThemeIndex] ? (
+                    <ThemeMetaPanel theme={themeList[selectedThemeIndex]} />
+                  ) : (
+                    <div className="text-[13px] text-muted-foreground">
+                      Select a theme to see details.
+                    </div>
+                  )}
+
+                  {/* Thin divider between the two sub-sections of the combined card */}
+                  <div className="h-px bg-border/60" />
+
+                  {/* Scroll Strip Carousel (TH-05) */}
                   <ThemeScrollStrip
                     themes={themeList}
                     selectedIndex={selectedThemeIndex}
                     onSelect={setSelectedThemeIndex}
                   />
                 </div>
-
-                {/* Metadata Panel (TH-06) — only when themes exist and one is selected */}
-                {themeList.length > 0 && themeList[selectedThemeIndex] && (
-                  <div className="mt-[24px]">
-                    <ThemeMetaPanel theme={themeList[selectedThemeIndex]} />
-                  </div>
-                )}
 
                 {/* Apply to Dashboard button */}
                 <Button
