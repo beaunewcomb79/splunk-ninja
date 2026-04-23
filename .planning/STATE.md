@@ -4,7 +4,7 @@ milestone: v3.4
 milestone_name: Dashboard Lifecycle & Polish Completion
 status: executing
 stopped_at: v3.4 roadmap created (Phases 47-52) — ready to begin planning Phase 47 (Lifecycle Data-Shape Foundation)
-last_updated: "2026-04-23T04:35:46.817Z"
+last_updated: "2026-04-23T15:10:00.000Z"
 last_activity: 2026-04-23
 progress:
   total_phases: 15
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-04-22)
 Phase: 52
 Plan: Not started
 Status: Executing Phase 52
-Last activity: 2026-04-23 - Completed quick task 260423-j35: Remove Ninja built vs All toggle — ninja-only builds list
+Last activity: 2026-04-23 - Completed quick task 260423-knr: Fix dashboard links in build list that return 404
 
 Progress: [░░░░░░░░░░] 0% (0/6 v3.4 phases)
 
@@ -85,6 +85,7 @@ Recent decisions affecting current work:
 | 260423-j35 | Remove Ninja built vs All toggle — ninja-only builds list | 2026-04-23 | e18b4f0 | [260423-j35-remove-ninja-built-vs-all-toggle-ninja-o](./quick/260423-j35-remove-ninja-built-vs-all-toggle-ninja-o/) |
 | 260423-jqk | Theme details card above carousel + combined into one card | 2026-04-23 | b2ffb45 | [260423-jqk-theme-details-card-above-carousel-combin](./quick/260423-jqk-theme-details-card-above-carousel-combin/) |
 | 260423-jzs | Import Dashboard from Splunk App modal + backend | 2026-04-23 | 98e8d50 | [260423-jzs-import-dashboard-from-splunk-app-modal-b](./quick/260423-jzs-import-dashboard-from-splunk-app-modal-b/) |
+| 260423-knr | Fix dashboard links in build list that return 404 (use gateway splunk_url + /en-US/ prefix) | 2026-04-23 | 32fa391 | [260423-knr-fix-dashboard-links-in-build-list-that-r](./quick/260423-knr-fix-dashboard-links-in-build-list-that-r/) |
 
 ## Session Continuity
 
