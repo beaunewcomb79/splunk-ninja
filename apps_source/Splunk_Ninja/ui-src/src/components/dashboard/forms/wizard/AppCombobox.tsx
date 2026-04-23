@@ -190,6 +190,13 @@ export function AppCombobox({ apps, value, onChange, gatewayUrl, authToken, onPr
   // exposes a manual `unmount()` action we can call ourselves after `open` flips to false.
   const selectActionsRef = useRef<{ unmount: () => void } | null>(null)
 
+  // PROJ-05 / PITFALLS.md §Pitfall 9: For base-ui Combobox, force-closing in
+  // onValueChange is the anti-pattern — typing ALSO fires onValueChange, so the
+  // popup closes mid-letter. This component uses base-ui SELECT, which has no
+  // typeahead, so onValueChange fires only on an item press (never on keystroke).
+  // The imperative setSelectOpen(false) below is therefore SAFE here and is
+  // required for the `actionsRef.unmount()` pattern to flip the popup out
+  // deterministically. DO NOT refactor back to Combobox without re-auditing.
   function handleValueChange(newValue: string | null) {
     // Setting open=false below triggers onOpenChange, which finalizes the unmount.
     setSelectOpen(false)
@@ -278,6 +285,14 @@ export function AppCombobox({ apps, value, onChange, gatewayUrl, authToken, onPr
         </p>
       </div>
 
+      {/* PROJ-05: onOpenChange is the authoritative close handler (Select.Root
+          fires it on outside-click, Escape, selection commit, and the keyboard
+          Enter commit path). The imperative setSelectOpen(false) in
+          handleValueChange also lands here — finalizing the unmount via
+          actionsRef. This matches PITFALLS.md §Pitfall 9's guidance: close via
+          the open-change channel, not by forcing state at the value-change
+          level. For base-ui Select (no typeahead) the force-close in
+          handleValueChange is an additional safety net, not the primary path. */}
       <Select.Root
         value={value ?? ''}
         onValueChange={handleValueChange}
