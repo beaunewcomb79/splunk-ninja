@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-04-22)
 Phase: 52
 Plan: Not started
 Status: Executing Phase 52
-Last activity: 2026-04-23 - Completed quick task 260423-knr: Fix dashboard links in build list that return 404
+Last activity: 2026-04-23 - Completed quick task 260423-lev: Add data source name charset validation rule
 
 Progress: [░░░░░░░░░░] 0% (0/6 v3.4 phases)
 
@@ -86,6 +86,7 @@ Recent decisions affecting current work:
 | 260423-jqk | Theme details card above carousel + combined into one card | 2026-04-23 | b2ffb45 | [260423-jqk-theme-details-card-above-carousel-combin](./quick/260423-jqk-theme-details-card-above-carousel-combin/) |
 | 260423-jzs | Import Dashboard from Splunk App modal + backend | 2026-04-23 | 98e8d50 | [260423-jzs-import-dashboard-from-splunk-app-modal-b](./quick/260423-jzs-import-dashboard-from-splunk-app-modal-b/) |
 | 260423-knr | Fix dashboard links in build list that return 404 (use gateway splunk_url + /en-US/ prefix) | 2026-04-23 | 32fa391 | [260423-knr-fix-dashboard-links-in-build-list-that-r](./quick/260423-knr-fix-dashboard-links-in-build-list-that-r/) |
+| 260423-lev | Add data source name charset validation rule (letters, numbers, spaces, dashes, underscores, periods) | 2026-04-23 | a67620e | [260423-lev-add-data-source-name-validation-rule-let](./quick/260423-lev-add-data-source-name-validation-rule-let/) |
 
 ## Session Continuity
 
