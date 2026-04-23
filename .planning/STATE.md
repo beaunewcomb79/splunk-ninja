@@ -84,6 +84,7 @@ Recent decisions affecting current work:
 | 260422-5lq | Running-state UX fixes: blurred preview below pipeline; ThemeCarousel click-dismiss; stop theme re-prompt | 2026-04-22 | 19d52a1 | [260422-5lq-running-state-ux-fixes-move-blurred-back](./quick/260422-5lq-running-state-ux-fixes-move-blurred-back/) |
 | 260423-j35 | Remove Ninja built vs All toggle — ninja-only builds list | 2026-04-23 | e18b4f0 | [260423-j35-remove-ninja-built-vs-all-toggle-ninja-o](./quick/260423-j35-remove-ninja-built-vs-all-toggle-ninja-o/) |
 | 260423-jqk | Theme details card above carousel + combined into one card | 2026-04-23 | b2ffb45 | [260423-jqk-theme-details-card-above-carousel-combin](./quick/260423-jqk-theme-details-card-above-carousel-combin/) |
+| 260423-jzs | Import Dashboard from Splunk App modal + backend | 2026-04-23 | 98e8d50 | [260423-jzs-import-dashboard-from-splunk-app-modal-b](./quick/260423-jzs-import-dashboard-from-splunk-app-modal-b/) |
 
 ## Session Continuity
 
