@@ -61,3 +61,6 @@ projects/*
 
 # Superpowers workspace artifacts (brainstorms, scratch notes)
 .superpowers*
+
+# Codex CLI local marker
+.codex
