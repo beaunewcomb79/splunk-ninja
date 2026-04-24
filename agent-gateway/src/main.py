@@ -12,6 +12,7 @@ Start with::
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import Any
@@ -141,6 +142,17 @@ async def lifespan(app: FastAPI):
         settings.gateway.max_concurrent_agents,
         settings.anthropic.model,
     )
+
+    # ── Pre-warm interview agent (prompt cache + Bedrock cold start) ──
+    async def _prewarm_interview():
+        from src.ui.interview import InterviewRequest, run_interview_call
+        try:
+            await run_interview_call(InterviewRequest(prompt="warmup"))
+            logger.info("Interview agent pre-warmed — prompt cache seeded")
+        except Exception:
+            logger.debug("Interview pre-warm failed (non-blocking) — first user call will be slower")
+
+    asyncio.create_task(_prewarm_interview())
 
     yield  # ---- application is running ----
 
