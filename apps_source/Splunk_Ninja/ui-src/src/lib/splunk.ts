@@ -8,6 +8,7 @@ export interface GatewayConfig {
 }
 
 const KV_BASE = '/en-US/splunkd/__raw/servicesNS/nobody/Splunk_Ninja/storage/collections/data'
+const VIEWS_BASE = '/en-US/splunkd/__raw/servicesNS/nobody'
 const LS_KEY = 'splunk_ninja_gateway'
 
 // ── localStorage (primary — instant, synchronous, always works) ──
@@ -238,6 +239,215 @@ export async function deleteBuildRecord(
       },
     })
     return resp.ok
+  } catch {
+    return false
+  }
+}
+
+// ── Direct Splunk REST Operations (Phase 53) ──
+
+/**
+ * Deploy a Dashboard Studio XML to Splunk via direct REST API upsert (D-04, D-08).
+ * Uses session auth (credentials: 'include') — no gateway proxy needed.
+ * Upsert pattern: update-first, create-on-404 (matches former _auto_deploy_to_splunk).
+ *
+ * @param viewName   - Splunk view name (e.g., "my-dash--theme--v1--abc12345")
+ * @param xmlContent - Full XML string to deploy
+ * @param app        - Splunk app name (default: "Splunk_Ninja")
+ * @returns true on successful deploy, false on failure
+ */
+export async function deployDashboardXML(
+  viewName: string,
+  xmlContent: string,
+  app: string = 'Splunk_Ninja',
+): Promise<boolean> {
+  const base = `${VIEWS_BASE}/${app}/data/ui/views`
+
+  try {
+    // Upsert: try update first (POST to named resource)
+    const updateUrl = `${base}/${encodeURIComponent(viewName)}`
+    let resp = await fetch(updateUrl, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ 'eai:data': xmlContent }),
+    })
+
+    if (resp.ok) {
+      // Trigger views reload so the dashboard registers immediately
+      await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include' }).catch(() => {})
+      return true
+    }
+
+    // Fallback: create on 404
+    if (resp.status === 404) {
+      resp = await fetch(base, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          name: viewName,
+          'eai:data': xmlContent,
+        }),
+      })
+      if (resp.ok) {
+        await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include' }).catch(() => {})
+        return true
+      }
+    }
+
+    return false
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Fetch ninja-owned build records from KV Store directly (D-08).
+ * Replaces gateway GET /ui/builds. Returns only non-deleted records
+ * sorted by created_at descending. Backfills created_at from timestamp
+ * for legacy records (LIFE-01 in-memory backfill).
+ */
+export async function getBuildRecords(): Promise<BuildRecord[]> {
+  const url = `${KV_BASE}/ninja_dashboard_builds?output_mode=json&count=500`
+  try {
+    const resp = await fetch(url, { credentials: 'include' })
+    if (!resp.ok) return []
+    const text = await resp.text()
+    if (!text || text[0] !== '[') return []
+    const records: BuildRecord[] = JSON.parse(text)
+
+    // Filter out soft-deleted rows and backfill legacy created_at
+    return records
+      .filter((r) => !(r as Record<string, unknown>).deleted_at)
+      .map((r) => ({
+        ...r,
+        created_at: r.created_at || r.timestamp || '',
+        updated_at: r.updated_at || r.timestamp || '',
+        source: 'kv' as const,
+        splunk_url: r.view_name ? `/en-US/app/Splunk_Ninja/${r.view_name}` : r.splunk_url,
+      }))
+      .sort((a, b) => (b.created_at || b.timestamp || '').localeCompare(a.created_at || a.timestamp || ''))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Save a build record to KV Store with read-modify-write guard (D-10, D-11).
+ * Preserves created_at from existing record on rebuild (Phase 47 LIFE-01 guard).
+ * Rejects hash collisions where identity triple differs (Phase 48 LIFE-05 guard).
+ *
+ * @throws Error with "Hash collision" message on identity mismatch (D-11)
+ */
+export async function saveBuildRecordWithGuard(record: BuildRecord): Promise<void> {
+  const base = `${KV_BASE}/ninja_dashboard_builds`
+  const recordUrl = `${base}/${encodeURIComponent(record.hash_id)}`
+
+  // Step 1: Pre-write GET to discover existing record (D-10)
+  let existing: Record<string, unknown> | null = null
+  let pathHint: 'insert' | 'update' = 'insert'
+  try {
+    const getResp = await fetch(`${recordUrl}?output_mode=json`, { credentials: 'include' })
+    if (getResp.ok) {
+      const parsed = await getResp.json()
+      existing = typeof parsed === 'object' && parsed && !Array.isArray(parsed) ? parsed : null
+      if (existing) pathHint = 'update'
+    }
+  } catch { /* network error — proceed with fresh record */ }
+
+  // Step 2: Identity collision check (D-11 / LIFE-05)
+  if (existing && pathHint === 'update') {
+    const existingTriple = [
+      ((existing.dashboard_name as string) ?? '').trim(),
+      ((existing.theme as string) ?? '').trim(),
+      ((existing.project as string) || 'default').trim(),
+    ]
+    const incomingTriple = [
+      record.dashboard_name.trim(),
+      record.theme.trim(),
+      (record.project || 'default').trim(),
+    ]
+    if (JSON.stringify(existingTriple) !== JSON.stringify(incomingTriple)) {
+      throw new Error(
+        `Hash ${record.hash_id} already exists with different identity ` +
+        `(${existingTriple.join(', ')} vs ${incomingTriple.join(', ')}). ` +
+        `This is an 8-char SHA256 collision -- rename the dashboard.`
+      )
+    }
+  }
+
+  // Step 3: created_at preservation (D-10 / LIFE-01)
+  const now = new Date().toISOString()
+  const existingCreated = (existing?.created_at as string) || (existing?.timestamp as string) || ''
+  const createdAt = existingCreated || record.created_at || record.timestamp || now
+  const updatedAt = record.updated_at || record.timestamp || now
+
+  // Step 4: Upsert
+  const merged = {
+    _key: record.hash_id,
+    ...record,
+    created_at: createdAt,
+    updated_at: updatedAt,
+  }
+
+  const writeUrl = pathHint === 'update' ? recordUrl : base
+  await fetch(writeUrl, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(merged),
+  })
+}
+
+/**
+ * Soft-delete a build: mark KV record with deleted_at, remove Splunk view (D-08).
+ * Replaces gateway DELETE /ui/builds/{hash_id}. Does NOT remove filesystem files
+ * (gateway filesystem is not accessible from browser per D-01).
+ *
+ * @returns true if KV Store write succeeded, false on failure
+ */
+export async function deleteBuildDirect(hashId: string): Promise<boolean> {
+  const base = `${KV_BASE}/ninja_dashboard_builds`
+  const recordUrl = `${base}/${encodeURIComponent(hashId)}`
+
+  try {
+    // Step 1: Load existing record
+    const getResp = await fetch(`${recordUrl}?output_mode=json`, { credentials: 'include' })
+    if (!getResp.ok) return false
+    const existing = await getResp.json()
+    if (!existing || typeof existing !== 'object') return false
+
+    // Already deleted — idempotent
+    if ((existing as Record<string, unknown>).deleted_at) return true
+
+    // Step 2: Delete Splunk view (best-effort)
+    const filePath = (existing as Record<string, unknown>).file_path as string || ''
+    const viewName = filePath ? filePath.split('/').pop()?.replace(/\.(json|xml)$/, '') ?? '' : ''
+    const splunkApp = (existing as Record<string, unknown>).splunk_app_target as string || 'Splunk_Ninja'
+    if (viewName) {
+      try {
+        await fetch(
+          `${VIEWS_BASE}/${splunkApp}/data/ui/views/${encodeURIComponent(viewName)}`,
+          { method: 'DELETE', credentials: 'include' },
+        )
+        // Reload views registry
+        await fetch(
+          `${VIEWS_BASE}/${splunkApp}/data/ui/views/_reload`,
+          { method: 'POST', credentials: 'include' },
+        ).catch(() => {})
+      } catch { /* best-effort — view may already be gone */ }
+    }
+
+    // Step 3: Mark KV record as soft-deleted
+    const merged = { ...existing, deleted_at: new Date().toISOString() }
+    const writeResp = await fetch(recordUrl, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(merged),
+    })
+    return writeResp.ok
   } catch {
     return false
   }
