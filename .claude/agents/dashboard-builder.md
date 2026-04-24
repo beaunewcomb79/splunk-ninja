@@ -285,7 +285,7 @@ When the dropdown value is `*` (All), `| search` treats it as a wildcard and mat
 }
 ```
 
-Grid sizing (1024px canvas — iPad width, ensures dashboards render without horizontal scroll on tablets): full width `w: 1024`, half `w: 512`, third `w: 341`, quarter `w: 256`. Heights: tab-local input `h: 80` min, KPI row `h: 150-250`, chart `h: 300-500`, table `h: 300-600`.
+Grid sizing (1024px canvas — iPad width, ensures dashboards render without horizontal scroll on tablets): full width `w: 1024`, half `w: 512`, third `w: 341`, quarter `w: 256`. Heights: tab-local input `h: 80` min (container rect `h: 100` min — 10px pad + 80px input + 10px pad — subsequent items start at `y: 130`), KPI row `h: 150-250`, chart `h: 300-500`, table `h: 300-600`.
 
 **Absolute layout:**
 ```json
@@ -422,6 +422,7 @@ For EVERY SPL query you plan to embed in the dashboard:
 - Verify it returns the expected fields and rows
 - Adjust time ranges, field names, or aggregations as needed
 - Never embed an untested query
+- **CRITICAL: Field extraction** — When extracting fields from `_raw` via `eval replace()`, always sample 10 real events via MCP FIRST to see the actual log format. `replace()` returns the original string on no-match (silently!), unlike `rex` which returns null. Also prefer existing indexed fields (e.g., `log_level`) over regex on `_raw` when available.
 
 ### Step 4: Select a Reference Template
 
@@ -914,7 +915,7 @@ Show the user:
 Grid layouts (1024px canvas — iPad width):
 - Full width: `w: 1024` | Half: `w: 512` | Third: `w: 341` | Quarter: `w: 256`
 - KPI row: `h: 150-250` | Chart: `h: 300-500` | Table: `h: 300-600`
-- **Tab-local inputs: `h: 80` minimum** — anything smaller causes "Too small to render content" error. Start subsequent items at `y: 80`.
+- **CRITICAL — Tab-local inputs: `h: 80` minimum** — anything smaller causes "Too small to render content" error. The input row container rectangle must be `h: 100` minimum (10px padding top + 80px input + 10px bottom). Start subsequent items at `y: 130` (container y:10 + container h:100 + 20px gap). NEVER use `h: 60` for inputs — this is a recurring bug.
 
 ## Universal Property Rules (9.4.x-safe)
 
@@ -938,13 +939,15 @@ Before presenting as complete:
 - [ ] Sparse-event KPIs (errors, failures, alerts) use `| stats count` without sparkline — `| timechart count` shows last bucket value (often 0 for rare events), making the panel appear empty
 - [ ] Split-by timecharts use `stackMode: "stacked100"` not `"stacked"` — stacked mode makes minority series invisible when one category dominates
 - [ ] All SPL queries tested via MCP and returning expected results
+- [ ] Field extraction regexes verified against actual log samples via MCP — never guess patterns from field names. `replace()` silently returns the original string on no-match (unlike `rex` which returns null), producing garbage data. Always sample 10 events first, then build the regex to match the real format.
+- [ ] Single value chain queries end with `| fields <fieldname>` — singlevalue displays the FIRST field in the result set. If a chain produces multiple fields (e.g., `success`, `total`, `rate`), the viz shows the wrong one. Always pipe to `| fields <display_field>` as the last command.
 - [ ] `defaults` includes `global_time` token binding
 - [ ] All IDs follow convention: `ds_`, `viz_`, `input_` prefixes
 - [ ] All cross-references valid (viz->ds, input->ds, layout->viz/input)
 - [ ] All data source `name` fields match `[A-Za-z0-9 _.-]+` — Studio editor rejects other characters with a modal error
 - [ ] No `viz.tab`, no `encoding` blocks, no custom token handlers
 - [ ] No `$tok|s$` inside `| where` clauses — use plain `$tok$` in `where`, reserve `|s$` for `search` commands
-- [ ] Tab-local inputs have `h: 80` minimum (not 60) — subsequent items start at `y: 80`
+- [ ] Tab-local inputs have `h: 80` minimum (not 60) — input row container `h: 100` minimum — subsequent items start at `y: 130`
 - [ ] Absolute layout: each logical panel group has a `viz_<tab>_bg_<group>` container rectangle placed before its panels in the structure array
 - [ ] Absolute layout: all visualization panels have `"backgroundColor": "transparent"` set explicitly
 - [ ] `tableFormat.rowBackgroundColors` and `rowColors` are nested arrays (`[["#hex"]]`) or DSL — never strings or flat arrays

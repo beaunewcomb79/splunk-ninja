@@ -481,6 +481,11 @@ Every `splunk.singlevalue` panel should have these properties set:
 ### Chart Styling
 
 - Always set `seriesColors` to the theme's full 32-color palette
+- **Multi-chart dashboards**: When a dashboard has multiple charts (especially across tabs), vary the `seriesColors` starting rotation per chart so each has a visually distinct color scheme. All colors still come from the theme's `seriesColors` array — just rotated to different starting points. For example:
+  - Chart 1: starts at index 0 (`[colors[0], colors[1], ..., colors[31]]`)
+  - Chart 2: starts at index 4 (`[colors[4], colors[5], ..., colors[3]]`)
+  - Chart 3: starts at index 1 (`[colors[1], colors[2], ..., colors[0]]`)
+  - This prevents the "every chart looks identical" problem on multi-chart dashboards while maintaining palette consistency
 - **Auto-detect `seriesColorsByField` opportunities**: inspect the data source query for the split-by field name. If the field is:
   - `log_level`, `severity`, `level` → apply `semantic.logLevels` mapping
   - `status_code`, `http_status`, `response_code` → apply `semantic.httpStatus` mapping
