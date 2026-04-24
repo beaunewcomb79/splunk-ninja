@@ -8,8 +8,19 @@
 # Claude Code local settings (may contain user-specific hooks/permissions)
 .claude/settings.local.json
 
+# Claude Code agent worktrees (transient, per-session working copies)
+.claude/worktrees/
+
+# Playwright MCP cache (screenshots, page snapshots, console logs)
+.playwright-mcp/
+
 # Firecrawl cache (scraped web content, not project source)
 .firecrawl/
+
+# Splunk app runtime state (local overrides, deployed copies — not source)
+apps_source/*/local/
+apps_source/*/metadata/local.meta
+apps_source/*/lookups/
 
 # Node/npm
 node_modules/
@@ -40,7 +51,13 @@ instance/
 # Splunk local artifacts (deployed copies live on the Splunk server, not in git)
 # The source-of-truth files are in projects/*/dashboards/*.json and *.xml
 
-# Exclude all projects/ except Splunk_Ninja
+# Exclude all projects/ except Ninja_Lab — the only project that ships in this repo
 projects/*
-!projects/Splunk_Ninja/
-!projects/Splunk_Ninja/**
+!projects/Ninja_Lab/
+!projects/Ninja_Lab/**
+
+# GSD planning artifacts — per-project, not source
+.planning/
+
+# Superpowers workspace artifacts (brainstorms, scratch notes)
+.superpowers*
