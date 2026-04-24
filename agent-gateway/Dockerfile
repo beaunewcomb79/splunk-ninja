@@ -20,7 +20,18 @@ RUN pip install --no-cache-dir --upgrade pip \
 # Copy application source
 COPY src/ ./src/
 
-ENTRYPOINT ["python3.11", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8443"]
+# Copy entrypoint script
+COPY entrypoint.sh ./
+
+# Run as non-root user (Claude Agent SDK refuses --dangerously-skip-permissions as root)
+RUN useradd -m -s /bin/bash ninja && chown -R ninja:ninja /app
+
+# Install AWS CLI for credential refresh (cbc writes credentials, CLI validates them)
+RUN pip install --no-cache-dir awscli
+
+USER ninja
+
+ENTRYPOINT ["bash", "/app/entrypoint.sh"]
 
 # Stage 2: full — adds deep+nlp+causal extras (~3GB)
 FROM core AS full

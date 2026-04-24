@@ -106,9 +106,13 @@ async def lifespan(app: FastAPI):
     set_hec_writer(hec)
 
     # ── UI Workflow Runner (Phase 2) ──
-    import pathlib
-    # __file__ = agent-gateway/src/main.py  →  .parent.parent.parent = project root
-    project_root = str(pathlib.Path(__file__).resolve().parent.parent.parent)
+    import os, pathlib
+    # Prefer NINJA_PROJECT_ROOT env var (set when running in Docker with mounted volume),
+    # fall back to computing from __file__ for local development.
+    project_root = os.environ.get(
+        "NINJA_PROJECT_ROOT",
+        str(pathlib.Path(__file__).resolve().parent.parent.parent),
+    )
 
     # Initialize workflow session manager
     session_manager = WorkflowSessionManager(project_root)

@@ -19,7 +19,14 @@ services:
       MAX_CONCURRENT_AGENTS: "${MAX_CONCURRENT_AGENTS:-3}"
       MAX_PAYLOAD_MB: "${MAX_PAYLOAD_MB:-10}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
-      GATEWAY_CORS_ORIGINS: "${GATEWAY_CORS_ORIGINS:-*}"
+      GATEWAY_CORS_ORIGINS: "${GATEWAY_CORS_ORIGINS:-[\"*\"]}"
+      NINJA_PROJECT_ROOT: /opt/projects/splunk-ninja
+      AWS_PROFILE: csocreds
+    volumes:
+      - ..:/opt/projects/splunk-ninja
+      - ~/.claude:/home/ninja/.claude:ro
+      - ~/.claude.json:/home/ninja/.claude.json:ro
+      - ~/.aws:/home/ninja/.aws:ro
     env_file:
       - path: .env
         required: false

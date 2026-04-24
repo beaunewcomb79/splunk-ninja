@@ -116,7 +116,7 @@ class InterviewResponse(BaseModel):
 
 # ── Interview call ────────────────────────────────────────────────────────────
 
-INTERVIEW_MODEL = "claude-haiku-4-5-20251001"
+INTERVIEW_MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 
 def _parse_response_json(raw_text: str) -> InterviewResponse:
