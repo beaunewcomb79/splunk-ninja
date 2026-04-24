@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Splunk Ninja — Architecture</title>
+<meta name="description" content="Splunk Ninja: topology, HEC data flow, SSE protocol, content generation.">
+<style>
+  /* ──────────────────────────────────────────────────────────────
+     Splunk Ninja — Architecture
+     Aesthetic: engineering blueprint. Deep ink, fine rules,
+     tight typography, three semantic flow colors consistent
+     across all four diagrams.
+     ────────────────────────────────────────────────────────────── */
+
+  :root {
+    --bg:             #0a0c10;
+    --surface:        #0f1319;
+    --surface-2:      #13181f;
+    --rule:           #1b2028;
+    --rule-strong:    #262c37;
+    --ink:            #e6e9ef;
+    --ink-muted:      #8a93a2;
+    --ink-dim:        #565d6b;
+    --accent:         #88c0ff;   /* blueprint cyan for UI accents */
+    --flow-ui:        #e2b567;   /* warm amber — browser / UI traffic */
+    --flow-hec:       #7ad7c1;   /* teal — HEC / ingest traffic */
+    --flow-rest:      #c4a5ff;   /* violet — Splunk REST / view traffic */
+    --flow-claude:    #f7a5b5;   /* rose — Claude API (separate from 3 flows) */
+    --glow:           rgba(136,192,255,.18);
+    --pulse-dur:      4.5s;
+    --font-sans:      -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --font-mono:      ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+    --font-display:   "Iowan Old Style", "Palatino Linotype", "Palatino", "Book Antiqua", Georgia, serif;
+  }
+
+  [data-theme="light"] {
+    --bg:             #f5f3ee;
+    --surface:        #ecebe4;
+    --surface-2:      #e4e3dc;
+    --rule:           #d7d4c9;
+    --rule-strong:    #b4b0a2;
+    --ink:            #181a1f;
+    --ink-muted:      #565d6b;
+    --ink-dim:        #8a93a2;
+    --accent:         #2356c4;
+    --flow-ui:        #b17a1d;
+    --flow-hec:       #2a8474;
+    --flow-rest:      #6a49b8;
+    --flow-claude:    #c4506a;
+    --glow:           rgba(35,86,196,.10);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    font-feature-settings: "ss01","cv11","tnum";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  /* Blueprint grid overlay — very subtle */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(to right, var(--rule) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--rule) 1px, transparent 1px);
+    background-size: 80px 80px;
+    opacity: .25;
+    pointer-events: none;
+    z-index: 0;
+    mask-image: radial-gradient(ellipse at 50% 30%, #000 0%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 0%, transparent 70%);
+  }
+
+  ::selection { background: var(--accent); color: var(--bg); }
+
+  /* ── Layout scaffold ─────────────────────────────────────── */
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 32px; position: relative; z-index: 1; }
+
+  /* ── Top bar ─────────────────────────────────────────────── */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(14px) saturate(1.1);
+    -webkit-backdrop-filter: blur(14px) saturate(1.1);
+    background: color-mix(in oklab, var(--bg) 78%, transparent);
+    border-bottom: 1px solid var(--rule);
+  }
+  .topbar-inner {
+    max-width: 1280px; margin: 0 auto; padding: 14px 32px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .wordmark {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: .24em;
+    text-transform: uppercase;
+    color: var(--ink);
+    display: inline-flex; align-items: center; gap: 10px;
+  }
+  .wordmark .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+    animation: pulse-dot 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%,100% { transform: scale(1); opacity: 1; }
+    50%     { transform: scale(1.35); opacity: .55; }
+  }
+  nav.top-nav {
+    display: flex; align-items: center; gap: 22px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  nav.top-nav a {
+    color: var(--ink-muted);
+    text-decoration: none;
+    padding: 6px 0;
+    border-bottom: 1px solid transparent;
+    transition: color .2s, border-color .2s;
+  }
+  nav.top-nav a:hover, nav.top-nav a:focus-visible { color: var(--ink); border-bottom-color: var(--accent); outline: none; }
+  .theme-toggle {
+    appearance: none; background: transparent; border: 1px solid var(--rule-strong);
+    color: var(--ink-muted);
+    width: 28px; height: 28px; border-radius: 50%;
+    font-family: var(--font-mono); font-size: 14px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: color .2s, border-color .2s, transform .3s;
+  }
+  .theme-toggle:hover { color: var(--ink); border-color: var(--accent); }
+  .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ── Hero ────────────────────────────────────────────────── */
+  .hero {
+    padding: 120px 32px 80px;
+    max-width: 1280px; margin: 0 auto;
+    position: relative;
+  }
+  .meta-line {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    display: flex; align-items: center; gap: 14px;
+    margin-bottom: 36px;
+  }
+  .meta-line .seg { color: var(--ink-muted); }
+  .meta-line .bar {
+    display: inline-block; width: 24px; height: 1px; background: var(--rule-strong);
+  }
+  .hero h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(56px, 9vw, 124px);
+    line-height: .95;
+    letter-spacing: -0.035em;
+    color: var(--ink);
+  }
+  .hero h1 em {
+    font-style: italic;
+    color: var(--accent);
+    font-weight: 400;
+  }
+  .tagline {
+    max-width: 620px;
+    margin: 40px 0 0;
+    font-size: 19px;
+    line-height: 1.5;
+    color: var(--ink-muted);
+    letter-spacing: -0.005em;
+  }
+  .tagline strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  /* Hero event timeline glyph — hints at SSE */
+  .glyph {
+    margin-top: 72px;
+    padding: 24px 0 8px;
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    position: relative;
+  }
+  .glyph-label {
+    position: absolute; top: -10px; left: 0;
+    background: var(--bg); padding: 0 10px 0 0;
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: .24em; text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  .glyph-label-right {
+    position: absolute; top: -10px; right: 0;
+    background: var(--bg); padding: 0 0 0 10px;
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: .24em; text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  .glyph svg { display: block; width: 100%; height: 80px; }
+
+  /* ── Section frames ──────────────────────────────────────── */
+  section.block {
+    padding: 100px 32px;
+    max-width: 1280px; margin: 0 auto;
+    position: relative;
+  }
+  section.block + section.block { border-top: 1px solid var(--rule); }
+  .block-header {
+    display: grid;
+    grid-template-columns: 80px 1fr;
+    gap: 32px;
+    align-items: baseline;
+    margin-bottom: 48px;
+  }
+  .section-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: .22em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+    padding-top: 10px;
+    border-top: 2px solid var(--accent);
+    align-self: start;
+  }
+  .block-header h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(32px, 5vw, 56px);
+    line-height: 1;
+    letter-spacing: -0.025em;
+  }
+  .block-header p {
+    grid-column: 2;
+    margin: 16px 0 0;
+    max-width: 620px;
+    color: var(--ink-muted);
+    font-size: 16px;
+  }
+
+  /* ── Topology ────────────────────────────────────────────── */
+  .topology-frame {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    border-radius: 2px;
+    position: relative;
+    overflow: hidden;
+  }
+  .topology-frame::before,
+  .topology-frame::after {
+    content: ""; position: absolute; pointer-events: none;
+  }
+  .topology-frame::before {
+    top: 10px; left: 10px; width: 14px; height: 14px;
+    border-left: 1px solid var(--rule-strong);
+    border-top: 1px solid var(--rule-strong);
+  }
+  .topology-frame::after {
+    bottom: 10px; right: 10px; width: 14px; height: 14px;
+    border-right: 1px solid var(--rule-strong);
+    border-bottom: 1px solid var(--rule-strong);
+  }
+  .topology-svg { display: block; width: 100%; height: auto; }
+
+  /* Diagram semantics */
+  .node-rect {
+    fill: var(--surface-2);
+    stroke: var(--rule-strong);
+    stroke-width: 1;
+    transition: stroke .2s, fill .2s, filter .2s;
+  }
+  .node-group:hover .node-rect,
+  .node-group:focus .node-rect,
+  .node-group.is-active .node-rect {
+    stroke: var(--accent);
+    filter: drop-shadow(0 0 6px var(--glow));
+    cursor: pointer;
+  }
+  .node-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    fill: var(--ink);
+    letter-spacing: .01em;
+  }
+  .node-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    fill: var(--ink-muted);
+  }
+  .lane-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    fill: var(--ink-dim);
+  }
+  .lane-rule {
+    stroke: var(--rule);
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
+  }
+  .tick-mark {
+    stroke: var(--rule-strong);
+    stroke-width: 1;
+  }
+
+  /* Flow arrows */
+  .flow-arrow {
+    fill: none;
+    stroke-width: 1.25;
+    transition: stroke-opacity .25s, stroke-width .25s;
+    stroke-opacity: .85;
+  }
+  .flow-arrow.flow-ui       { stroke: var(--flow-ui); }
+  .flow-arrow.flow-hec      { stroke: var(--flow-hec); }
+  .flow-arrow.flow-rest     { stroke: var(--flow-rest); }
+  .flow-arrow.flow-claude   { stroke: var(--flow-claude); }
+  .flow-arrow.dashed        { stroke-dasharray: 4 5; stroke-opacity: .5; }
+
+  /* Dim non-active elements when something is active */
+  .diagram.is-filtering .flow-arrow:not(.is-active),
+  .diagram.is-filtering .node-group:not(.is-active) .node-rect {
+    stroke-opacity: .18;
+  }
+  .diagram.is-filtering .node-group:not(.is-active) .node-label,
+  .diagram.is-filtering .node-group:not(.is-active) .node-sub {
+    opacity: .35;
+  }
+  .flow-arrow.is-active {
+    stroke-opacity: 1;
+    stroke-width: 1.75;
+    filter: drop-shadow(0 0 4px currentColor);
+  }
+
+  /* Pulse along a path */
+  .pulse-dot {
+    fill: currentColor;
+    opacity: .9;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .anim-pulse {
+      animation: pulse-travel var(--pulse-dur) linear infinite;
+      offset-rotate: 0deg;
+    }
+  }
+  @keyframes pulse-travel {
+    0%   { offset-distance: 0%;   opacity: 0; }
+    8%   { opacity: 1; }
+    92%  { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+  }
+
+  /* Arrow labels */
+  .arrow-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    fill: var(--ink-muted);
+    letter-spacing: .02em;
+  }
+
+  /* Legend */
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 18px 28px;
+    margin-top: 24px;
+    padding: 16px 20px;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    letter-spacing: .04em;
+  }
+  .legend-swatch {
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .legend-swatch::before {
+    content: ""; display: inline-block;
+    width: 18px; height: 2px;
+  }
+  .legend-swatch[data-flow="ui"]::before     { background: var(--flow-ui); }
+  .legend-swatch[data-flow="hec"]::before    { background: var(--flow-hec); }
+  .legend-swatch[data-flow="rest"]::before   { background: var(--flow-rest); }
+  .legend-swatch[data-flow="claude"]::before { background: var(--flow-claude); }
+  .legend-hint {
+    margin-left: auto;
+    color: var(--ink-dim);
+    font-size: 10px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+
+  /* ── Flows ───────────────────────────────────────────────── */
+  .flow-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  .flow-card {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 24px 24px 20px;
+    display: flex; flex-direction: column;
+    min-height: 420px;
+    position: relative;
+  }
+  .flow-card::before {
+    content: attr(data-index);
+    position: absolute; top: 14px; right: 18px;
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: .22em; color: var(--ink-dim);
+  }
+  .flow-card h3 {
+    margin: 0 0 4px;
+    font-family: var(--font-display); font-weight: 400;
+    font-size: 24px; letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .flow-card .flow-sub {
+    margin: 0 0 18px;
+    font-family: var(--font-mono); font-size: 10.5px;
+    letter-spacing: .16em; text-transform: uppercase;
+  }
+  .flow-card[data-flow="hec"]  .flow-sub { color: var(--flow-hec); }
+  .flow-card[data-flow="sse"]  .flow-sub { color: var(--flow-ui); }
+  .flow-card[data-flow="gen"]  .flow-sub { color: var(--flow-rest); }
+  .flow-card p {
+    margin: 0 0 14px;
+    color: var(--ink-muted);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .flow-card .flow-figure {
+    margin-top: auto;
+  }
+  .flow-card svg.flow-svg {
+    display: block; width: 100%; height: auto;
+  }
+
+  @media (max-width: 960px) {
+    .flow-grid { grid-template-columns: 1fr; }
+    .flow-card { min-height: unset; }
+  }
+
+  /* ── Constraints ─────────────────────────────────────────── */
+  .constraint-list {
+    counter-reset: c;
+    list-style: none; padding: 0; margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+  }
+  .constraint-list li {
+    counter-increment: c;
+    background: var(--surface);
+    padding: 28px 28px 32px;
+    position: relative;
+  }
+  .constraint-list li::before {
+    content: "— " counter(c, decimal-leading-zero);
+    display: block;
+    font-family: var(--font-mono); font-size: 11px;
+    letter-spacing: .22em; color: var(--accent);
+    margin-bottom: 14px;
+  }
+  .constraint-list h4 {
+    margin: 0 0 10px;
+    font-family: var(--font-display); font-weight: 400;
+    font-size: 20px; letter-spacing: -0.01em;
+  }
+  .constraint-list p {
+    margin: 0;
+    color: var(--ink-muted); font-size: 14px;
+  }
+  .constraint-list code {
+    font-family: var(--font-mono); font-size: 13px;
+    color: var(--ink);
+    background: var(--surface-2); padding: 1px 6px; border-radius: 2px;
+    border: 1px solid var(--rule);
+  }
+  @media (max-width: 720px) {
+    .constraint-list { grid-template-columns: 1fr; }
+  }
+
+  /* ── Footer ──────────────────────────────────────────────── */
+  footer.foot {
+    border-top: 1px solid var(--rule);
+    padding: 36px 32px 64px;
+    max-width: 1280px; margin: 80px auto 0;
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--font-mono); font-size: 10.5px;
+    letter-spacing: .18em; text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  footer.foot a { color: var(--ink-muted); text-decoration: none; border-bottom: 1px solid var(--rule); }
+  footer.foot a:hover { color: var(--ink); border-bottom-color: var(--accent); }
+
+  /* ── Code drawer ─────────────────────────────────────────── */
+  .drawer {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    max-height: 60vh;
+    background: var(--surface);
+    border-top: 1px solid var(--accent);
+    transform: translateY(100%);
+    transition: transform .38s cubic-bezier(.2,.7,.2,1);
+    z-index: 90;
+    display: flex; flex-direction: column;
+    box-shadow: 0 -20px 60px -20px rgba(0,0,0,.6);
+  }
+  .drawer.is-open { transform: translateY(0); }
+  .drawer-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 18px 28px; border-bottom: 1px solid var(--rule);
+  }
+  .drawer-title {
+    font-family: var(--font-mono); font-size: 11px;
+    letter-spacing: .2em; text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .drawer-title strong { color: var(--ink); }
+  .drawer-close {
+    appearance: none; background: transparent; border: 1px solid var(--rule-strong);
+    color: var(--ink-muted); padding: 6px 12px; border-radius: 2px;
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: .2em; text-transform: uppercase;
+    cursor: pointer;
+  }
+  .drawer-close:hover { color: var(--ink); border-color: var(--accent); }
+  .drawer pre {
+    margin: 0; padding: 20px 28px 28px;
+    overflow: auto;
+    font-family: var(--font-mono); font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink);
+    background: var(--surface);
+  }
+  .drawer .tk { color: var(--accent); }
+  .drawer .st { color: var(--flow-hec); }
+  .drawer .cm { color: var(--ink-dim); font-style: italic; }
+  .drawer .kw { color: var(--flow-rest); }
+  .drawer .fn { color: var(--flow-ui); }
+
+  /* ── Reduced motion ──────────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    .anim-pulse,
+    .wordmark .dot,
+    .heartbeat-ring,
+    .glyph-pulse {
+      animation: none !important;
+    }
+    .drawer { transition: none; }
+  }
+
+  /* ── Print ───────────────────────────────────────────────── */
+  @media print {
+    .topbar, .theme-toggle, .drawer { display: none; }
+    body { background: #fff; color: #000; }
+    body::before { display: none; }
+  }
+
+  /* Smaller-screen tidy-up */
+  @media (max-width: 720px) {
+    .hero { padding: 80px 24px 40px; }
+    section.block { padding: 64px 24px; }
+    .block-header { grid-template-columns: 1fr; gap: 10px; }
+    .block-header .section-num { justify-self: start; }
+    .topbar-inner nav a:not(.theme-toggle) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════ Top bar ══════ -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="wordmark"><span class="dot" aria-hidden="true"></span>SPLUNK · NINJA</div>
+    <nav class="top-nav" aria-label="sections">
+      <a href="#topology">Topology</a>
+      <a href="#flows">Flows</a>
+      <a href="#constraints">Constraints</a>
+      <button class="theme-toggle" type="button" aria-label="Toggle light / dark theme" id="themeToggle">◐</button>
+    </nav>
+  </div>
+</header>
+
+<!-- ══════ Hero ══════ -->
+<section class="hero">
+  <div class="meta-line">
+    <span class="bar"></span>
+    <span class="seg">Architecture</span>
+    <span>·</span>
+    <span>v1</span>
+    <span>·</span>
+    <span>Source: <code style="font-family:var(--font-mono);color:var(--ink-muted);">docs/architecture.md</code></span>
+  </div>
+  <h1>Splunk <em>Ninja</em>.</h1>
+  <p class="tagline">
+    Natural-language dashboard creation for Splunk, powered by Claude.
+    <br><strong>One Python gateway</strong> brokers between a React control plane
+    embedded in Splunk Web and the agents that generate SPL, JSON, and XML.
+  </p>
+
+  <!-- Animated glyph: SSE event timeline -->
+  <div class="glyph" role="img" aria-label="Event stream timeline showing discrete events, a heartbeat ring, and a replay burst arriving along a horizontal wire.">
+    <span class="glyph-label">Event stream</span>
+    <span class="glyph-label-right">15s heartbeat</span>
+    <svg viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="wire" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%"  stop-color="var(--rule-strong)" stop-opacity="0"/>
+          <stop offset="10%" stop-color="var(--rule-strong)" stop-opacity="1"/>
+          <stop offset="90%" stop-color="var(--rule-strong)" stop-opacity="1"/>
+          <stop offset="100%" stop-color="var(--rule-strong)" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <!-- horizontal wire -->
+      <line x1="0" y1="40" x2="1200" y2="40" stroke="url(#wire)" stroke-width="1"/>
+      <!-- tick marks -->
+      <g stroke="var(--rule)" stroke-width="1">
+        <line x1="100"  y1="36" x2="100"  y2="44"/>
+        <line x1="300"  y1="36" x2="300"  y2="44"/>
+        <line x1="500"  y1="36" x2="500"  y2="44"/>
+        <line x1="700"  y1="36" x2="700"  y2="44"/>
+        <line x1="900"  y1="36" x2="900"  y2="44"/>
+        <line x1="1100" y1="36" x2="1100" y2="44"/>
+      </g>
+      <!-- discrete events (amber) — staggered via CSS animations -->
+      <g class="glyph-pulse" style="animation: glyph-event 6s linear infinite;">
+        <circle cx="80" cy="40" r="3.5" fill="var(--flow-ui)"/>
+      </g>
+      <g class="glyph-pulse" style="animation: glyph-event 6s linear infinite 1.1s;">
+        <circle cx="80" cy="40" r="3.5" fill="var(--flow-ui)"/>
+      </g>
+      <g class="glyph-pulse" style="animation: glyph-event 6s linear infinite 2.6s;">
+        <circle cx="80" cy="40" r="3.5" fill="var(--flow-ui)"/>
+      </g>
+      <g class="glyph-pulse" style="animation: glyph-event 6s linear infinite 4.2s;">
+        <circle cx="80" cy="40" r="3.5" fill="var(--flow-ui)"/>
+      </g>
+      <!-- Heartbeat ring (expanding, fading) -->
+      <g class="glyph-pulse" style="animation: glyph-heartbeat 4.5s ease-out infinite 1.8s;">
+        <circle cx="600" cy="40" r="6" fill="none" stroke="var(--accent)" stroke-width="1.3"/>
+      </g>
+      <!-- Labels -->
+      <text x="100" y="66" text-anchor="middle" class="arrow-label">T+0</text>
+      <text x="600" y="66" text-anchor="middle" class="arrow-label" fill="var(--ink-dim)">heartbeat</text>
+      <text x="1100" y="66" text-anchor="middle" class="arrow-label">T+n</text>
+    </svg>
+  </div>
+</section>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes glyph-event {
+      0%   { transform: translateX(0); opacity: 0; }
+      5%   { opacity: 1; }
+      95%  { opacity: 1; }
+      100% { transform: translateX(1020px); opacity: 0; }
+    }
+    @keyframes glyph-heartbeat {
+      0%   { transform: scale(.4); opacity: 0; }
+      20%  { opacity: .9; }
+      100% { transform: scale(3.6); opacity: 0; transform-origin: 600px 40px; }
+    }
+  }
+</style>
+
+<!-- ══════ 02 · Topology ══════ -->
+<section id="topology" class="block">
+  <div class="block-header">
+    <div class="section-num">§ 02 · Topology</div>
+    <div>
+      <h2>At rest.</h2>
+      <p>
+        Five regions, three flow colors. Hover any component to highlight every arrow
+        it touches across this diagram and the three below. Click to inspect the real
+        code that drives it.
+      </p>
+    </div>
+  </div>
+
+  <div class="topology-frame">
+    <svg class="topology-svg diagram" id="topology" viewBox="0 0 1280 560" role="img"
+         aria-label="System topology. Five lanes from left to right: Browser, Splunk Search Head, Agent Gateway, Claude, Splunk Ingest Tier. Arrows between components show SSE (amber), HEC (teal), Splunk REST (violet), and Claude API (rose).">
+      <defs>
+        <!-- Arrow markers, one per flow color -->
+        <marker id="ah-ui" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0,0 L9,5 L0,10 L2,5 Z" fill="var(--flow-ui)"/>
+        </marker>
+        <marker id="ah-hec" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0,0 L9,5 L0,10 L2,5 Z" fill="var(--flow-hec)"/>
+        </marker>
+        <marker id="ah-rest" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0,0 L9,5 L0,10 L2,5 Z" fill="var(--flow-rest)"/>
+        </marker>
+        <marker id="ah-claude" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0,0 L9,5 L0,10 L2,5 Z" fill="var(--flow-claude)"/>
+        </marker>
+      </defs>
+
+      <!-- Lane labels + vertical rules -->
+      <g>
+        <text x="110"  y="34" class="lane-label">Browser</text>
+        <line x1="110"  y1="52" x2="110"  y2="540" class="lane-rule"/>
+        <text x="380"  y="34" class="lane-label">Splunk Search Head</text>
+        <line x1="380"  y1="52" x2="380"  y2="540" class="lane-rule"/>
+        <text x="700"  y="34" class="lane-label">Agent Gateway</text>
+        <line x1="700"  y1="52" x2="700"  y2="540" class="lane-rule"/>
+        <text x="960"  y="34" class="lane-label">Anthropic</text>
+        <line x1="960"  y1="52" x2="960"  y2="540" class="lane-rule"/>
+        <text x="1170" y="34" class="lane-label">Splunk Ingest</text>
+        <line x1="1170" y1="52" x2="1170" y2="540" class="lane-rule"/>
+      </g>
+
+      <!-- Horizontal hairline at top of board -->
+      <line x1="40" y1="52" x2="1240" y2="52" stroke="var(--rule)" stroke-width="1"/>
+      <line x1="40" y1="540" x2="1240" y2="540" stroke="var(--rule)" stroke-width="1"/>
+
+      <!-- ── NODES ── -->
+      <!-- Browser: React SPA -->
+      <g class="node-group" data-node="ui" tabindex="0" role="button" aria-label="React SPA">
+        <rect class="node-rect" x="30" y="240" width="180" height="72" rx="2"/>
+        <text class="node-label" x="120" y="272" text-anchor="middle">React SPA</text>
+        <text class="node-sub"  x="120" y="290" text-anchor="middle">ui-src · EventSource</text>
+      </g>
+
+      <!-- Splunk SH: Splunk Web -->
+      <g class="node-group" data-node="splunk-web" tabindex="0" role="button" aria-label="Splunk Web">
+        <rect class="node-rect" x="290" y="120" width="180" height="62" rx="2"/>
+        <text class="node-label" x="380" y="148" text-anchor="middle">Splunk Web</text>
+        <text class="node-sub"  x="380" y="164" text-anchor="middle">:8000 · serves SPA</text>
+      </g>
+      <!-- Splunk SH: Splunk_Ninja app -->
+      <g class="node-group" data-node="splunk-app" tabindex="0" role="button" aria-label="Splunk_Ninja app">
+        <rect class="node-rect" x="290" y="240" width="180" height="82" rx="2"/>
+        <text class="node-label" x="380" y="268" text-anchor="middle">Splunk_Ninja app</text>
+        <text class="node-sub"  x="380" y="286" text-anchor="middle">views · lookups</text>
+        <text class="node-sub"  x="380" y="302" text-anchor="middle">saved searches · KV</text>
+      </g>
+      <!-- Splunk SH: splunkd REST -->
+      <g class="node-group" data-node="splunk-rest" tabindex="0" role="button" aria-label="splunkd REST">
+        <rect class="node-rect" x="290" y="400" width="180" height="62" rx="2"/>
+        <text class="node-label" x="380" y="428" text-anchor="middle">splunkd REST</text>
+        <text class="node-sub"  x="380" y="444" text-anchor="middle">:8089</text>
+      </g>
+
+      <!-- Gateway nodes -->
+      <g class="node-group" data-node="gw-ui" tabindex="0" role="button" aria-label="Gateway /ui routes">
+        <rect class="node-rect" x="600" y="100" width="200" height="62" rx="2"/>
+        <text class="node-label" x="700" y="128" text-anchor="middle">/ui/*</text>
+        <text class="node-sub"  x="700" y="144" text-anchor="middle">interview · stream · builds</text>
+      </g>
+      <g class="node-group" data-node="gw-hook" tabindex="0" role="button" aria-label="Gateway webhook routes">
+        <rect class="node-rect" x="600" y="180" width="200" height="52" rx="2"/>
+        <text class="node-label" x="700" y="206" text-anchor="middle">/webhook/{module}</text>
+        <text class="node-sub"  x="700" y="222" text-anchor="middle">drift · quality · ES</text>
+      </g>
+      <g class="node-group" data-node="gw-session" tabindex="0" role="button" aria-label="SessionManager">
+        <rect class="node-rect" x="600" y="250" width="200" height="52" rx="2"/>
+        <text class="node-label" x="700" y="276" text-anchor="middle">SessionManager</text>
+        <text class="node-sub"  x="700" y="292" text-anchor="middle">in-memory · replay buffer</text>
+      </g>
+      <g class="node-group" data-node="gw-tool" tabindex="0" role="button" aria-label="Claude tool runner">
+        <rect class="node-rect" x="600" y="320" width="200" height="52" rx="2"/>
+        <text class="node-label" x="700" y="346" text-anchor="middle">Claude tool runner</text>
+        <text class="node-sub"  x="700" y="362" text-anchor="middle">Anthropic SDK</text>
+      </g>
+      <g class="node-group" data-node="gw-hec" tabindex="0" role="button" aria-label="HECWriter">
+        <rect class="node-rect" x="600" y="390" width="200" height="52" rx="2"/>
+        <text class="node-label" x="700" y="416" text-anchor="middle">HECWriter</text>
+        <text class="node-sub"  x="700" y="432" text-anchor="middle">batched · async</text>
+      </g>
+
+      <!-- Claude API -->
+      <g class="node-group" data-node="claude" tabindex="0" role="button" aria-label="Claude API">
+        <rect class="node-rect" x="880" y="310" width="160" height="72" rx="2"/>
+        <text class="node-label" x="960" y="342" text-anchor="middle">Claude API</text>
+        <text class="node-sub"  x="960" y="360" text-anchor="middle">Opus / Sonnet / Haiku</text>
+      </g>
+
+      <!-- Ingest tier -->
+      <g class="node-group" data-node="hwf" tabindex="0" role="button" aria-label="TA-Splunk_Ninja_hwf">
+        <rect class="node-rect" x="1100" y="200" width="140" height="72" rx="2"/>
+        <text class="node-label" x="1170" y="232" text-anchor="middle">TA-…_hwf</text>
+        <text class="node-sub"  x="1170" y="250" text-anchor="middle">HEC :8088</text>
+      </g>
+      <g class="node-group" data-node="idx" tabindex="0" role="button" aria-label="TA-Splunk_Ninja_idx">
+        <rect class="node-rect" x="1100" y="360" width="140" height="72" rx="2"/>
+        <text class="node-label" x="1170" y="392" text-anchor="middle">TA-…_idx</text>
+        <text class="node-sub"  x="1170" y="410" text-anchor="middle">index=ml_analytics</text>
+      </g>
+
+      <!-- ── ARROWS ── (labels hover-independent) -->
+      <!-- UI loads SPA (dashed, UI color) -->
+      <path class="flow-arrow flow-ui dashed" data-endpoints="ui,splunk-web"
+            d="M 210 262 C 240 262, 260 151, 290 151" marker-end="url(#ah-ui)"/>
+      <text class="arrow-label" x="236" y="195">loads SPA</text>
+
+      <!-- UI → /ui/* (SSE + POST) -->
+      <path class="flow-arrow flow-ui" data-endpoints="ui,gw-ui"
+            d="M 210 272 C 380 272, 470 131, 600 131" marker-end="url(#ah-ui)"/>
+      <text class="arrow-label" x="430" y="205" fill="var(--flow-ui)">POST /ui/* · SSE</text>
+
+      <!-- UI view rendered from Splunk_Ninja app (dotted, neutral feedback) -->
+      <path class="flow-arrow flow-ui dashed" data-endpoints="splunk-app,ui"
+            d="M 290 300 C 250 300, 250 290, 210 290" marker-end="url(#ah-ui)"/>
+      <text class="arrow-label" x="222" y="320">rendered view</text>
+
+      <!-- Tool → App (REST writes JSON/XML) -->
+      <path class="flow-arrow flow-rest" data-endpoints="gw-tool,splunk-app"
+            d="M 600 346 C 540 346, 530 281, 470 281" marker-end="url(#ah-rest)"/>
+      <text class="arrow-label" x="480" y="316" fill="var(--flow-rest)">writes JSON/XML</text>
+
+      <!-- Tool → splunkd REST (create/update view) -->
+      <path class="flow-arrow flow-rest" data-endpoints="gw-tool,splunk-rest"
+            d="M 600 360 C 540 380, 530 431, 470 431" marker-end="url(#ah-rest)"/>
+      <text class="arrow-label" x="478" y="396" fill="var(--flow-rest)">REST create view</text>
+
+      <!-- Tool ↔ Claude API -->
+      <path class="flow-arrow flow-claude" data-endpoints="gw-tool,claude"
+            d="M 800 346 L 880 346" marker-end="url(#ah-claude)"/>
+      <text class="arrow-label" x="808" y="340" fill="var(--flow-claude)">Claude API</text>
+
+      <!-- Tool → HECWriter -->
+      <path class="flow-arrow flow-hec" data-endpoints="gw-tool,gw-hec"
+            d="M 700 372 L 700 390" marker-end="url(#ah-hec)"/>
+
+      <!-- HECWriter → HWF -->
+      <path class="flow-arrow flow-hec" data-endpoints="gw-hec,hwf"
+            d="M 800 416 C 950 416, 970 236, 1100 236" marker-end="url(#ah-hec)"/>
+      <text class="arrow-label" x="880" y="330" fill="var(--flow-hec)">POST /services/collector</text>
+
+      <!-- HWF → IDX -->
+      <path class="flow-arrow flow-hec" data-endpoints="hwf,idx"
+            d="M 1170 272 L 1170 360" marker-end="url(#ah-hec)"/>
+
+      <!-- IDX → App (searched by, dotted) -->
+      <path class="flow-arrow flow-hec dashed" data-endpoints="idx,splunk-app"
+            d="M 1100 396 C 900 396, 750 521, 470 301" marker-end="url(#ah-hec)"/>
+      <text class="arrow-label" x="750" y="480" fill="var(--flow-hec)">searched by</text>
+
+      <!-- UIRoute → Session -->
+      <path class="flow-arrow flow-ui" data-endpoints="gw-ui,gw-session"
+            d="M 700 162 L 700 250" marker-end="url(#ah-ui)"/>
+
+      <!-- Hook → Session -->
+      <path class="flow-arrow flow-hec" data-endpoints="gw-hook,gw-session"
+            d="M 700 232 L 700 250" marker-end="url(#ah-hec)"/>
+
+      <!-- Session → Tool -->
+      <path class="flow-arrow flow-ui" data-endpoints="gw-session,gw-tool"
+            d="M 700 302 L 700 320" marker-end="url(#ah-ui)"/>
+    </svg>
+  </div>
+
+  <div class="legend" aria-label="Legend">
+    <span class="legend-swatch" data-flow="ui">UI / browser traffic</span>
+    <span class="legend-swatch" data-flow="hec">HEC / ingest traffic</span>
+    <span class="legend-swatch" data-flow="rest">Splunk REST / view traffic</span>
+    <span class="legend-swatch" data-flow="claude">Claude API</span>
+    <span class="legend-hint">Hover · Highlight · Click · Inspect</span>
+  </div>
+</section>
+
+<!-- ══════ 03 · Flows ══════ -->
+<section id="flows" class="block">
+  <div class="block-header">
+    <div class="section-num">§ 03 · Flows</div>
+    <div>
+      <h2>In motion.</h2>
+      <p>Three concurrent motions through the same components.
+         Colors carry over from the topology above — amber for UI, teal for HEC, violet for REST.</p>
+    </div>
+  </div>
+
+  <div class="flow-grid">
+
+    <!-- ─── HEC data flow ─── -->
+    <article class="flow-card" data-flow="hec" data-index="03 · A">
+      <h3>HEC data flow</h3>
+      <p class="flow-sub">Agent → HEC → index</p>
+      <p>Module agents emit findings and telemetry via <code style="font-family:var(--font-mono);color:var(--ink);">HECWriter</code>,
+         batched and async, into <code style="font-family:var(--font-mono);color:var(--flow-hec);">index=ml_analytics</code>.
+         Sourcetypes are namespaced <code style="font-family:var(--font-mono);color:var(--flow-hec);">ninja:*</code>.</p>
+
+      <div class="flow-figure">
+        <svg viewBox="0 0 360 200" class="flow-svg diagram" data-mini="hec"
+             aria-label="HEC data flow: agent module pushes events to HECWriter, to splunk collector on port 8088, routed by TA-Splunk_Ninja_hwf to index ml_analytics, where dashboards query it.">
+          <!-- row of boxes -->
+          <g font-family="var(--font-mono)" font-size="9.5" fill="var(--ink-muted)">
+            <!-- Agent -->
+            <g class="node-group" data-node="gw-tool">
+              <rect class="node-rect" x="6"   y="76"  width="54" height="30" rx="2"/>
+              <text x="33" y="94" text-anchor="middle" fill="var(--ink)">Agent</text>
+            </g>
+            <!-- HECWriter -->
+            <g class="node-group" data-node="gw-hec">
+              <rect class="node-rect" x="76"  y="76"  width="72" height="30" rx="2"/>
+              <text x="112" y="94" text-anchor="middle" fill="var(--ink)">HECWriter</text>
+            </g>
+            <!-- HEC endpoint -->
+            <g class="node-group" data-node="hwf">
+              <rect class="node-rect" x="164" y="76"  width="80" height="30" rx="2"/>
+              <text x="204" y="92" text-anchor="middle" fill="var(--ink)">:8088/collector</text>
+              <text x="204" y="122" text-anchor="middle" fill="var(--flow-hec)">TA-…_hwf</text>
+            </g>
+            <!-- Index -->
+            <g class="node-group" data-node="idx">
+              <rect class="node-rect" x="260" y="76"  width="94" height="30" rx="2"/>
+              <text x="307" y="94" text-anchor="middle" fill="var(--ink)">index=ml_analytics</text>
+            </g>
+
+            <text x="33"  y="46" text-anchor="middle">drift</text>
+            <text x="33"  y="60" text-anchor="middle">quality</text>
+            <text x="33"  y="168" text-anchor="middle" fill="var(--ink-dim)">send_event()</text>
+            <text x="112" y="168" text-anchor="middle" fill="var(--ink-dim)">JSON body</text>
+            <text x="307" y="140" text-anchor="middle" fill="var(--flow-hec)">ninja:drift:finding</text>
+            <text x="307" y="154" text-anchor="middle" fill="var(--flow-hec)">ninja:quality:finding</text>
+            <text x="307" y="168" text-anchor="middle" fill="var(--flow-hec)">ninja:gateway:audit</text>
+          </g>
+
+          <!-- Connecting paths (named so they can be targeted by <animateMotion>) -->
+          <path id="hec-a" class="flow-arrow flow-hec" d="M 60 91 L 76 91"   marker-end="url(#ah-hec)"/>
+          <path id="hec-b" class="flow-arrow flow-hec" d="M 148 91 L 164 91" marker-end="url(#ah-hec)"/>
+          <path id="hec-c" class="flow-arrow flow-hec" d="M 244 91 L 260 91" marker-end="url(#ah-hec)"/>
+
+          <!-- Pulsing dots -->
+          <g color="var(--flow-hec)">
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 68 91 L 270 91'); animation-duration: 3.2s;"/>
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 68 91 L 270 91'); animation-duration: 3.2s; animation-delay: 1.2s;"/>
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 68 91 L 270 91'); animation-duration: 3.2s; animation-delay: 2.1s;"/>
+          </g>
+        </svg>
+      </div>
+    </article>
+
+    <!-- ─── SSE protocol ─── -->
+    <article class="flow-card" data-flow="sse" data-index="03 · B">
+      <h3>SSE protocol</h3>
+      <p class="flow-sub">Gateway → Browser</p>
+      <p>One-way event stream from <code style="font-family:var(--font-mono);color:var(--ink);">GET /ui/stream/{sid}</code>.
+         <code style="font-family:var(--font-mono);color:var(--flow-ui);">EventSource</code> can't set headers, so the token rides in <code style="font-family:var(--font-mono);color:var(--flow-ui);">?token=</code>.
+         A <em>heartbeat</em> keeps proxies from timing out; <em>Last-Event-ID</em> replays missed events.</p>
+
+      <div class="flow-figure">
+        <svg viewBox="0 0 360 200" class="flow-svg diagram" data-mini="sse"
+             aria-label="SSE protocol: Gateway on the left emits events along a wire to a Browser on the right. Regular events are solid dots; heartbeats are hollow rings; replay is a dashed pulse.">
+          <g font-family="var(--font-mono)" font-size="10" fill="var(--ink-muted)">
+            <!-- Gateway -->
+            <g class="node-group" data-node="gw-ui">
+              <rect class="node-rect" x="6" y="76" width="70" height="48" rx="2"/>
+              <text x="41" y="96" text-anchor="middle" fill="var(--ink)">Gateway</text>
+              <text x="41" y="112" text-anchor="middle">/ui/stream</text>
+            </g>
+            <!-- Browser -->
+            <g class="node-group" data-node="ui">
+              <rect class="node-rect" x="284" y="76" width="70" height="48" rx="2"/>
+              <text x="319" y="96" text-anchor="middle" fill="var(--ink)">Browser</text>
+              <text x="319" y="112" text-anchor="middle">EventSource</text>
+            </g>
+
+            <!-- Horizontal wire (labeled) -->
+            <text x="180" y="62" text-anchor="middle" fill="var(--flow-ui)">text/event-stream</text>
+
+            <!-- Numbered labels -->
+            <text x="112" y="158" fill="var(--ink-dim)">1 · stream-open</text>
+            <text x="200" y="158" fill="var(--ink-dim)">2 · data event</text>
+            <text x="200" y="172" fill="var(--ink-dim)">3 · heartbeat (15s)</text>
+            <text x="200" y="186" fill="var(--ink-dim)">4 · replay (Last-Event-ID)</text>
+          </g>
+
+          <!-- Path from gateway → browser -->
+          <path id="sse-wire" d="M 76 100 L 284 100" stroke="var(--rule-strong)" stroke-width="1"/>
+
+          <!-- 3 moving dots (regular events) -->
+          <g color="var(--flow-ui)">
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 76 100 L 284 100'); animation-duration: 3s;"/>
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 76 100 L 284 100'); animation-duration: 3s; animation-delay: 1s;"/>
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 76 100 L 284 100'); animation-duration: 3s; animation-delay: 1.7s;"/>
+          </g>
+
+          <!-- Heartbeat: hollow ring travels along wire -->
+          <g>
+            <circle class="pulse-dot anim-pulse" r="5" fill="none" stroke="var(--accent)" stroke-width="1.2"
+                    style="offset-path: path('M 76 100 L 284 100'); animation-duration: 6s; animation-delay: 2.3s;"/>
+          </g>
+
+          <!-- Replay: dashed chip travels along wire -->
+          <g>
+            <rect class="pulse-dot anim-pulse" x="-6" y="-2" width="12" height="4" rx="1"
+                  fill="var(--flow-rest)" opacity="0.9"
+                  style="offset-path: path('M 76 100 L 284 100'); animation-duration: 4s; animation-delay: 3.8s;"/>
+          </g>
+        </svg>
+      </div>
+    </article>
+
+    <!-- ─── Content generation ─── -->
+    <article class="flow-card" data-flow="gen" data-index="03 · C">
+      <h3>Content generation</h3>
+      <p class="flow-sub">Prompt → dashboard</p>
+      <p>A pipeline runs per build: <code style="font-family:var(--font-mono);color:var(--ink);">plan → build → optimize → viz-tune → theme → validate</code>.
+         The final stage forks: REST create/update for remote Splunk, filesystem copy plus <code style="font-family:var(--font-mono);color:var(--flow-rest);">_reload</code> when co-located.</p>
+
+      <div class="flow-figure">
+        <svg viewBox="0 0 360 200" class="flow-svg diagram" data-mini="gen"
+             aria-label="Content generation pipeline: six stages plan, build, optimize, viz-tune, theme, validate. The final stage forks into REST-create-view and filesystem-copy-plus-reload branches.">
+          <g font-family="var(--font-mono)" font-size="9" fill="var(--ink-muted)">
+            <!-- Stages -->
+            <g>
+              <rect class="node-rect" x="6"   y="80" width="46" height="24" rx="2"/>
+              <text x="29"  y="96" text-anchor="middle" fill="var(--ink)">plan</text>
+            </g>
+            <g>
+              <rect class="node-rect" x="60"  y="80" width="46" height="24" rx="2"/>
+              <text x="83"  y="96" text-anchor="middle" fill="var(--ink)">build</text>
+            </g>
+            <g>
+              <rect class="node-rect" x="114" y="80" width="52" height="24" rx="2"/>
+              <text x="140" y="96" text-anchor="middle" fill="var(--ink)">optimize</text>
+            </g>
+            <g>
+              <rect class="node-rect" x="174" y="80" width="52" height="24" rx="2"/>
+              <text x="200" y="96" text-anchor="middle" fill="var(--ink)">viz-tune</text>
+            </g>
+            <g>
+              <rect class="node-rect" x="234" y="80" width="46" height="24" rx="2"/>
+              <text x="257" y="96" text-anchor="middle" fill="var(--ink)">theme</text>
+            </g>
+            <g>
+              <rect class="node-rect" x="288" y="80" width="58" height="24" rx="2"/>
+              <text x="317" y="96" text-anchor="middle" fill="var(--ink)">validate</text>
+            </g>
+
+            <!-- Fork targets -->
+            <g class="node-group" data-node="splunk-rest">
+              <rect class="node-rect" x="226" y="142" width="120" height="22" rx="2"/>
+              <text x="286" y="157" text-anchor="middle" fill="var(--flow-rest)">REST create view</text>
+            </g>
+            <g class="node-group" data-node="splunk-app">
+              <rect class="node-rect" x="226" y="170" width="120" height="22" rx="2"/>
+              <text x="286" y="185" text-anchor="middle" fill="var(--flow-rest)">fs copy + _reload</text>
+            </g>
+
+            <!-- Header label -->
+            <text x="180" y="62" text-anchor="middle" fill="var(--flow-rest)">pipeline</text>
+          </g>
+
+          <!-- Pipeline connectors (rest color) -->
+          <path class="flow-arrow flow-rest" d="M 52 92  L 60 92"  marker-end="url(#ah-rest)"/>
+          <path class="flow-arrow flow-rest" d="M 106 92 L 114 92" marker-end="url(#ah-rest)"/>
+          <path class="flow-arrow flow-rest" d="M 166 92 L 174 92" marker-end="url(#ah-rest)"/>
+          <path class="flow-arrow flow-rest" d="M 226 92 L 234 92" marker-end="url(#ah-rest)"/>
+          <path class="flow-arrow flow-rest" d="M 280 92 L 288 92" marker-end="url(#ah-rest)"/>
+          <!-- Fork out of validate -->
+          <path class="flow-arrow flow-rest" d="M 317 104 L 317 142" marker-end="url(#ah-rest)"/>
+          <path class="flow-arrow flow-rest" d="M 317 104 L 317 170" marker-end="url(#ah-rest)"/>
+
+          <!-- Moving dot through pipeline -->
+          <g color="var(--flow-rest)">
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 14 92 L 340 92'); animation-duration: 5.5s;"/>
+            <circle class="pulse-dot anim-pulse" r="3"
+                    style="offset-path: path('M 14 92 L 340 92'); animation-duration: 5.5s; animation-delay: 2s;"/>
+          </g>
+        </svg>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ══════ 04 · Constraints ══════ -->
+<section id="constraints" class="block">
+  <div class="block-header">
+    <div class="section-num">§ 04 · Constraints</div>
+    <div>
+      <h2>Non-negotiable.</h2>
+      <p>Four rules the codebase trusts. Break these and you're not describing Splunk Ninja anymore.</p>
+    </div>
+  </div>
+
+  <ol class="constraint-list" role="list">
+    <li>
+      <h4>Token in the query string.</h4>
+      <p>Native <code>EventSource</code> can't set an <code>Authorization</code> header,
+         so the stream endpoint accepts <code>?token=</code> as a fallback. Both modes
+         are enforced at auth time.</p>
+    </li>
+    <li>
+      <h4>Sessions live in memory.</h4>
+      <p>A gateway restart drops in-flight work. Clients reconnect with
+         <code>Last-Event-ID</code>; the buffer replays every event after that id
+         before new ones flow.</p>
+    </li>
+    <li>
+      <h4>Gateway and Splunk may be separate.</h4>
+      <p>Prefer the REST create/update path. Filesystem copy plus
+         <code>_reload</code> is an optimization when the two processes share a host.</p>
+    </li>
+    <li>
+      <h4>Content-addressed rebuilds.</h4>
+      <p>The gateway computes an 8-char hash from <code>(name, theme, project)</code>
+         identity and injects <code>--hash</code> into <code>/dash:studio:create</code>.
+         Rebuilding the same dashboard is idempotent in KV store.</p>
+    </li>
+  </ol>
+</section>
+
+<!-- ══════ Footer ══════ -->
+<footer class="foot">
+  <div>
+    <span>Splunk Ninja · Architecture · v1</span>
+    &nbsp; · &nbsp;
+    <a href="architecture.md">architecture.md</a>
+  </div>
+  <div>docs/architecture.html</div>
+</footer>
+
+<!-- ══════ Code drawer ══════ -->
+<aside class="drawer" id="drawer" role="dialog" aria-label="Code reference" aria-hidden="true">
+  <div class="drawer-head">
+    <div class="drawer-title"><strong id="drawerTitle">—</strong> · <span id="drawerSub">select any component</span></div>
+    <button class="drawer-close" type="button" id="drawerClose">Close · ESC</button>
+  </div>
+  <pre><code id="drawerCode"></code></pre>
+</aside>
+
+<script>
+/* ──────────────────────────────────────────────────────────────
+   Cross-diagram highlight + code drawer.
+   One data-node attribute identifies the same logical component
+   across every diagram. Hovering highlights all matches, and the
+   arrows whose data-endpoints include that node. Clicking opens
+   the drawer with a real snippet from the codebase.
+   ────────────────────────────────────────────────────────────── */
+(function () {
+  var diagrams = Array.prototype.slice.call(document.querySelectorAll('.diagram'));
+  var allNodeGroups = Array.prototype.slice.call(document.querySelectorAll('.node-group'));
+  var allArrows     = Array.prototype.slice.call(document.querySelectorAll('.flow-arrow'));
+
+  function clearFilter() {
+    diagrams.forEach(function (d) { d.classList.remove('is-filtering'); });
+    allNodeGroups.forEach(function (g) { g.classList.remove('is-active'); });
+    allArrows.forEach(function (a) { a.classList.remove('is-active'); });
+  }
+
+  function activate(nodeId) {
+    if (!nodeId) return;
+    diagrams.forEach(function (d) { d.classList.add('is-filtering'); });
+
+    // matching nodes (may be in multiple diagrams)
+    allNodeGroups.forEach(function (g) {
+      if (g.getAttribute('data-node') === nodeId) g.classList.add('is-active');
+    });
+    // matching arrows (endpoints list includes the node id)
+    allArrows.forEach(function (a) {
+      var ends = (a.getAttribute('data-endpoints') || '').split(',').map(function (s) { return s.trim(); });
+      if (ends.indexOf(nodeId) !== -1) a.classList.add('is-active');
+    });
+  }
+
+  allNodeGroups.forEach(function (g) {
+    var id = g.getAttribute('data-node');
+    g.addEventListener('mouseenter', function () { activate(id); });
+    g.addEventListener('focus',      function () { activate(id); });
+    g.addEventListener('mouseleave', clearFilter);
+    g.addEventListener('blur',       clearFilter);
+    g.addEventListener('click',      function () { openDrawer(id); });
+    g.addEventListener('keydown',    function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(id); }
+    });
+  });
+
+  /* ── Code drawer ─────────────────────────────────────────── */
+  var drawer      = document.getElementById('drawer');
+  var drawerCode  = document.getElementById('drawerCode');
+  var drawerTitle = document.getElementById('drawerTitle');
+  var drawerSub   = document.getElementById('drawerSub');
+  var drawerClose = document.getElementById('drawerClose');
+
+  function highlight(src) {
+    // Minimal syntactic highlighting (monochrome with 4 accent colors).
+    return src
+      .replace(/(&|<|>)/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; })
+      .replace(/("(?:[^"\\]|\\.)*")/g, '<span class="st">$1</span>')
+      .replace(/\b(async|await|def|return|from|import|class|if|else|elif|for|while|try|except|raise|yield|not|in|is|None|True|False)\b/g, '<span class="kw">$1</span>')
+      .replace(/\b(POST|GET|PUT|DELETE|curl|fetch)\b/g, '<span class="fn">$1</span>')
+      .replace(/(#.*$)/gm, '<span class="cm">$1</span>')
+      .replace(/(\/\/.*$)/gm, '<span class="cm">$1</span>')
+      .replace(/(@[a-zA-Z_][\w.]*)/g, '<span class="tk">$1</span>');
+  }
+
+  /* Snippets — real fragments from the codebase, trimmed for clarity. */
+  var SNIPPETS = {
+    'ui': {
+      title: 'React SPA · useSSEStream',
+      sub:   'apps_source/Splunk_Ninja/ui-src/src/hooks/useSSEStream.ts',
+      code:
+`// Native EventSource does not support Authorization header (Pitfall 2)
+// → token is passed as query parameter.
+const url = \`\${gatewayUrl}/ui/stream/\${sessionId}?token=\${token}\`;
+const es  = new EventSource(url);
+
+es.onmessage = (evt) => {
+  const payload = JSON.parse(evt.data);
+  dispatch({ type: 'event', payload });
+};
+// EventSource auto-reconnects; browser resends Last-Event-ID.`
+    },
+    'splunk-web': {
+      title: 'Splunk Web',
+      sub:   '/opt/splunk/ on port 8000',
+      code:
+`# Splunk Web serves the React bundle produced by:
+#   cd apps_source/Splunk_Ninja/ui-src && npm run build
+# Bundle lands in appserver/static/ and is loaded by the
+# Splunk_Ninja app view that embeds the SPA mount point.
+
+curl -s https://splunk:8000/en-US/app/Splunk_Ninja/control_plane`
+    },
+    'splunk-app': {
+      title: 'Splunk_Ninja app',
+      sub:   '/opt/splunk/etc/apps/Splunk_Ninja/',
+      code:
+`default/
+  app.conf                 # id=Splunk_Ninja · visible=true
+  props.conf               # ninja:* sourcetypes
+  savedsearches.conf       # scheduled ML searches
+  collections.conf         # KV store collections
+  data/ui/nav/default.xml  # nav: control_plane default view
+  data/ui/views/*.xml      # embedded React view + generated dashboards
+local/
+  data/ui/views/<name>--<theme>--v<N>.xml    # gateway writes here`
+    },
+    'splunk-rest': {
+      title: 'splunkd REST',
+      sub:   'port 8089 · create/update dashboard view',
+      code:
+`curl -k -u "$SPLUNK_USERNAME:$SPLUNK_PASSWORD" \\
+  https://splunk:8089/servicesNS/nobody/Splunk_Ninja/data/ui/views \\
+  -d "name=kri-dashboard--liquidglass--v1--a3f8b2c1" \\
+  --data-urlencode "eai:data@kri-dashboard.xml"
+
+# Reload after filesystem copy (no restart needed):
+curl -sk -u "$SPLUNK_USERNAME:$SPLUNK_PASSWORD" \\
+  https://splunk:8089/servicesNS/nobody/Splunk_Ninja/data/ui/views/_reload -X POST`
+    },
+    'gw-ui': {
+      title: 'Gateway · /ui/stream',
+      sub:   'agent-gateway/src/ui/router.py',
+      code:
+`@ui_router.get("/stream/{session_id}")
+async def stream_session(
+    session_id: str,
+    request: Request,
+    token: str | None = Query(None),
+    last_event_id: str | None = Header(None, alias="Last-Event-ID"),
+) -> StreamingResponse:
+    # Auth: Authorization header OR ?token= (EventSource fallback)
+    # Last-Event-ID reconnect replay (GW-08)
+    # Heartbeat every 15 s to prevent proxy timeout (GW-05)
+
+    async def event_generator():
+        yield ": stream-open\\n\\n"
+        # replay buffered events where id > last_event_id
+        while True:
+            try:
+                event = await asyncio.wait_for(session.event_queue.get(), timeout=15.0)
+                yield format_sse(event)
+                if event.get("type") in ("complete", "error"):
+                    break
+            except asyncio.TimeoutError:
+                yield format_sse({"type": "heartbeat", "ts": time.time()})
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")`
+    },
+    'gw-hook': {
+      title: 'Gateway · /webhook/{module}',
+      sub:   'agent-gateway/src/main.py',
+      code:
+`@app.post("/webhook/drift")
+@app.post("/webhook/quality")
+@app.post("/webhook/es")
+@app.post("/webhook/feedback")
+async def webhook(payload: AlertPayload):
+    # Splunk saved-search alert action POSTs here.
+    # Router validates, enqueues via HookRouter, returns task_id.
+    task_id = await router.dispatch(module_id, payload)
+    return {"task_id": task_id, "status": "accepted"}`
+    },
+    'gw-session': {
+      title: 'SessionManager',
+      sub:   'agent-gateway/src/ui/session.py',
+      code:
+`class WorkflowSessionManager:
+    # In-memory store. Events are replayable from a ring buffer up to
+    # MAX_BUFFERED_EVENTS per session. Gateway restart = all sessions gone.
+
+    def get_events_after(self, session, last_id: int):
+        return [e for e in session.buffer if e["id"] > last_id]
+
+    async def emit(self, session, event: dict):
+        event["id"] = session.next_id()
+        session.buffer.append(event)
+        await session.event_queue.put(event)`
+    },
+    'gw-tool': {
+      title: 'Claude tool runner',
+      sub:   'agent-gateway/src/agents/base.py',
+      code:
+`from anthropic import AsyncAnthropic
+
+class BaseModule:
+    tools: list        # @beta_tool-decorated functions
+    system_prompt: str
+
+    async def run(self, context: str, emit) -> ModuleResult:
+        # Drives Claude's tool loop:
+        # 1. model.messages.create(tools=...)
+        # 2. if stop_reason == tool_use → invoke tool → append result
+        # 3. repeat until end_turn
+        # Every tool call emits an SSE progress event via \`emit\`.`
+    },
+    'gw-hec': {
+      title: 'HECWriter · send_event',
+      sub:   'agent-gateway/src/splunk/hec.py',
+      code:
+`async def send_event(
+    self,
+    event: dict[str, Any],
+    index: str = "ml_analytics",
+    sourcetype: str = "ninja:gateway:audit",
+    host: str = "",
+) -> None:
+    """Send a single event dict to Splunk via HEC."""
+    payload = self._build_payload(event, index, sourcetype, host)
+    await self._post(json.dumps(payload))
+    # POST https://splunk:8088/services/collector
+    # Authorization: Splunk <HEC token>`
+    },
+    'claude': {
+      title: 'Anthropic Claude API',
+      sub:   'model selection · tool use',
+      code:
+`# Gateway calls Anthropic's Messages API with tool_choice="auto".
+# Model is selected per-agent via .planning/config.json \`profiles\`.
+#
+#   profiles:
+#     quality  → claude-opus-4-7
+#     balanced → claude-sonnet-4-6
+#     budget   → claude-haiku-4-5
+#
+# Tool results stream back as SSE events while the model runs.`
+    },
+    'hwf': {
+      title: 'TA-Splunk_Ninja_hwf',
+      sub:   'HEC input · HWF tier',
+      code:
+`# apps_source/TA-Splunk_Ninja_hwf/default/inputs.conf
+
+[http://ninja_ml_gateway]
+disabled = false
+index    = {{INDEX_EVENTS}}
+indexes  = {{INDEX_EVENTS}}, {{INDEX_METRICS}}, {{INDEX_SUMMARY}}
+token    = {{HEC_TOKEN}}
+connection_host = ip`
+    },
+    'idx': {
+      title: 'TA-Splunk_Ninja_idx · indexes.conf',
+      sub:   'Indexer tier',
+      code:
+`# apps_source/TA-Splunk_Ninja_idx/default/indexes.conf
+
+[{{INDEX_EVENTS}}]
+homePath   = $SPLUNK_DB/{{INDEX_EVENTS}}/db
+coldPath   = $SPLUNK_DB/{{INDEX_EVENTS}}/colddb
+thawedPath = $SPLUNK_DB/{{INDEX_EVENTS}}/thaweddb
+frozenTimePeriodInSecs = {{INDEX_EVENTS_RETENTION_SECS}}`
+    }
+  };
+
+  function openDrawer(nodeId) {
+    var s = SNIPPETS[nodeId];
+    if (!s) return;
+    drawerTitle.textContent = s.title;
+    drawerSub.textContent   = s.sub;
+    drawerCode.innerHTML    = highlight(s.code);
+    drawer.classList.add('is-open');
+    drawer.setAttribute('aria-hidden', 'false');
+    drawerClose.focus();
+  }
+  function closeDrawer() {
+    drawer.classList.remove('is-open');
+    drawer.setAttribute('aria-hidden', 'true');
+  }
+  drawerClose.addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeDrawer();
+  });
+
+  /* ── Theme toggle ────────────────────────────────────────── */
+  var root = document.documentElement;
+  var storageKey = 'splunk-ninja-theme';
+  var saved = null;
+  try { saved = localStorage.getItem(storageKey); } catch (_) {}
+  if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+
+  document.getElementById('themeToggle').addEventListener('click', function () {
+    var cur = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    root.setAttribute('data-theme', cur);
+    try { localStorage.setItem(storageKey, cur); } catch (_) {}
+  });
+
+  /* ── Legend swatch hover → highlight that flow everywhere ── */
+  document.querySelectorAll('.legend-swatch').forEach(function (el) {
+    var flow = el.getAttribute('data-flow');
+    el.addEventListener('mouseenter', function () {
+      diagrams.forEach(function (d) { d.classList.add('is-filtering'); });
+      allArrows.forEach(function (a) {
+        if (a.classList.contains('flow-' + flow)) a.classList.add('is-active');
+      });
+    });
+    el.addEventListener('mouseleave', clearFilter);
+  });
+})();
+</script>
+
+</body>
+</html>
