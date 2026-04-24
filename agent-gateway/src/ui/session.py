@@ -24,7 +24,6 @@ import re
 import time
 import uuid
 
-import httpx
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -427,109 +426,55 @@ async def _enqueue_event(session: SessionInfo, event_type: str, payload: dict) -
             logger.debug("HEC dual-write failed for event %d — continuing", event["id"])
 
 
-# ── Auto-deploy helper (SYNC-02, UX-02) ─────────────────────────────────────
+# ── Build output SSE emission (D-04, Phase 53) ──────────────────────────────
 
-async def _auto_deploy_to_splunk(xml_path_relative: str, project_root: str) -> str | None:
-    """Deploy an XML dashboard to Splunk_Ninja app via REST API upsert.
+async def _emit_build_output(
+    session: SessionInfo,
+    xml_path_relative: str,
+    project_root: str,
+) -> None:
+    """Emit build output XML via SSE for React to deploy (D-04).
 
-    Uses update-first, create-on-404 pattern to handle both new and existing views.
-    After a successful upsert, repairs filesystem permissions (REST creates files as
-    root:root 600 — splunkd running as 'splunk' needs g+r) and reloads the views
-    endpoint so the dashboard registers immediately (SYNC-01).
+    Reads the XML file from the gateway filesystem and sends its content
+    as a build_output SSE event. The React app receives this event and
+    deploys the XML to Splunk via direct REST call using session auth.
+
+    Replaces _auto_deploy_to_splunk (D-05) — the gateway no longer calls
+    Splunk REST API directly.
 
     Args:
+        session:           The active SessionInfo.
         xml_path_relative: Relative path like "projects/Ninja_Lab/dashboards/my-dash--theme--v1.xml".
         project_root:      Absolute path to the project root.
-
-    Returns:
-        Deploy URL string (e.g., "/en-US/app/Splunk_Ninja/my-dash--theme--v1") on success,
-        or None on failure.
     """
-    import subprocess
-
     try:
         full_path = pathlib.Path(project_root) / xml_path_relative
         if not full_path.exists():
-            logger.warning("Auto-deploy: XML file not found: %s", full_path)
-            return None
+            logger.warning("Build output: XML file not found: %s", full_path)
+            return
 
         xml_content = full_path.read_text(encoding="utf-8")
         view_name = full_path.stem
-        app = "Splunk_Ninja"
 
-        settings = get_settings()
-        base = f"https://{settings.splunk.host}:{settings.splunk.rest_port}"
-        auth = (settings.splunk.username, settings.splunk.password)
-
-        deployed = False
-        async with httpx.AsyncClient(verify=False) as client:
-            # Upsert: try update first (POST to named resource)
-            update_url = f"{base}/servicesNS/nobody/{app}/data/ui/views/{view_name}"
-            resp = await client.post(
-                update_url, auth=auth,
-                data={"eai:data": xml_content}, timeout=30.0,
-            )
-            if resp.status_code in (200, 201):
-                logger.info("Auto-deploy: updated view %s in %s", view_name, app)
-                deployed = True
-            elif resp.status_code == 404:
-                # Fallback: create new view on 404
-                create_url = f"{base}/servicesNS/nobody/{app}/data/ui/views"
-                resp = await client.post(
-                    create_url, auth=auth,
-                    data={"name": view_name, "eai:data": xml_content},
-                    timeout=30.0,
-                )
-                if resp.status_code in (200, 201):
-                    logger.info("Auto-deploy: created view %s in %s", view_name, app)
-                    deployed = True
-
-            if not deployed:
-                logger.warning(
-                    "Auto-deploy: Splunk REST returned %d for view %s",
-                    resp.status_code, view_name,
-                )
-                return None
-
-            # ── Permission repair (SYNC-01) ──
-            # REST-created views land as root:root 600 — splunkd (running as 'splunk')
-            # cannot read them until a chown/chmod pass. _startup_sync fixes this in
-            # batch at boot but per-build deploys must self-heal.
-            view_file = f"/opt/splunk/etc/apps/{app}/local/data/ui/views/{view_name}.xml"
+        # Also read JSON companion if it exists (React may need it for metadata)
+        json_path = full_path.with_suffix(".json")
+        json_content: str | None = None
+        if json_path.exists():
             try:
-                subprocess.run(
-                    ["sudo", "chown", "root:splunk", view_file],
-                    capture_output=True, timeout=5, check=False,
-                )
-                subprocess.run(
-                    ["sudo", "chmod", "644", view_file],
-                    capture_output=True, timeout=5, check=False,
-                )
+                json_content = json_path.read_text(encoding="utf-8")
             except Exception:
-                logger.warning(
-                    "Auto-deploy: permission fix failed for %s — dashboard may not render",
-                    view_file,
-                )
+                pass
 
-            # ── Views reload (SYNC-01) ──
-            # Trigger the views _reload endpoint so the new dashboard registers
-            # without waiting for the gateway to restart. Matches _startup_sync's
-            # defensive reload pattern in main.py.
-            try:
-                await client.post(
-                    f"{base}/servicesNS/nobody/{app}/data/ui/views/_reload",
-                    auth=auth, timeout=10.0,
-                )
-            except Exception:
-                logger.debug(
-                    "Auto-deploy: views reload failed — view may take up to a minute to appear"
-                )
-
-            return f"/en-US/app/{app}/{view_name}"
-
+        await _enqueue_event(session, "build_output", {
+            "file_path": xml_path_relative,
+            "file_type": "xml",
+            "content": xml_content,
+            "view_name": view_name,
+            "app": "Splunk_Ninja",
+            "json_content": json_content,
+        })
     except Exception:
-        logger.warning("Auto-deploy failed for %s", xml_path_relative, exc_info=True)
-        return None
+        logger.warning("Build output emission failed for %s", xml_path_relative, exc_info=True)
 
 
 # ── System prompt resolver ────────────────────────────────────────────────────
@@ -737,38 +682,32 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
             session.error_message = error_msg
 
             # SYNC-02: even on error, extract any XML files that were written and
-            # deploy them — then include output_files in the error event so the
-            # frontend refreshes the builds list (Pitfall 7 in 43-RESEARCH.md).
-            # A partial build with valid XML should still land in Splunk + the list.
+            # emit them via SSE for React to deploy — then include output_files in
+            # the error event so the frontend refreshes the builds list (Pitfall 7
+            # in 43-RESEARCH.md). A partial build with valid XML should still land
+            # in Splunk + the list.
             error_text = message.result or ""
             partial_files = _FILE_PATH_RE.findall(error_text)
             session.output_files = partial_files
-            partial_deploy_url: str | None = None
             if project_root and partial_files:
                 partial_xml_files = [f for f in partial_files if f.endswith(".xml")]
                 for xml_file in partial_xml_files:
-                    url = await _auto_deploy_to_splunk(xml_file, project_root)
-                    if url and partial_deploy_url is None:
-                        partial_deploy_url = url
+                    await _emit_build_output(session, xml_file, project_root)
 
             await _enqueue_event(session, "error", {
                 "message": error_msg,
                 "step": session.current_step,
                 "output_files": partial_files,
-                "deploy_url": partial_deploy_url,
             })
         else:
             result_text = message.result or ""
             session.output_files = _FILE_PATH_RE.findall(result_text)
 
-            # Auto-deploy XML files to Splunk before emitting complete event (SYNC-02)
-            deploy_url: str | None = None
+            # Emit build_output SSE events for React to deploy (D-04, Phase 53)
             if project_root:
                 xml_files = [f for f in session.output_files if f.endswith(".xml")]
                 for xml_file in xml_files:
-                    url = await _auto_deploy_to_splunk(xml_file, project_root)
-                    if url and deploy_url is None:
-                        deploy_url = url  # keep first successful URL
+                    await _emit_build_output(session, xml_file, project_root)
 
             session.status = WorkflowStatus.COMPLETE
             await _enqueue_event(
@@ -779,7 +718,6 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
                     "result": result_text,
                     "step": session.current_step,
                     "usage": getattr(session, '_usage', None),
-                    "deploy_url": deploy_url,
                 },
             )
 
