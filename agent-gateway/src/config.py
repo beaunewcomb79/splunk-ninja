@@ -22,9 +22,23 @@ class SplunkConfig(BaseSettings):
     rest_port: int = Field(default=8089, description="Splunk REST API port")
     hec_port: int = Field(default=8088, description="Splunk HEC port")
     username: str = Field(default="admin", description="Splunk username")
-    password: str = Field(..., description="Splunk password (required)")
-    hec_token: str = Field(..., description="Splunk HEC token (required)")
+    password: str = Field(default="", description="Splunk REST API password (optional — only used by ML module agents; UI proxy endpoints removed in Phase 53)")
+    hec_token: str = Field(default="", description="Splunk HEC token (optional — only used for telemetry writes; empty disables HEC)")
     verify_ssl: bool = Field(default=False, description="Verify Splunk TLS certificate")
+
+    def require_auth(self) -> tuple[str, str]:
+        """Return (username, password) tuple or raise if password is not configured.
+
+        After Phase 53, this is only called by ML module agents (drift, data quality,
+        etc.) — the UI proxy endpoints that previously called this were removed.
+        """
+        if not self.password:
+            raise RuntimeError(
+                "SPLUNK_PASSWORD is not set. After Phase 53, this is only needed by "
+                "ML module agents. The React app uses session auth for all Splunk "
+                "REST operations."
+            )
+        return (self.username, self.password)
 
 
 class GatewayConfig(BaseSettings):
