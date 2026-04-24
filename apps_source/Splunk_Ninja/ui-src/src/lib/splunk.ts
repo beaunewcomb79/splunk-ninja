@@ -453,6 +453,164 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
   }
 }
 
+/**
+ * List visible Splunk apps with dashboard counts for the import modal (D-08).
+ * Replaces gateway GET /ui/apps. Uses session auth.
+ */
+export async function listSplunkApps(): Promise<Array<{ name: string; label: string; dashboard_count: number }>> {
+  const APPS_URL = '/en-US/splunkd/__raw/services/apps/local'
+  try {
+    const resp = await fetch(`${APPS_URL}?output_mode=json&count=200`, { credentials: 'include' })
+    if (!resp.ok) return []
+    const data = await resp.json()
+    const entries = data?.entry ?? []
+
+    const SKIP_APPS = new Set(['Splunk_Ninja'])
+    const apps: Array<{ name: string; label: string; dashboard_count: number }> = []
+
+    for (const entry of entries) {
+      const name = entry?.name ?? ''
+      const content = entry?.content ?? {}
+      if (!name || SKIP_APPS.has(name)) continue
+      if (content.disabled || !content.visible) continue
+      apps.push({ name, label: content.label ?? name, dashboard_count: 0 })
+    }
+
+    // Count dashboards per app (sequential to avoid overwhelming Splunk)
+    const BUILTIN_VIEWS = new Set([
+      '_admin', 'alert', 'alerts', 'analysis_workspace', 'analytics_workspace',
+      'charting', 'configuration', 'dashboard', 'dashboards',
+      'data_model_editor', 'data_model_explorer', 'data_model_manager',
+      'data_models', 'dataset', 'datasets', 'dm-home', 'field_extractor',
+      'flashtimeline', 'inputs', 'job_management', 'job_manager', 'mod_setup',
+      'pivot', 'report', 'reports', 'search', 'show_source', 'status',
+      'triggered_alerts',
+    ])
+
+    for (const app of apps) {
+      try {
+        const vr = await fetch(
+          `${VIEWS_BASE}/${app.name}/data/ui/views?output_mode=json&count=500&search=${encodeURIComponent('isDashboard=1 AND isVisible=1')}`,
+          { credentials: 'include' },
+        )
+        if (vr.ok) {
+          const vd = await vr.json()
+          let count = 0
+          for (const e of vd?.entry ?? []) {
+            const vn = e?.name ?? ''
+            const vc = e?.content ?? {}
+            if (vc.rootNode === 'dashboard' && !BUILTIN_VIEWS.has(vn)) count++
+          }
+          app.dashboard_count = count
+        }
+      } catch { /* skip app on error */ }
+    }
+
+    return apps.filter((a) => a.dashboard_count > 0).sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * List importable dashboards in a given Splunk app (D-08).
+ * Replaces gateway GET /ui/apps/{app_name}/views. Uses session auth.
+ */
+export async function listSplunkAppViews(appName: string): Promise<Array<{ name: string; label: string }>> {
+  const BUILTIN_VIEWS = new Set([
+    '_admin', 'alert', 'alerts', 'analysis_workspace', 'analytics_workspace',
+    'charting', 'configuration', 'dashboard', 'dashboards',
+    'data_model_editor', 'data_model_explorer', 'data_model_manager',
+    'data_models', 'dataset', 'datasets', 'dm-home', 'field_extractor',
+    'flashtimeline', 'inputs', 'job_management', 'job_manager', 'mod_setup',
+    'pivot', 'report', 'reports', 'search', 'show_source', 'status',
+    'triggered_alerts',
+  ])
+
+  try {
+    const resp = await fetch(
+      `${VIEWS_BASE}/${encodeURIComponent(appName)}/data/ui/views?output_mode=json&count=500&search=${encodeURIComponent('isDashboard=1 AND isVisible=1')}`,
+      { credentials: 'include' },
+    )
+    if (!resp.ok) return []
+    const data = await resp.json()
+    const views: Array<{ name: string; label: string }> = []
+    for (const entry of data?.entry ?? []) {
+      const name = entry?.name ?? ''
+      const content = entry?.content ?? {}
+      if (!name || BUILTIN_VIEWS.has(name)) continue
+      if (content.rootNode !== 'dashboard') continue
+      views.push({ name, label: content.label ?? name })
+    }
+    return views.sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Import a dashboard from another Splunk app into a ninja project (D-08).
+ * Replaces gateway POST /ui/import-dashboard.
+ *
+ * Steps:
+ * 1. Fetch source view XML from Splunk REST
+ * 2. Deploy to Splunk_Ninja app under hashed view name
+ * 3. Save KV Store record via saveBuildRecordWithGuard
+ *
+ * Note: Does NOT write to gateway filesystem (projects/*/dashboards/) because
+ * the gateway may be on a different machine (D-01). The import exists only in
+ * Splunk (deployed view + KV Store record).
+ *
+ * @returns Object with import result or throws on failure
+ */
+export async function importDashboardDirect(
+  sourceApp: string,
+  viewName: string,
+  project: string,
+): Promise<{ hash_id: string; view_stem: string; deploy_ok: boolean }> {
+  // Step 1: Compute content-addressed hash (matches session._generate_build_hash shape)
+  const hashInput = `${viewName}|${sourceApp}|${project}`
+  const encoder = new TextEncoder()
+  const hashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode(hashInput))
+  const hashArray = Array.from(new Uint8Array(hashBuffer))
+  const hashHex = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('')
+  const hashId = hashHex.slice(0, 8)
+  const viewStem = `${viewName}--imported--v1--${hashId}`
+
+  // Step 2: Fetch source view XML
+  const viewUrl = `${VIEWS_BASE}/${encodeURIComponent(sourceApp)}/data/ui/views/${encodeURIComponent(viewName)}?output_mode=json`
+  const viewResp = await fetch(viewUrl, { credentials: 'include' })
+  if (!viewResp.ok) {
+    throw new Error(`Source view not found: ${sourceApp}/${viewName} (HTTP ${viewResp.status})`)
+  }
+  const viewData = await viewResp.json()
+  const eaiData = viewData?.entry?.[0]?.content?.['eai:data'] ?? ''
+  if (!eaiData) {
+    throw new Error(`Empty XML for view ${sourceApp}/${viewName}`)
+  }
+
+  // Step 3: Deploy to Splunk_Ninja app
+  const deployOk = await deployDashboardXML(viewStem, eaiData, 'Splunk_Ninja')
+
+  // Step 4: Save KV Store record
+  const now = new Date().toISOString()
+  await saveBuildRecordWithGuard({
+    hash_id: hashId,
+    dashboard_name: viewName,
+    version: '1',
+    theme: 'imported',
+    timestamp: now,
+    created_at: now,
+    updated_at: now,
+    project,
+    prompt_summary: `Imported from Splunk app: ${sourceApp}`,
+    file_path: `projects/${project}/dashboards/${viewStem}.json`,
+    splunk_app_target: 'Splunk_Ninja',
+  })
+
+  return { hash_id: hashId, view_stem: viewStem, deploy_ok: deployOk }
+}
+
 // ── Splunk User Identity (D-36) ──
 
 /**
