@@ -234,8 +234,26 @@
   opacity: 1 !important;
 }
 
-/* Hide Splunk dashboard chrome — we only want the top bar + our app */
-.dashboard-header.clearfix { display: none !important; }
+/* Hide Splunk dashboard chrome — we only want the top bar + our app.
+   Splunk renders the <label> as a dashboard title bar; class names vary
+   across versions (plain `.dashboard-header`, `.dashboard-header.clearfix`,
+   `.dashboard-title`, `.view-header`, etc). Nuke all variants. */
+.dashboard-header,
+.dashboard-header.clearfix,
+.dashboard-title,
+.dashboard-view-title,
+.dashboard-heading,
+.view-header,
+.dashboard-view > .header,
+.splunk-view-dashboard-title,
+[data-view*="DashboardHeader"],
+[data-view*="dashboardheader"] {
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
 .fieldset { display: none !important; }
 .dashboard-row .dashboard-cell { padding: 0 !important; }
 .dashboard-row { margin: 0 !important; min-height: 0 !important; }
@@ -244,10 +262,14 @@
 .dashboard-body { padding: 0 !important; margin: 0 !important; background: transparent !important; }
 .main-section-body { padding: 0 !important; margin: 0 !important; }
 /* Zero every wrapper Splunk injects between <body> and #ninja-root so the
-   sidebar can sit flush with the Splunk top bar with no stray 20–40px gap. */
+   sidebar can sit flush with the Splunk top bar with no stray 20–40px gap.
+   Keep this list exhaustive — Splunk 9.4+ adds new wrapper divs. */
 .dashboard-view, .view-dashboard, .dashboard, .dashboard-container,
 .view, .view-body, .section, .section-body, #main, .main,
-.page-content, .page-body {
+.page-content, .page-body, .main-section, .main-section-header,
+.view-container, .app-container, .splunk-app-container,
+.page-header-container, .page-header:not(.app-bar),
+.dashboard-view-wrapper, .dashboard-body-wrapper {
   padding: 0 !important;
   margin: 0 !important;
 }
