@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
-import { saveRunHistory, saveBuildRecord, parseDashboardPath } from '@/lib/splunk'
+import { saveRunHistory, saveBuildRecordWithGuard, parseDashboardPath, deployDashboardXML } from '@/lib/splunk'
 import type { CommandMeta, AgentLogEntry, UsageStats } from '@/stores/workflowStore'
 
 // ── Tool bubble formatter ─────────────────────────────────────────────────────
@@ -265,10 +265,33 @@ export function useWorkflowSSE(
           // Keeps connection alive — no visible UI change
           break
 
-        case 'deploy_complete': {
-          // SYNC-02: bump counter on each per-XML deploy so BuildsSection refetches
-          // even when the 'complete' event hasn't arrived yet or covers multi-XML builds
-          bumpBuildListVersion()
+        case 'build_output': {
+          // D-04: Gateway emits XML content via SSE; React deploys to Splunk
+          const buildEvent = event as unknown as Record<string, unknown>
+          const xmlContent = buildEvent.content as string | undefined
+          const viewNameFromEvent = buildEvent.view_name as string | undefined
+          const appFromEvent = (buildEvent.app as string) || 'Splunk_Ninja'
+
+          if (xmlContent && viewNameFromEvent) {
+            const time = new Date().toLocaleTimeString('en-US', { hour12: false })
+            appendLogLine(`[${time}] [Deploy] Deploying ${viewNameFromEvent} to Splunk...`)
+
+            deployDashboardXML(viewNameFromEvent, xmlContent, appFromEvent)
+              .then((success) => {
+                const t = new Date().toLocaleTimeString('en-US', { hour12: false })
+                if (success) {
+                  appendLogLine(`[${t}] [Deploy] Dashboard deployed: ${viewNameFromEvent}`)
+                  // Bump build list so BuildsSection refetches
+                  bumpBuildListVersion()
+                } else {
+                  appendLogLine(`[${t}] [Deploy] FAILED to deploy: ${viewNameFromEvent}`)
+                }
+              })
+              .catch(() => {
+                const t = new Date().toLocaleTimeString('en-US', { hour12: false })
+                appendLogLine(`[${t}] [Deploy] Deploy error for ${viewNameFromEvent}`)
+              })
+          }
           break
         }
 
@@ -282,8 +305,12 @@ export function useWorkflowSSE(
           })
 
           const usage = (event as unknown as Record<string, unknown>).usage as UsageStats | undefined
-          const deployUrl = (event as unknown as Record<string, unknown>).deploy_url as string | undefined
-          completeSession(event.output_files ?? [], usage ?? null, argumentInput, deployUrl ?? null)
+          const outputFiles = event.output_files ?? []
+          const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
+          const deployUrl = jsonFile
+            ? `/en-US/app/Splunk_Ninja/${parseDashboardPath(jsonFile).viewName}`
+            : null
+          completeSession(outputFiles, usage ?? null, argumentInput, deployUrl)
           if (event.step) updateStep(event.step, 'complete')
           saveRunHistory({
             session_id: storeSessionId ?? '',
@@ -292,43 +319,40 @@ export function useWorkflowSSE(
             status: 'complete',
             started_at: new Date().toISOString(),
             duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
-            output_files: event.output_files ?? [],
+            output_files: outputFiles,
           }).catch(() => {})
-          // BLD-06: Auto-save build metadata to KV Store via gateway
-          // LIFE-01/LIFE-02: frontend stamps a fresh ISO-8601 for all three timestamp
-          // fields on every POST. The gateway's read-modify-write guard (save_build)
-          // preserves the earliest `created_at` on rebuild; `updated_at` is bumped on
-          // every write. Do NOT try to detect rebuild vs first-build here — gateway
-          // is the single authority (see .planning/research/PITFALLS.md §Pitfall 3).
+          // BLD-06: Auto-save build metadata to KV Store directly
+          // LIFE-01/LIFE-02: saveBuildRecordWithGuard preserves created_at on rebuild
+          // and bumps updated_at on every write. Do NOT try to detect rebuild vs
+          // first-build here — the guard function is the single authority.
           {
-            const outputFiles = event.output_files ?? []
-            const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
               const nowIso = new Date().toISOString()
-              saveBuildRecord(
-                {
-                  hash_id: parsed.hash || parsed.viewName.slice(0, 8),
-                  dashboard_name: parsed.dashboardName,
-                  version: parsed.version,
-                  theme: parsed.theme,
-                  timestamp: nowIso,
-                  created_at: nowIso,                       // LIFE-01 — gateway preserves earliest on UPDATE
-                  updated_at: nowIso,                       // LIFE-02 — gateway bumps on every write
-                  project: parsed.project,                  // Ninja project (e.g. "Ninja_Lab")
-                  prompt_summary: argumentInput.slice(0, 200),
-                  final_prompt: argumentInput,               // NEW UX-04: full prompt text
-                  file_path: jsonFile,
-                  splunk_app_target: 'Splunk_Ninja',         // Splunk app deployment target (fixed)
-                  input_tokens: (usage?.input_tokens as number) ?? undefined,
-                  output_tokens: (usage?.output_tokens as number) ?? undefined,
-                  cost_usd: (usage?.cost_usd as number) ?? undefined,
-                  duration_ms: (usage?.duration_ms as number) ?? undefined,
-                  model: (usage?.model as string) ?? undefined,
-                },
-                gatewayUrl,
-                authToken,
-              ).catch(() => {})
+              saveBuildRecordWithGuard({
+                hash_id: parsed.hash || parsed.viewName.slice(0, 8),
+                dashboard_name: parsed.dashboardName,
+                version: parsed.version,
+                theme: parsed.theme,
+                timestamp: nowIso,
+                created_at: nowIso,                       // LIFE-01 — guard preserves earliest on UPDATE
+                updated_at: nowIso,                       // LIFE-02 — guard bumps on every write
+                project: parsed.project,                  // Ninja project (e.g. "Ninja_Lab")
+                prompt_summary: argumentInput.slice(0, 200),
+                final_prompt: argumentInput,               // NEW UX-04: full prompt text
+                file_path: jsonFile,
+                splunk_app_target: 'Splunk_Ninja',         // Splunk app deployment target (fixed)
+                input_tokens: (usage?.input_tokens as number) ?? undefined,
+                output_tokens: (usage?.output_tokens as number) ?? undefined,
+                cost_usd: (usage?.cost_usd as number) ?? undefined,
+                duration_ms: (usage?.duration_ms as number) ?? undefined,
+                model: (usage?.model as string) ?? undefined,
+              }).catch((err) => {
+                // D-11: Log hash collision errors but don't disrupt completion UX
+                if (err instanceof Error && err.message.includes('collision')) {
+                  console.error('Build record save: hash collision detected', err.message)
+                }
+              })
             }
           }
           break
