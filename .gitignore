@@ -56,8 +56,9 @@ projects/*
 !projects/Ninja_Lab/
 !projects/Ninja_Lab/**
 
-# GSD planning artifacts — per-project, not source
-.planning/
+# GSD planning artifacts tracked in the repo so work can resume across machines.
+# If this repo goes public, review .planning/ content first — it contains full
+# dev process, debug sessions, and strategic context.
 
 # Superpowers workspace artifacts (brainstorms, scratch notes)
 .superpowers*
