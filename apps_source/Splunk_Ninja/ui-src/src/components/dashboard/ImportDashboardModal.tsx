@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X, ChevronRight, ChevronDown, FolderOpen, Folder, FileText, Download } from 'lucide-react'
 import { useWorkflowStore } from '@/stores/workflowStore'
+import { listSplunkApps, listSplunkAppViews, importDashboardDirect } from '@/lib/splunk'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -21,8 +22,6 @@ interface Project {
 }
 
 interface ImportDashboardModalProps {
-  gatewayUrl: string
-  authToken: string
   projects: Project[]
   onClose: () => void
 }
@@ -30,8 +29,6 @@ interface ImportDashboardModalProps {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function ImportDashboardModal({
-  gatewayUrl,
-  authToken,
   projects,
   onClose,
 }: ImportDashboardModalProps) {
@@ -53,15 +50,11 @@ export function ImportDashboardModal({
   // ── Load apps on mount ──
   useEffect(() => {
     setAppsLoading(true)
-    fetch(`${gatewayUrl}/ui/apps`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      signal: AbortSignal.timeout(15000),
-    })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data) => setApps(Array.isArray(data) ? data : []))
+    listSplunkApps()
+      .then((data) => setApps(data))
       .catch(() => setApps([]))
       .finally(() => setAppsLoading(false))
-  }, [gatewayUrl, authToken])
+  }, [])
 
   // ── Load views when an app is expanded ──
   const toggleApp = (appName: string) => {
@@ -73,13 +66,9 @@ export function ImportDashboardModal({
     if (viewsByApp[appName]) return // already loaded
 
     setViewsLoading(appName)
-    fetch(`${gatewayUrl}/ui/apps/${encodeURIComponent(appName)}/views`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      signal: AbortSignal.timeout(15000),
-    })
-      .then((r) => (r.ok ? r.json() : []))
+    listSplunkAppViews(appName)
       .then((data) => {
-        setViewsByApp((prev) => ({ ...prev, [appName]: Array.isArray(data) ? data : [] }))
+        setViewsByApp((prev) => ({ ...prev, [appName]: data }))
       })
       .catch(() => {
         setViewsByApp((prev) => ({ ...prev, [appName]: [] }))
@@ -93,29 +82,11 @@ export function ImportDashboardModal({
     setImporting(true)
     setImportError(null)
     try {
-      const resp = await fetch(`${gatewayUrl}/ui/import-dashboard`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-        },
-        body: JSON.stringify({
-          source_app: selected.app,
-          view_name: selected.view,
-          project: targetProject,
-        }),
-      })
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({} as Record<string, unknown>))
-        const detail = (body as { detail?: { message?: string } }).detail
-        const msg = typeof detail === 'string' ? detail : detail?.message ?? `Import failed (HTTP ${resp.status})`
-        setImportError(msg)
-        return
-      }
+      await importDashboardDirect(selected.app, selected.view, targetProject)
       bumpBuildListVersion()
       onClose()
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Network error — check gateway')
+      setImportError(err instanceof Error ? err.message : 'Import failed — check browser console')
     } finally {
       setImporting(false)
     }

@@ -390,8 +390,6 @@ export function DashboardsView() {
 
         {showImportModal && (
           <ImportDashboardModal
-            gatewayUrl={gatewayUrl}
-            authToken={authToken}
             projects={projectList.map((name) => ({ name }))}
             onClose={() => setShowImportModal(false)}
           />
