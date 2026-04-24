@@ -558,8 +558,6 @@ export function DashboardsView() {
       {/* Builds section — visible only in grid state (BLD-07) */}
       {pageState === 'grid' && gwStatus === 'connected' && gatewayUrl && (
         <BuildsSection
-          gatewayUrl={gatewayUrl}
-          authToken={authToken}
           onAction={(commandName, dashboardPath) => {
             const cmd = commands.find((c) => c.name === commandName)
             if (cmd) {

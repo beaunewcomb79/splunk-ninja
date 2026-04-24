@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { BuildRecord } from '@/lib/splunk'
-import { deleteBuildRecord } from '@/lib/splunk'
+import { getBuildRecords, deleteBuildDirect } from '@/lib/splunk'
 import { formatCost } from '@/lib/format'
 import { BuildDetailPopup } from '@/components/dashboard/BuildDetailPopup'
 import { useWorkflowStore } from '@/stores/workflowStore'
@@ -19,8 +19,6 @@ import { useWorkflowStore } from '@/stores/workflowStore'
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface BuildsSectionProps {
-  gatewayUrl: string
-  authToken: string
   onAction?: (commandName: string, dashboardPath: string) => void
 }
 
@@ -42,7 +40,7 @@ function formatDate(iso: string): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSectionProps) {
+export function BuildsSection({ onAction }: BuildsSectionProps) {
   const buildListVersion = useWorkflowStore((s) => s.buildListVersion)
   const bumpBuildListVersion = useWorkflowStore((s) => s.bumpBuildListVersion)
   const [builds, setBuilds] = useState<BuildRecord[]>([])
@@ -50,26 +48,26 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
   const [selectedBuild, setSelectedBuild] = useState<BuildRecord | null>(null)
   const [deletingHash, setDeletingHash] = useState<string | null>(null)
 
-  // LIFE-09 soft-delete handler. Hash_id is the KV `_key`; gateway removes
-  // Splunk view + project JSON/XML, marks KV with deleted_at (record survives
-  // for historical cost/usage stats). `bumpBuildListVersion` triggers the Phase
+  // LIFE-09 soft-delete handler. Hash_id is the KV `_key`; React removes
+  // Splunk view directly, marks KV with deleted_at (record survives for
+  // historical cost/usage stats). `bumpBuildListVersion` triggers the Phase
   // 43 reactive refetch pathway so the row disappears immediately.
   const handleDelete = async (build: BuildRecord) => {
     if (!build.hash_id) return
     const label = build.dashboard_name || build.hash_id
     const ok = window.confirm(
-      `Delete "${label}"?\n\nThis removes the Splunk view and source files. ` +
+      `Delete "${label}"?\n\nThis removes the Splunk view and marks the record as deleted. ` +
       `The KV Store record (cost, tokens, duration) is kept for historical ` +
       `stats. Rebuilding the same identity restores the row.`,
     )
     if (!ok) return
     setDeletingHash(build.hash_id)
     try {
-      const success = await deleteBuildRecord(build.hash_id, gatewayUrl, authToken)
+      const success = await deleteBuildDirect(build.hash_id)
       if (success) {
         bumpBuildListVersion()
       } else {
-        window.alert(`Failed to delete "${label}". See gateway logs for details.`)
+        window.alert(`Failed to delete "${label}". Check browser console for details.`)
       }
     } finally {
       setDeletingHash(null)
@@ -89,14 +87,7 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
   // ── Fetch on mount ──────────────────────────────────────────────────────────
   useEffect(() => {
     setLoading(true)
-    fetch(`${gatewayUrl}/ui/builds`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-      signal: AbortSignal.timeout(10000),
-    })
-      .then((res) => {
-        if (!res.ok) return []
-        return res.json() as Promise<BuildRecord[]>
-      })
+    getBuildRecords()
       .then((data) => {
         setBuilds(Array.isArray(data) ? data : [])
       })
@@ -106,7 +97,7 @@ export function BuildsSection({ gatewayUrl, authToken, onAction }: BuildsSection
       .finally(() => {
         setLoading(false)
       })
-  }, [gatewayUrl, authToken, buildListVersion])
+  }, [buildListVersion])
 
   // ── Unique theme options derived from actual build data ─────────────────────
   const uniqueThemes = useMemo(
