@@ -319,7 +319,7 @@ export async function getBuildRecords(): Promise<BuildRecord[]> {
 
     // Filter out soft-deleted rows and backfill legacy created_at
     return records
-      .filter((r) => !(r as Record<string, unknown>).deleted_at)
+      .filter((r) => !(r as unknown as Record<string, unknown>).deleted_at)
       .map((r) => ({
         ...r,
         created_at: r.created_at || r.timestamp || '',
@@ -557,7 +557,7 @@ export async function listSplunkAppViews(appName: string): Promise<Array<{ name:
  * 2. Deploy to Splunk_Ninja app under hashed view name
  * 3. Save KV Store record via saveBuildRecordWithGuard
  *
- * Note: Does NOT write to gateway filesystem (projects/*/dashboards/) because
+ * Note: Does NOT write to gateway filesystem (glob pattern: projects/STAR/dashboards/) because
  * the gateway may be on a different machine (D-01). The import exists only in
  * Splunk (deployed view + KV Store record).
  *

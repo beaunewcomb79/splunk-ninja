@@ -4,7 +4,7 @@ export interface SSEEvent {
   id: number
   type: 'progress' | 'question' | 'tool_use' | 'heartbeat' | 'complete' | 'error'
       | 'agent_start' | 'agent_complete' | 'tool_start' | 'tool_end'
-      | 'subagent_progress' | 'deploy_complete'
+      | 'subagent_progress' | 'deploy_complete' | 'build_output'
   session_id: string
   ts: number
   // Type-specific fields
@@ -34,7 +34,7 @@ export interface SSEEvent {
 const SSE_EVENT_TYPES = [
   'progress', 'question', 'tool_use', 'heartbeat', 'complete', 'error',
   'agent_start', 'agent_complete', 'tool_start', 'tool_end',
-  'subagent_progress', 'deploy_complete',
+  'subagent_progress', 'deploy_complete', 'build_output',
 ] as const
 
 export function useSSEStream(
