@@ -41,7 +41,7 @@ class SplunkClient:
         self._config = config
         self._client = httpx.AsyncClient(
             base_url=f"https://{config.host}:{config.rest_port}",
-            auth=(config.username, config.password),
+            auth=config.require_auth() if config.password else None,
             verify=config.verify_ssl,
             timeout=120.0,
         )

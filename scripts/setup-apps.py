@@ -51,7 +51,7 @@ DEFAULTS = {
 
 ALL_APPS = ["Splunk_Ninja", "TA-Splunk_Ninja_hwf", "TA-Splunk_Ninja_idx"]
 
-BINARY_EXTENSIONS = {".pyc", ".png", ".ico", ".jpg", ".jpeg", ".gif", ".bmp"}
+BINARY_EXTENSIONS = {".pyc", ".png", ".ico", ".jpg", ".jpeg", ".gif", ".bmp", ".woff", ".woff2", ".ttf", ".eot", ".otf"}
 
 PLACEHOLDER_RE = re.compile(r"\{\{(\w+)\}\}")
 
