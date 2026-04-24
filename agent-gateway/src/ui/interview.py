@@ -172,6 +172,12 @@ async def run_interview_call(body: InterviewRequest) -> InterviewResponse:
 
     user_message = "\n".join(lines)
 
+    stderr_lines: list[str] = []
+
+    def _capture_stderr(line: str) -> None:
+        stderr_lines.append(line)
+        logger.warning("interview subprocess stderr: %s", line)
+
     options = ClaudeAgentOptions(
         system_prompt=INTERVIEW_SYSTEM_PROMPT,
         model=INTERVIEW_MODEL,
@@ -185,14 +191,35 @@ async def run_interview_call(body: InterviewRequest) -> InterviewResponse:
         # subprocess_cli.py merges options.env on top of the inherited env, so
         # setting this key to "" here wins over the parent process value.
         env={"ANTHROPIC_API_KEY": ""},
+        stderr=_capture_stderr,
     )
 
     collected: list[str] = []
-    async for message in query(prompt=user_message, options=options):
-        if isinstance(message, AssistantMessage):
-            for block in message.content:
-                if isinstance(block, TextBlock):
-                    collected.append(block.text)
+    try:
+        async for message in query(prompt=user_message, options=options):
+            if isinstance(message, AssistantMessage):
+                for block in message.content:
+                    if isinstance(block, TextBlock):
+                        collected.append(block.text)
+    except Exception as exc:
+        # The bundled CLI subprocess exits 1 when the Anthropic API returns a
+        # rate-limit or transient error.  The SDK wraps this as a generic
+        # Exception("Command failed with exit code 1 ...").  Propagating it
+        # unhandled crashes the ASGI middleware stack and the browser receives a
+        # raw "NetworkError" with no useful message.  Return 503 so the UI can
+        # display a friendly retry prompt instead.
+        err_str = str(exc)
+        stderr_detail = "; ".join(stderr_lines) if stderr_lines else "none"
+        logger.error(
+            "interview subprocess failed — error=%r stderr=%s", err_str, stderr_detail
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The AI interview agent is temporarily unavailable "
+                "(rate limit or transient error). Please try again in a moment."
+            ),
+        ) from exc
 
     raw_text = "".join(collected).strip()
     if not raw_text:
