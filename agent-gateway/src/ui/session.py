@@ -1085,7 +1085,11 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
     can_use_tool_cb = _make_can_use_tool(session)
     hooks = _make_hooks(session)
 
+    import shutil
+    system_cli = shutil.which("claude")
+
     options = ClaudeAgentOptions(
+        cli_path=system_cli or None,
         system_prompt=system_prompt if system_prompt else None,
         setting_sources=["project"],
         permission_mode="bypassPermissions",

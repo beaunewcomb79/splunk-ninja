@@ -95,8 +95,8 @@ class AnthropicConfig(BaseSettings):
     # at runtime if no key is present — those require API credits.
     api_key: str = Field(default="", description="Anthropic API key (optional — empty = use claude CLI subscription auth)")
     model: str = Field(
-        default="us.anthropic.claude-sonnet-4-20250514-v1:0",
-        description="Claude model ID to use for agent reasoning (Bedrock format)",
+        default="claude-sonnet-4-20250514",
+        description="Claude model ID to use for agent reasoning",
     )
 
 

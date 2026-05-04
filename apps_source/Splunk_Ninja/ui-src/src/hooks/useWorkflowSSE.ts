@@ -310,7 +310,6 @@ export function useWorkflowSSE(
           const deployUrl = jsonFile
             ? `/en-US/app/Splunk_Ninja/${parseDashboardPath(jsonFile).viewName}`
             : null
-          completeSession(outputFiles, usage ?? null, argumentInput, deployUrl)
           if (event.step) updateStep(event.step, 'complete')
           saveRunHistory({
             session_id: storeSessionId ?? '',
@@ -321,11 +320,14 @@ export function useWorkflowSSE(
             duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
             output_files: outputFiles,
           }).catch(() => {})
-          // BLD-06: Auto-save build metadata to KV Store directly
-          // LIFE-01/LIFE-02: saveBuildRecordWithGuard preserves created_at on rebuild
-          // and bumps updated_at on every write. Do NOT try to detect rebuild vs
-          // first-build here — the guard function is the single authority.
+          // BLD-06: Save build record to KV Store BEFORE completing the session.
+          // completeSession sets phase='complete' which triggers the grid transition
+          // and BuildsSection fetch — the record must exist in KV Store by then.
           {
+            const afterSave = () => {
+              completeSession(outputFiles, usage ?? null, argumentInput, deployUrl)
+              bumpBuildListVersion()
+            }
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
               const nowIso = new Date().toISOString()
@@ -335,24 +337,28 @@ export function useWorkflowSSE(
                 version: parsed.version,
                 theme: parsed.theme,
                 timestamp: nowIso,
-                created_at: nowIso,                       // LIFE-01 — guard preserves earliest on UPDATE
-                updated_at: nowIso,                       // LIFE-02 — guard bumps on every write
-                project: parsed.project,                  // Ninja project (e.g. "Ninja_Lab")
+                created_at: nowIso,
+                updated_at: nowIso,
+                project: parsed.project,
                 prompt_summary: argumentInput.slice(0, 200),
-                final_prompt: argumentInput,               // NEW UX-04: full prompt text
+                final_prompt: argumentInput,
                 file_path: jsonFile,
-                splunk_app_target: 'Splunk_Ninja',         // Splunk app deployment target (fixed)
+                splunk_app_target: parsed.project || 'Splunk_Ninja',
+                view_name: parsed.viewName,
                 input_tokens: (usage?.input_tokens as number) ?? undefined,
                 output_tokens: (usage?.output_tokens as number) ?? undefined,
                 cost_usd: (usage?.cost_usd as number) ?? undefined,
                 duration_ms: (usage?.duration_ms as number) ?? undefined,
                 model: (usage?.model as string) ?? undefined,
-              }).catch((err) => {
-                // D-11: Log hash collision errors but don't disrupt completion UX
-                if (err instanceof Error && err.message.includes('collision')) {
-                  console.error('Build record save: hash collision detected', err.message)
-                }
               })
+                .catch((err) => {
+                  if (err instanceof Error && err.message.includes('collision')) {
+                    console.error('Build record save: hash collision detected', err.message)
+                  }
+                })
+                .finally(afterSave)
+            } else {
+              afterSave()
             }
           }
           break

@@ -276,7 +276,6 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       deployUrl: deployUrl ?? state.deployUrl,
       phase: 'complete',
       sessionId: null,
-      buildListVersion: state.buildListVersion + 1,
     })),
 
   failSession: (error) =>

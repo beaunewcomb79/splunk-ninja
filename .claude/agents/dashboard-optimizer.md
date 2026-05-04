@@ -427,3 +427,7 @@ Show the user:
 - Validation result
 - Output file paths
 - Deploy command
+
+## Anti-Patterns
+
+- Never convert a `ds.search` that backs an `input.dropdown` or `input.multiselect` into a `ds.chain` — dropdown inputs require a standalone `ds.search` to populate their items. Chain searches depend on a parent search completing first, and the dropdown's DSL item resolution (`>frame(label, value) | ...`) does not reliably trigger on chained data. Even though the optimizer's viz-search contract check notes this, the dropdown will silently show "No results" at runtime. Always keep dropdown-backing data sources as `ds.search` (learned: 2026-05-01)

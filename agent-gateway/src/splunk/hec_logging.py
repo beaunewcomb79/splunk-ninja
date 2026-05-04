@@ -57,7 +57,7 @@ class HECLoggingHandler(logging.Handler):
     def __init__(
         self,
         config: SplunkConfig,
-        index: str = "ml_analytics",
+        index: str = "ninja",
         sourcetype: str = "ninja:gateway:log",
         max_queue: int = 500,
         flush_interval: float = 2.0,
