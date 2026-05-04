@@ -259,68 +259,58 @@ build the dashboard JSON, save both files, then run the validator:
 python3 scripts/validate-dashboard.py projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
-### Step 7: Optimize Searches
+### Step 7: Optimize and Tune
 
-After the builder finishes, run the Dashboard Optimizer agent to consolidate data sources, remove orphans, and ensure efficient search architecture (base+chain pattern). This happens BEFORE theming so the optimizer works with clean placeholder colors.
+After the builder finishes, run the Dashboard Optimizer agent to consolidate data sources,
+remove orphans, ensure efficient search architecture (base+chain pattern), AND tune all
+visualization options based on panel intent. This happens BEFORE theming so the optimizer
+works with clean placeholder colors and the Theme Builder only needs to apply colors.
 
 Use the Agent tool with `subagent_type: "Dashboard Optimizer"`:
 
 ```
-Optimize the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
+Optimize and tune the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 
+Phase A — Search optimization:
 - Consolidate duplicate or near-duplicate searches into shared base+chain patterns
 - Remove orphaned data sources not referenced by any visualization
 - Rename IDs to follow conventions (ds_, viz_, input_ prefixes)
 - Test key SPL queries via MCP to verify they still return data after optimization
-- Re-validate after changes: python3 scripts/validate-dashboard.py <filepath>
-```
 
-If the optimizer made changes, rebuild the XML envelope before proceeding to viz tuning.
-
-### Step 8: Tune Visualization Options
-
-After the optimizer finalizes the search architecture, run the Dashboard Viz Tuner agent to
-intelligently configure all visualization options based on each panel's intent and data semantics.
-This happens AFTER optimization (stable IDs and queries) and BEFORE theming (colors go on top).
-
-Use the Agent tool with `subagent_type: "Dashboard Viz Tuner"`:
-
-```
-Tune visualization options for the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
-
+Phase B — Viz option tuning:
 - Classify each panel's intent (error, latency, volume, ranking, trend, detail, etc.)
 - Apply all relevant options: sparklines, trends, stack modes, legends, axes, data labels,
   null handling, number formatting, table row counts, gauge ranges, etc.
 - Fix anti-patterns (stacked with dominant series, missing axis labels on scatter, etc.)
 - Do NOT change colors (leave #000000 placeholders for Theme Builder)
-- Do NOT change data sources or SPL
-- Re-validate after changes: python3 scripts/validate-dashboard.py <filepath>
+
+Re-validate after all changes: python3 scripts/validate-dashboard.py <filepath>
 ```
 
-### Step 9: Post-Tuning Theming
+### Step 8: Post-Optimization Theming
 
 After viz options are set, run the Theme Builder agent to apply colors. Colors are applied last
 so they go on top of a fully-configured visualization structure.
 
-### Step 10: Post-Build Validation
+### Step 9: Post-Build Validation
 
 After theming, run a final validation:
 ```bash
 python3 scripts/validate-dashboard.py projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
-### Step 11: Fix if Needed
+### Step 10: Fix if Needed
 
 If validation fails, report the errors and fix them. Re-run validation until it passes.
 
-### Step 12: Capture Lessons Learned
+### Step 11: Capture Lessons Learned
 
 If you had to fix any errors (either from the agent's output or during any step), check whether
 the mistake is already documented in the relevant agent's anti-patterns section. If it's a new
 structural pattern likely to recur, add it to the appropriate agent MD file and/or
 `references/dashboard-studio-schema.md` with a correct/incorrect example.
 
-### Step 13: Present Results
+### Step 12: Present Results
 
 Once validation passes, present to the user:
 - Summary of what was built (panels, data sources, inputs, tabs)

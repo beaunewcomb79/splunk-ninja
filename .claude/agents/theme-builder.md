@@ -1,7 +1,7 @@
 ---
 name: Theme Builder
 description: Builds, applies, and creates color themes for Dashboard Studio dashboards with full visualization-aware color control.
-model: sonnet
+model: haiku
 tools:
   - Bash
   - Read

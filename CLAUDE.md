@@ -155,14 +155,13 @@ Multi-tool Splunk development assistant with specialized agents for building das
 
 ### Separation of Concerns
 
-| Agent | Responsibility | Doesn't Do |
-|-------|---------------|------------|
-| **Dashboard Builder** | Data sources, SPL queries, viz structure, layout skeleton | Colors (uses #000000), viz option tuning |
-| **Optimizer** | Consolidate searches, remove orphans, rename IDs, test via MCP | Colors, viz options, structural redesign |
-| **Viz Tuner** | Intent classification, all viz options (sparklines, stack modes, legends, axes, labels, formatting, anti-patterns) | Colors, SPL, layout |
-| **Theme Builder** | All colors, semantic classification, tab-aware palette, backgrounds, sparkline/trend colors | Structural changes, SPL, layout, viz options |
-| **Design Consultant** | Visual review via Playwright screenshots, design metrics, generate instructions for other agents | File modifications, SPL, deployment |
-| **Validator** | Structural correctness, cross-references, type checks, anti-patterns | Fixes (reports only) |
+| Agent | Model | Responsibility | Doesn't Do |
+|-------|-------|---------------|------------|
+| **Dashboard Builder** | opus | Data sources, SPL queries, viz structure, layout skeleton | Colors (uses #000000), viz option tuning |
+| **Optimizer** | haiku | Consolidate searches, remove orphans, rename IDs, test via MCP, intent classification, all viz options (sparklines, stack modes, legends, axes, labels, formatting, anti-patterns) | Colors, structural redesign, layout changes |
+| **Theme Builder** | haiku | All colors, semantic classification, tab-aware palette, backgrounds, sparkline/trend colors | Structural changes, SPL, layout, viz options |
+| **Design Consultant** | sonnet | Visual review via Playwright screenshots, design metrics, generate instructions for other agents | File modifications, SPL, deployment |
+| **Validator** | haiku | Structural correctness, cross-references, type checks, anti-patterns | Fixes (reports only) |
 
 ### Learning Cycle
 
