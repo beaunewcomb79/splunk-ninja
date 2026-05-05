@@ -11,6 +11,15 @@ const KV_BASE = '/en-US/splunkd/__raw/servicesNS/nobody/Splunk_Ninja/storage/col
 const VIEWS_BASE = '/en-US/splunkd/__raw/servicesNS/nobody'
 const LS_KEY = 'splunk_ninja_gateway'
 
+/** Headers required for all mutating requests through Splunk Web's __raw proxy. */
+function splunkMutateHeaders(): Record<string, string> {
+  const match = document.cookie.match(/splunkweb_csrf_token_\d+=([^;]+)/)
+  return {
+    'X-Splunk-Form-Key': match?.[1] ?? '',
+    'X-Requested-With': 'XMLHttpRequest',
+  }
+}
+
 // ── localStorage (primary — instant, synchronous, always works) ──
 
 function getLocalConfig(): GatewayConfig | null {
@@ -69,7 +78,7 @@ export async function saveGatewayConfig(config: GatewayConfig): Promise<void> {
     await fetch(url, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
       body: JSON.stringify({
         ...config,
         name: config.name || 'default',
@@ -114,7 +123,7 @@ export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
   await fetch(`${KV_BASE}/ninja_workflow_runs`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
     body: JSON.stringify(record),
   })
 }
@@ -266,16 +275,16 @@ export async function deployDashboardXML(
   try {
     // Upsert: try update first (POST to named resource)
     const updateUrl = `${base}/${encodeURIComponent(viewName)}`
+    const csrfHeaders = { ...splunkMutateHeaders() }
     let resp = await fetch(updateUrl, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...csrfHeaders },
       body: new URLSearchParams({ 'eai:data': xmlContent }),
     })
 
     if (resp.ok) {
-      // Trigger views reload so the dashboard registers immediately
-      await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include' }).catch(() => {})
+      await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include', headers: csrfHeaders }).catch(() => {})
       return true
     }
 
@@ -284,14 +293,14 @@ export async function deployDashboardXML(
       resp = await fetch(base, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...csrfHeaders },
         body: new URLSearchParams({
           name: viewName,
           'eai:data': xmlContent,
         }),
       })
       if (resp.ok) {
-        await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include' }).catch(() => {})
+        await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include', headers: csrfHeaders }).catch(() => {})
         return true
       }
     }
@@ -392,12 +401,15 @@ export async function saveBuildRecordWithGuard(record: BuildRecord): Promise<voi
   }
 
   const writeUrl = pathHint === 'update' ? recordUrl : base
-  await fetch(writeUrl, {
+  const resp = await fetch(writeUrl, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
     body: JSON.stringify(merged),
   })
+  if (!resp.ok) {
+    console.error(`KV Store write failed (${resp.status}): ${writeUrl}`)
+  }
 }
 
 /**
@@ -427,14 +439,14 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
     const splunkApp = (existing as Record<string, unknown>).splunk_app_target as string || 'Splunk_Ninja'
     if (viewName) {
       try {
+        const csrfHeaders = { ...splunkMutateHeaders() }
         await fetch(
           `${VIEWS_BASE}/${splunkApp}/data/ui/views/${encodeURIComponent(viewName)}`,
-          { method: 'DELETE', credentials: 'include' },
+          { method: 'DELETE', credentials: 'include', headers: csrfHeaders },
         )
-        // Reload views registry
         await fetch(
           `${VIEWS_BASE}/${splunkApp}/data/ui/views/_reload`,
-          { method: 'POST', credentials: 'include' },
+          { method: 'POST', credentials: 'include', headers: csrfHeaders },
         ).catch(() => {})
       } catch { /* best-effort — view may already be gone */ }
     }
@@ -444,7 +456,7 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
     const writeResp = await fetch(recordUrl, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
       body: JSON.stringify(merged),
     })
     return writeResp.ok

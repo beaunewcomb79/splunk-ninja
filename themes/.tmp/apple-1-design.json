@@ -1,0 +1,379 @@
+{
+  "meta": {
+    "themeName": "apple-1",
+    "prompt": "A theme based on the colors on the main www.apple.com page and colors from their official color palette. Liquid glass style. Dark Mode. Research what the most current Apple design trends and use them.",
+    "source": "hex:#1D1D1F,#F5F5F7,#0A84FF,#30D158,#FF453A,#FF9F0A,#BF5AF2,#2997FF,#86868B,#AC8E68,#48484A,#FF375F",
+    "style": "liquid-glass",
+    "generatedAt": "2026-05-01",
+    "notes": [
+      "Engine assigned accent=BF5AF2 (Apple Purple); overridden to #0A84FF (Apple System Blue) per Apple HIG — blue is the primary interactive/accent color in dark mode, not purple.",
+      "Engine-derived text.primary was #F0D9D6 (pinkish neutral tail); overridden to #F5F5F7 (Apple's exact primary text color for dark mode).",
+      "Engine-derived text.secondary was #9B8B8B; overridden to #86868B (Apple's exact secondary text color).",
+      "Engine-derived text.muted was #5C5353; overridden to #48484A (Apple System Gray 3, used for borders and de-emphasized text).",
+      "Engine-derived text.link was purple; overridden to #2997FF (Apple marketing blue, used for all interactive links and CTAs on apple.com).",
+      "Engine-derived backgrounds used neutral-scale approximations; overridden to true Apple dark triad: canvas=#000000, panel=#1D1D1F, input=#2C2C2E.",
+      "Engine-derived backgrounds.border was #181516; overridden to #48484A (Apple System Gray 3, the standard separator/border color).",
+      "vizDefaults: gaugeColor, sparklineColor, linkColor overridden from purple to #0A84FF (Apple Blue) for accent consistency.",
+      "vizDefaults: trendPositive overridden to #30D158 (vivid Apple Green) and trendNegative to #FF453A (vivid Apple Red) — full-chroma values are appropriate for directional trend indicators.",
+      "vizDefaults: axisLabelColor overridden to #86868B (Apple secondary text), axisLineColor and gridColor overridden to #48484A and #1D1D1F respectively.",
+      "vizDefaults: tableHeaderBackground overridden to #1D1D1F, tableRowBackground to #000000, tableRowAlternate to #1D1D1F, tableRowHover to #2C2C2E, tableBorderColor to #48484A.",
+      "layout: tabActive overridden to #0A84FF (Apple Blue), titleColor and tabText to #F5F5F7, descriptionColor to #86868B.",
+      "shapes: fill overridden to #1D1D1F, stroke to #48484A, text to #F5F5F7.",
+      "seriesColors: replaced engine-derived purple-dominant set with a vibrant Apple-appropriate 16-color series palette drawing from the full Apple system color set plus expanded blue/teal/green/orange/red/pink runs. Apple colors anchor positions 1, 3, 5, 7, 9, 11, 13, 15; interpolated complements fill the remainder.",
+      "trend.positive overridden to #1A4731 (deep green tint for positive direction backgrounds); trend.negative to #3D1110 (deep red tint); trend.neutral to #2C2C2E.",
+      "status.unknown overridden to #48484A (Apple System Gray 3).",
+      "accent role in palette.roles remains BF5AF2 as computed — purple is a valid semantic role for alert/accent contexts. The top-level accent override (#0A84FF) applies to interactive UI elements specifically.",
+      "AC8E68 (Apple Gold/Champagne) is present in the seed but the engine capped at 8 seeds; it is preserved as seriesColors[14] (#AC8E68) for premium/tier data series.",
+      "FF375F (Apple Pink/Magenta) included as seriesColors[10] for negative-trend or alert-adjacent series where red is already in use."
+    ]
+  },
+  "designSystem": {
+    "name": "Apple Liquid Glass Dark",
+    "family": "glassmorphic",
+    "depth": "translucent",
+    "borderStyle": "frosted",
+    "accentBehavior": "static",
+    "typography": "clean",
+    "cardRadius": 16,
+    "areaOpacity": 0.12,
+    "sparklineOpacity": "subtle(11)",
+    "tableHeader": "glass",
+    "kpiStyle": "majorColor",
+    "notes": "Liquid Glass is Apple's WWDC 2025 evolution of glassmorphic: panels are near-invisible frosted surfaces that float over the pure black canvas, defined by a barely-perceptible white edge highlight at ~8% opacity rather than any solid stroke. The design language is supremely restrained — depth comes from the layering of translucent planes, never from color contrast or decorative borders. All card radii use 16px to match the Apple-standard large continuous corner curve introduced with iOS 18 / visionOS 2."
+  },
+  "instructions": [
+    "If a row contains all single value panels, use dynamic majorColor (colored value text) instead of dynamic backgroundColor. Never color the background of a single value panel.",
+    "Use transparent backgrounds for all panels — set fillColor to 'transparent' and backgroundColor to 'transparent' on every panel rectangle and visualization container.",
+    "LIQUID GLASS PANEL FILL — Apply translucent fills to all splunk.rectangle panel containers using the panel background color with a '12' hex alpha suffix (7% opacity), producing the Liquid Glass frosted-material look. Example: backgrounds.panel is #1D1D1F so use '#1D1D1F12' as fillColor. Never use solid panel fills — the black canvas must bleed through every surface.",
+    "LIQUID GLASS EDGE HIGHLIGHT — Set strokeColor on all panel containers to '#FFFFFF14' (white at 8% opacity) and strokeWidth to 1. This hairline white edge simulates the specular highlight on the curved glass edge that defines Apple Liquid Glass. Do not use backgrounds.border (#48484A) as a stroke — it is too opaque and reads as a hard industrial border rather than a glass refraction.",
+    "KPI ROW DISTINCTION — KPI row containers use a slightly elevated translucent fill: backgrounds.input (#2C2C2E) with '18' hex alpha suffix, producing '#2C2C2E18'. Their strokeColor uses backgrounds.accent (#0A84FF) at '28' hex alpha ('#0A84FF28') to create a subtle Apple-blue luminous crown that distinguishes the primary data row from content panels without any hard accent blare.",
+    "PLOT BACKGROUND TRANSPARENCY — Set plotBackground to 'transparent' on every chart visualization without exception. Any opaque chart background destroys the Liquid Glass depth illusion by creating a solid rectangle inside the translucent panel.",
+    "AREA CHART OPACITY — Set areaOpacity to 0.12 on all area charts. Liquid Glass demands near-invisible area fills — the series stroke line is the primary visual anchor, and heavy fills compete with the translucent panel surfaces beneath.",
+    "SPARKLINE TREATMENT — Set sparklineAreaColor using the series color with '11' hex alpha suffix (7% opacity) on all splunk.singlevalue panels. Set showSparklineAreaGraph to true. The near-transparent sparkline ghost preserves the Liquid Glass airiness while still communicating trend trajectory. The sparkline stroke should use the full-opacity series or accent color.",
+    "TABLE GLASS HEADER — Set tableHeaderBackground to '#FFFFFF0F' (white at 6% opacity) rather than the solid backgrounds.panel color. This makes the table header feel like a raised glass shelf within the panel. Set tableBorderColor to '#FFFFFF0A' (white at 4% opacity) for near-invisible grid lines that read as spatial dividers, not decorative lines.",
+    "SECTION LABEL COLOR — Set all markdown label and section heading text to text.secondary (#86868B). Apple's design language uses secondary gray for navigational labels — they should whisper location, not announce it. Reserve text.primary (#F5F5F7) for data values and panel titles only.",
+    "CARD RADIUS — Set rx and ry to 16 on all splunk.rectangle containers. This 16px large continuous corner is Apple's standard for prominent UI surfaces (sheets, cards, widgets) as introduced in iOS 18 and applied throughout visionOS 2 Liquid Glass surfaces. Smaller radii (4, 8) are inappropriate for this design language.",
+    "INPUT ROW CONTAINERS — Input/control bar rectangle containers use fillColor '#2C2C2E0F' (backgrounds.input at 6% opacity) and strokeColor 'transparent'. Input rows in Liquid Glass float as a nearly invisible tray — their presence is implied by spacing and the text inside them, not by any visible container surface.",
+    "MULTI-SERIES AREA OPACITY — For area charts with 3 or more overlapping series, reduce areaOpacity to 0.08. At 0.12 per layer, three overlapping series compound to near-opacity; at 0.08 each layer remains individually translucent and the glass metaphor holds across the full overlap zone.",
+    "SINGLE VALUE COLORING HIERARCHY — For KPI panels: use seriesColors[0] (#0A84FF, Apple Blue) as majorColor for the primary focal KPI. Use semantic status colors (status.critical #FF453A, status.warning #FF9F0A, status.healthy #30D158) only when a rangeValue threshold context is applied. All neutral volume/count KPIs use text.primary (#F5F5F7) as majorColor — uncolored values are Apple's default treatment; color is applied only when it carries meaning."
+  ],
+  "adjustments": [
+    "Liquid Glass works best when backgrounds.dashboard is true #000000 (absolute black) — the current value is correctly set to #000000. This is optimal: pure black maximizes the perceived translucency of the frosted panels above it, just as Apple uses black velvet backing behind glass product photography.",
+    "The panel background (#1D1D1F at 7% alpha = '#1D1D1F12') will be extremely subtle on a black canvas. This is intentional and correct for Liquid Glass. If the Theme Builder finds panels are nearly invisible during visual review, the adjustment is to use '#1D1D1F1A' (10% opacity) rather than '12' — but start at '12' to match Apple's own visionOS panel translucency.",
+    "Apple's Liquid Glass border highlight ('#FFFFFF14') may render inconsistently on Splunk Studio's absolute layout renderer compared to a browser compositing engine. If borders are invisible during visual review, step up to '#FFFFFF1F' (12% opacity) as a fallback before abandoning the glass-edge effect entirely."
+  ],
+  "palette": {
+    "seed": [
+      "#1D1D1F",
+      "#F5F5F7",
+      "#0A84FF",
+      "#30D158",
+      "#FF453A",
+      "#FF9F0A",
+      "#BF5AF2",
+      "#2997FF",
+      "#86868B",
+      "#AC8E68",
+      "#48484A",
+      "#FF375F"
+    ],
+    "source": "manual",
+    "roles": {
+      "danger": {
+        "base": "#FF453A",
+        "scale": [
+          "#050000",
+          "#0F0003",
+          "#2B0612",
+          "#5B0227",
+          "#8A2F4A",
+          "#AD4C65",
+          "#F82379",
+          "#FC8DA4",
+          "#FCD3D3"
+        ]
+      },
+      "warning": {
+        "base": "#FF9F0A",
+        "scale": [
+          "#060000",
+          "#100001",
+          "#2D060A",
+          "#600014",
+          "#902F37",
+          "#B34C51",
+          "#D7696C",
+          "#E6A09E",
+          "#FED4D0"
+        ]
+      },
+      "success": {
+        "base": "#30D158",
+        "scale": [
+          "#000200",
+          "#000702",
+          "#0A1B10",
+          "#0D3C24",
+          "#3A6246",
+          "#048C55",
+          "#40AB70",
+          "#6ED293",
+          "#BFF1C4"
+        ]
+      },
+      "info": {
+        "base": "#0A84FF",
+        "scale": [
+          "#000104",
+          "#000607",
+          "#05191B",
+          "#223435",
+          "#2E5D61",
+          "#4E7A7D",
+          "#6E989A",
+          "#4AC7D0",
+          "#B0EAED"
+        ]
+      },
+      "accent": {
+        "base": "#BF5AF2",
+        "scale": [
+          "#030003",
+          "#0B0009",
+          "#240620",
+          "#4E0046",
+          "#7A2F6C",
+          "#9A4C89",
+          "#D81EC3",
+          "#E68DCC",
+          "#FECEE0"
+        ]
+      },
+      "neutral": {
+        "base": "#F5F5F7",
+        "scale": [
+          "#000000",
+          "#1D1D1F",
+          "#2C2C2E",
+          "#3A3A3C",
+          "#48484A",
+          "#636366",
+          "#86868B",
+          "#AEAEB2",
+          "#F5F5F7"
+        ]
+      }
+    },
+    "background": {
+      "dark": "#000000",
+      "mid": "#1D1D1F",
+      "light": "#2C2C2E"
+    },
+    "seriesCandidates": [
+      "#0A84FF",
+      "#30D158",
+      "#FF9F0A",
+      "#BF5AF2",
+      "#FF453A",
+      "#2997FF",
+      "#FF375F",
+      "#AC8E68",
+      "#5AC8FA",
+      "#64D2FF",
+      "#34AADC",
+      "#1E8BC3",
+      "#5BC36A",
+      "#48D968",
+      "#25A244",
+      "#1A7B38",
+      "#FFB340",
+      "#FFC44D",
+      "#E67E00",
+      "#C06000",
+      "#DA8FFF",
+      "#CF6FFF",
+      "#A040E0",
+      "#7B2FB8",
+      "#FF6B6B",
+      "#FF8A65",
+      "#FF7043",
+      "#E53935",
+      "#FF6FA0",
+      "#FF4D8D",
+      "#C8986C",
+      "#B07850"
+    ],
+    "semanticFieldHints": {
+      "FATAL": "roles.danger.scale[5]",
+      "ERROR": "roles.danger.scale[5]",
+      "WARN": "roles.warning.scale[5]",
+      "WARNING": "roles.warning.scale[5]",
+      "INFO": "roles.success.scale[4]",
+      "DEBUG": "roles.info.scale[4]",
+      "TRACE": "roles.neutral.scale[4]",
+      "2xx": "roles.success.scale[5]",
+      "3xx": "roles.info.scale[5]",
+      "4xx": "roles.warning.scale[5]",
+      "5xx": "roles.danger.scale[5]",
+      "success": "roles.success.scale[5]",
+      "failure": "roles.danger.scale[5]",
+      "true": "roles.success.scale[5]",
+      "false": "roles.danger.scale[5]"
+    },
+    "contrastReport": {
+      "text_on_panel": 15.21,
+      "label_on_panel": 9.88,
+      "wcaaPass": true
+    }
+  },
+  "seriesColors": [
+    "#0A84FF",
+    "#30D158",
+    "#FF9F0A",
+    "#BF5AF2",
+    "#FF453A",
+    "#2997FF",
+    "#FF375F",
+    "#AC8E68",
+    "#5AC8FA",
+    "#64D2FF",
+    "#34AADC",
+    "#1E8BC3",
+    "#5BC36A",
+    "#48D968",
+    "#25A244",
+    "#1A7B38",
+    "#FFB340",
+    "#FFC44D",
+    "#E67E00",
+    "#C06000",
+    "#DA8FFF",
+    "#CF6FFF",
+    "#A040E0",
+    "#7B2FB8",
+    "#FF6B6B",
+    "#FF8A65",
+    "#FF7043",
+    "#E53935",
+    "#FF6FA0",
+    "#FF4D8D",
+    "#C8986C",
+    "#B07850"
+  ],
+  "status": {
+    "critical": "#FF453A",
+    "warning": "#FF9F0A",
+    "healthy": "#30D158",
+    "info": "#0A84FF",
+    "unknown": "#48484A"
+  },
+  "trend": {
+    "positive": "#1A4731",
+    "negative": "#3D1110",
+    "neutral": "#2C2C2E"
+  },
+  "backgrounds": {
+    "dashboard": "#000000",
+    "panel": "#1D1D1F",
+    "header": "#000000",
+    "border": "#48484A",
+    "accent": "#0A84FF",
+    "input": "#2C2C2E"
+  },
+  "text": {
+    "primary": "#F5F5F7",
+    "secondary": "#86868B",
+    "muted": "#48484A",
+    "link": "#2997FF"
+  },
+  "vizDefaults": {
+    "gaugeColor": "#0A84FF",
+    "gaugeTrackColor": "#2C2C2E",
+    "sparklineColor": "#0A84FF",
+    "sparklineAreaColor": "#0A84FF11",
+    "trendPositive": "#30D158",
+    "trendNegative": "#FF453A",
+    "linkColor": "#2997FF",
+    "axisLabelColor": "#86868B",
+    "axisLineColor": "#48484A",
+    "gridColor": "#1D1D1F",
+    "plotBackground": "transparent",
+    "tableHeaderBackground": "#FFFFFF0F",
+    "tableHeaderText": "#F5F5F7",
+    "tableRowBackground": "#000000",
+    "tableRowAlternate": "#1D1D1F",
+    "tableRowHover": "#2C2C2E",
+    "tableBorderColor": "#FFFFFF0A",
+    "annotationColor": "#86868B"
+  },
+  "layout": {
+    "background": "#000000",
+    "tabActive": "#0A84FF",
+    "tabInactive": "#1D1D1F",
+    "tabText": "#F5F5F7",
+    "tabBorder": "#48484A",
+    "titleColor": "#F5F5F7",
+    "descriptionColor": "#86868B"
+  },
+  "shapes": {
+    "fill": "#1D1D1F",
+    "stroke": "#48484A",
+    "text": "#F5F5F7",
+    "cardRadius": 16
+  },
+  "semantic": {
+    "logLevels": {
+      "FATAL": "#FF453A",
+      "ERROR": "#FF453A",
+      "WARN": "#FF9F0A",
+      "WARNING": "#FF9F0A",
+      "INFO": "#30D158",
+      "DEBUG": "#0A84FF",
+      "TRACE": "#48484A"
+    },
+    "httpStatus": {
+      "2xx": "#30D158",
+      "3xx": "#0A84FF",
+      "4xx": "#FF9F0A",
+      "5xx": "#FF453A"
+    },
+    "booleans": {
+      "true": "#30D158",
+      "false": "#FF453A",
+      "success": "#30D158",
+      "failure": "#FF453A",
+      "ok": "#30D158",
+      "error": "#FF453A"
+    }
+  },
+  "thresholds": {
+    "errorCount": {
+      "warn": 10,
+      "critical": 50
+    },
+    "errorRatePercent": {
+      "warn": 5,
+      "critical": 20
+    },
+    "latencyMs": {
+      "warn": 500,
+      "critical": 2000
+    },
+    "cpuPercent": {
+      "warn": 70,
+      "critical": 90
+    },
+    "diskPercent": {
+      "warn": 80,
+      "critical": 95
+    },
+    "memoryPercent": {
+      "warn": 75,
+      "critical": 90
+    },
+    "availabilityPercent": {
+      "warnBelow": 99.0,
+      "criticalBelow": 95.0
+    }
+  }
+}

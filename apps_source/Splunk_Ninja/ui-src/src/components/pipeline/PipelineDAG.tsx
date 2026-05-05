@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'framer-motion'
-import { Hammer, Wrench, Palette, ShieldCheck } from 'lucide-react'
+import { Hammer, Wrench, Palette } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { PipelineNode } from './PipelineNode'
@@ -12,8 +12,17 @@ const AGENT_ICONS: Record<string, LucideIcon> = {
   'Builder':       Hammer,
   'Optimizer':     Wrench,
   'Theme Builder': Palette,
-  'Validator':     ShieldCheck,
 }
+
+// Display labels (shorter names for the pipeline nodes)
+const DISPLAY_LABELS: Record<string, string> = {
+  'Builder':       'Build',
+  'Optimizer':     'Optimize',
+  'Theme Builder': 'Theme',
+}
+
+// Steps hidden from the visual pipeline (still tracked in store for SSE events)
+const HIDDEN_STEPS = new Set(['Validator'])
 
 // ── Component ────────────────────────────────────────────────────────────────
 
@@ -28,6 +37,12 @@ const AGENT_ICONS: Record<string, LucideIcon> = {
 export function PipelineDAG() {
   const steps = useWorkflowStore((s) => s.steps)
   const phase = useWorkflowStore((s) => s.phase)
+
+  // Filter to only visible pipeline nodes
+  const visibleSteps = steps.filter((s) => !HIDDEN_STEPS.has(s.name))
+  // Validator is hidden but tracked — if it completes, show validation badge
+  const validatorStep = steps.find((s) => s.name === 'Validator')
+  const validated = validatorStep?.status === 'complete'
 
   return (
     <section
@@ -55,10 +70,10 @@ export function PipelineDAG() {
           {(() => {
             // Calculate stagger offsets: if adjacent steps both have bubbles, push later ones down
             const BUBBLE_HEIGHT = 48  // approximate height of a chat bubble
-            const activeBubbles = steps.map((s) =>
+            const activeBubbles = visibleSteps.map((s) =>
               (s.actionText && s.status !== 'idle') || (!s.actionText && s.subagentText && s.status === 'running')
             )
-            const offsets = steps.map((_, i) => {
+            const offsets = visibleSteps.map((_, i) => {
               // Count consecutive active bubbles before this one
               let offset = 0
               for (let j = Math.max(0, i - 1); j < i; j++) {
@@ -67,16 +82,19 @@ export function PipelineDAG() {
               return offset
             })
 
-            return steps.map((step, index) => {
+            return visibleSteps.map((step, index) => {
               const Icon = AGENT_ICONS[step.name] ?? Hammer
-              const prevStep = index > 0 ? steps[index - 1] : null
+              const prevStep = index > 0 ? visibleSteps[index - 1] : null
               const connectorActive = prevStep !== null && prevStep.status === 'complete'
+              const label = DISPLAY_LABELS[step.name] ?? step.name
+              // Show validation badge on completed nodes when Validator passes
+              const showValidated = validated && step.status === 'complete'
 
               return (
                 <div key={step.name} className="flex items-center">
                   {index > 0 && <NodeConnector active={connectorActive} />}
 
-                  <PipelineNode step={step} icon={Icon} bubbleOffsetY={offsets[index]}>
+                  <PipelineNode step={step} icon={Icon} label={label} validated={showValidated} bubbleOffsetY={offsets[index]}>
                     <AnimatePresence>
                       {step.actionText && step.status !== 'idle' && (
                         <ChatBubble

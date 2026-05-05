@@ -16,7 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class SplunkConfig(BaseSettings):
     """Connection details for the Splunk instance."""
 
-    model_config = SettingsConfigDict(env_prefix="SPLUNK_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="SPLUNK_", env_file=".env", extra="ignore")
 
     host: str = Field(default="splunk", description="Splunk hostname or IP")
     rest_port: int = Field(default=8089, description="Splunk REST API port")
@@ -44,7 +44,7 @@ class SplunkConfig(BaseSettings):
 class GatewayConfig(BaseSettings):
     """Gateway service settings."""
 
-    model_config = SettingsConfigDict(env_prefix="GATEWAY_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="GATEWAY_", env_file=".env", extra="ignore")
 
     port: int = Field(default=8443, description="Port the gateway listens on")
     token: str | None = Field(default=None, description="Bearer token for gateway auth")
@@ -87,7 +87,7 @@ class GatewayConfig(BaseSettings):
 class AnthropicConfig(BaseSettings):
     """Anthropic API settings."""
 
-    model_config = SettingsConfigDict(env_prefix="ANTHROPIC_", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="ANTHROPIC_", env_file=".env", extra="ignore")
 
     # Optional: when unset, claude-agent-sdk falls back to the claude CLI's
     # OAuth credentials (~/.claude/.credentials.json) for subscription-based

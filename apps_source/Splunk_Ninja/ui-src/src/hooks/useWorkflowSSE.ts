@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
 import { saveRunHistory, saveBuildRecordWithGuard, parseDashboardPath, deployDashboardXML } from '@/lib/splunk'
@@ -128,6 +128,14 @@ export function useWorkflowSSE(
     failSession,
     bumpBuildListVersion,
   } = useWorkflowStore()
+
+  // Capture file_path from build_output events as fallback for the complete
+  // handler. The agent's ResultMessage.result text may not always contain the
+  // .json path that the complete handler needs to save a build record.
+  const lastBuildOutputPathRef = useRef<string | null>(null)
+
+  // Clear stale path when a new session starts
+  useEffect(() => { lastBuildOutputPathRef.current = null }, [sessionId])
 
   const handleSSEEvent = useCallback(
     (event: SSEEvent) => {
@@ -272,6 +280,11 @@ export function useWorkflowSSE(
           const viewNameFromEvent = buildEvent.view_name as string | undefined
           const appFromEvent = (buildEvent.app as string) || 'Splunk_Ninja'
 
+          // Capture file_path for fallback in complete handler (BLD-08)
+          if (buildEvent.file_path) {
+            lastBuildOutputPathRef.current = buildEvent.file_path as string
+          }
+
           if (xmlContent && viewNameFromEvent) {
             const time = new Date().toLocaleTimeString('en-US', { hour12: false })
             appendLogLine(`[${time}] [Deploy] Deploying ${viewNameFromEvent} to Splunk...`)
@@ -306,7 +319,12 @@ export function useWorkflowSSE(
 
           const usage = (event as unknown as Record<string, unknown>).usage as UsageStats | undefined
           const outputFiles = event.output_files ?? []
+          // BLD-08: Fall back to deriving .json from .xml, or from build_output event
           const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
+            ?? outputFiles.find((f) => f.endsWith('.xml'))?.replace(/\.xml$/, '.json')
+            ?? lastBuildOutputPathRef.current?.replace(/\.xml$/, '.json')
+            ?? null
+
           const deployUrl = jsonFile
             ? `/en-US/app/Splunk_Ninja/${parseDashboardPath(jsonFile).viewName}`
             : null

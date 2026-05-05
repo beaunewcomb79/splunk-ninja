@@ -124,35 +124,71 @@ def _hec_write_message(session: SessionInfo, message_type: str, payload: dict) -
     asyncio.create_task(_send())
 
 
+# ── Apple Claude Code env refresh ─────────────────────────────────────────────
+
+def _fresh_apple_env() -> dict[str, str]:
+    """Return env overrides so SDK-spawned claude uses the active Apple proxy port.
+
+    The gateway process may outlive the Claude Code session that launched it.
+    When that happens, the inherited APPLE_CLAUDE_CODE_PORT points to a dead
+    proxy, causing ConnectionRefused. This function discovers the live port.
+    """
+    import os
+    import subprocess
+
+    port = os.environ.get("APPLE_CLAUDE_CODE_PORT", "")
+    if not port:
+        return {}
+
+    # Check if our inherited port is still alive
+    try:
+        result = subprocess.run(
+            ["lsof", "-iTCP:" + port, "-sTCP:LISTEN", "-P", "-t"],
+            capture_output=True, text=True, timeout=3,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return {}  # Current port is live, no override needed
+    except Exception:
+        pass
+
+    # Port is dead — find the active apple-claude-code listener
+    try:
+        result = subprocess.run(
+            ["lsof", "-c", "apple-cla", "-iTCP", "-sTCP:LISTEN", "-P", "-Fn"],
+            capture_output=True, text=True, timeout=3,
+        )
+        for line in result.stdout.splitlines():
+            if line.startswith("n") and "localhost:" in line:
+                live_port = line.rsplit(":", 1)[-1]
+                if live_port.isdigit():
+                    logger.info("Refreshing APPLE_CLAUDE_CODE_PORT: %s → %s", port, live_port)
+                    return {"APPLE_CLAUDE_CODE_PORT": live_port}
+    except Exception:
+        pass
+
+    return {}
+
+
 # ── Constants ────────────────────────────────────────────────────────────────
 
-PIPELINE_STEPS = ["Builder", "Optimizer", "Viz Tuner", "Theme Builder", "Validator", "Deploy"]
+PIPELINE_STEPS = ["Builder", "Optimizer", "Theme Builder", "Validator"]
 
 SUBAGENT_TO_STEP: dict[str, str] = {
     # Exact names from .claude/agents/*.md
     "Dashboard Builder":   "Builder",
     "Dashboard Optimizer": "Optimizer",
-    "Dashboard Viz Tuner": "Viz Tuner",
     "Theme Builder":       "Theme Builder",
-    "Dashboard Validator": "Validator",
-    "Dashboard Deploy":    "Deploy",
     # Common aliases and partial matches
     "dashboard-builder":   "Builder",
     "dashboard-optimizer": "Optimizer",
-    "dashboard-viz-tuner": "Viz Tuner",
     "theme-builder":       "Theme Builder",
-    "dashboard-validator": "Validator",
-    "dashboard-deploy":    "Deploy",
     # Short names
     "Builder":             "Builder",
     "Optimizer":           "Optimizer",
-    "Viz Tuner":           "Viz Tuner",
-    "Validator":           "Validator",
-    "Deploy":              "Deploy",
 }
 
-# Script patterns in Bash tool calls → pipeline step mapping
-# The Validator and Deploy stages run as scripts, not sub-agents
+# Script patterns in Bash tool calls → pipeline step mapping.
+# Validator runs inline (not as a sub-agent) — detected via Bash command.
 SCRIPT_TO_STEP: dict[str, str] = {
     "validate-dashboard":  "Validator",
     "validate_dashboard":  "Validator",
@@ -198,6 +234,36 @@ def _generate_build_hash(dashboard_name: str, theme: str, project: str) -> str:
     coerced_project = project or "default"
     raw = f"{dashboard_name}|{theme}|{coerced_project}"
     return hashlib.sha256(raw.encode()).hexdigest()[:8]
+
+
+def _scan_for_recent_outputs(session: SessionInfo, project_root: str) -> list[str]:
+    """BLD-08: Filesystem fallback when regex extraction finds nothing.
+
+    For dash:studio:create, we know the output lives in projects/<project>/dashboards/.
+    Scan that directory for files modified after the session started.
+    """
+    import pathlib
+
+    # Extract project from arguments
+    args = session.arguments or ""
+    project = "default"
+    if "--project " in args:
+        project = args.split("--project ")[1].split()[0].strip()
+
+    dashboards_dir = pathlib.Path(project_root) / "projects" / project / "dashboards"
+    if not dashboards_dir.is_dir():
+        return []
+
+    session_start = session.started_at.timestamp()
+    found: list[str] = []
+    for path in dashboards_dir.iterdir():
+        if path.is_file() and path.suffix in (".json", ".xml"):
+            if path.stat().st_mtime >= session_start:
+                # Return relative path (same format as regex extraction)
+                rel = str(path.relative_to(pathlib.Path(project_root)))
+                found.append(rel)
+
+    return sorted(found)
 
 
 # ── Tool classification ───────────────────────────────────────────────────────
@@ -703,11 +769,30 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
             result_text = message.result or ""
             session.output_files = _FILE_PATH_RE.findall(result_text)
 
+            # BLD-08: Filesystem fallback — if regex didn't find output files but
+            # we know the expected output location, scan disk. This handles cases
+            # where the agent's final text doesn't mention file paths verbatim.
+            if not session.output_files and project_root and session.command == "dash:studio:create":
+                session.output_files = _scan_for_recent_outputs(session, project_root)
+
+            logger.info(
+                "Session %s complete — output_files=%s (regex=%d, result_text_len=%d)",
+                session.session_id,
+                session.output_files,
+                len(_FILE_PATH_RE.findall(result_text)),
+                len(result_text),
+            )
+
             # Emit build_output SSE events for React to deploy (D-04, Phase 53)
             if project_root:
                 xml_files = [f for f in session.output_files if f.endswith(".xml")]
                 for xml_file in xml_files:
                     await _emit_build_output(session, xml_file, project_root)
+
+            # BLD-09: Write build record to KV Store server-side. Bypasses
+            # frontend CSRF/proxy issues that made client-side writes unreliable.
+            if session.output_files and session.command == "dash:studio:create":
+                await _save_build_record(session)
 
             session.status = WorkflowStatus.COMPLETE
             await _enqueue_event(
@@ -1088,6 +1173,8 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
     import shutil
     system_cli = shutil.which("claude")
 
+    sdk_env = _fresh_apple_env()
+
     options = ClaudeAgentOptions(
         cli_path=system_cli or None,
         system_prompt=system_prompt if system_prompt else None,
@@ -1096,6 +1183,7 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
         cwd=project_root,
         can_use_tool=can_use_tool_cb,
         hooks=hooks,
+        env=sdk_env,
     )
 
     try:

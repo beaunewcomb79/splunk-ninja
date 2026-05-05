@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, PlusCircle, Download } from 'lucide-react'
+import { ArrowLeft, PlusCircle, Download, Zap } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useInterviewStore } from '@/stores/interviewStore'
@@ -11,8 +11,8 @@ import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { ImportDashboardModal } from '@/components/dashboard/ImportDashboardModal'
 import { getCommandForm } from '@/components/dashboard/forms'
-// LogPanel moved to LogsView — agent log is on the Logs page now
-import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
+import { LogPanel } from '@/components/dashboard/LogPanel'
+import { PipelineStages } from '@/components/pipeline/PipelineStages'
 import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
@@ -384,6 +384,21 @@ export function DashboardsView() {
                 <Download size={18} />
                 Import Dashboard from Splunk App
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const createCmd = commands.find((c) => c.name === 'dash:studio:create')
+                  if (!createCmd) return
+                  const n = parseInt(localStorage.getItem('ninja_test_counter') || '0', 10) + 1
+                  localStorage.setItem('ninja_test_counter', String(n))
+                  setSelectedCommand(createCmd)
+                  handleRun('dash:studio:create', `simple test dashboard with one single value panel --project test --name test${n} --skip-planning`)
+                }}
+                className="ml-auto inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-yellow-600/40 bg-yellow-900/20 text-yellow-400 text-[14px] font-semibold hover:bg-yellow-900/40 transition-colors"
+              >
+                <Zap size={18} />
+                Quick Test
+              </button>
             </div>
           </motion.div>
         )}
@@ -479,8 +494,11 @@ export function DashboardsView() {
                       </button>
                     )}
 
-                    {/* Pipeline DAG */}
-                    <PipelineDAG />
+                    {/* Pipeline Stages */}
+                    <PipelineStages />
+
+                    {/* Agent Log — detailed per-agent activity under pipeline */}
+                    <LogPanel dimmed={phase === 'paused'} />
 
                     {/* Abort button */}
                     {(phase === 'running' || phase === 'paused') && (
