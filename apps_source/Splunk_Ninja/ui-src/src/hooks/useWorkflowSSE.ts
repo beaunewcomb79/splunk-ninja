@@ -349,8 +349,14 @@ export function useWorkflowSSE(
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
               const nowIso = new Date().toISOString()
+              // Per-version KV row: include version in the _key so v1, v2,
+              // v1.1, etc. each persist as their own row. Previously this was
+              // just the dashboard-identity hash, which meant every new build
+              // upserted (overwrote) the prior version's record. The
+              // 8-char `parsed.hash` is still used elsewhere (BuildsSection
+              // grouping) as the dashboard-identity key.
               saveBuildRecordWithGuard({
-                hash_id: parsed.hash || parsed.viewName.slice(0, 8),
+                hash_id: `${parsed.hash || parsed.viewName.slice(0, 8)}-v${parsed.version}`,
                 dashboard_name: parsed.dashboardName,
                 version: parsed.version,
                 theme: parsed.theme,

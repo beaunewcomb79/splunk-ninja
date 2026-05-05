@@ -1,17 +1,26 @@
-import { useEffect } from 'react'
-import { X, ExternalLink, Pencil, Wrench, Rocket } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { X, ExternalLink, Pencil, Wrench, Rocket, ArrowLeft } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { NinjaHero } from '@/components/interview/NinjaHero'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import type { BuildRecord } from '@/lib/splunk'
 import { parseDashboardPath } from '@/lib/splunk'
 import { formatCost } from '@/lib/format'
+import { buildIdentityKey, computeNextVersion, isLatestInGroup } from '@/lib/versions'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+type ActionMode = 'update' | 'fix'
+
 interface BuildDetailPopupProps {
   build: BuildRecord
+  builds?: BuildRecord[]
   onClose: () => void
+  onRunAction?: (commandName: string, args: string) => void
+  initialAction?: ActionMode | null
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -56,8 +65,10 @@ function MetaRow({ label, children }: { label: string; children: React.ReactNode
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
-  // Dismiss on Escape key
+export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, initialAction = null }: BuildDetailPopupProps) {
+  const [actionMode, setActionMode] = useState<ActionMode | null>(initialAction)
+  const [prompt, setPrompt] = useState<string>('')
+
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose()
@@ -66,21 +77,43 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
     return () => document.removeEventListener('keydown', handleKey)
   }, [onClose])
 
-  // Prevent body scroll while popup is open
   useEffect(() => {
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = prev }
   }, [])
 
-  // Prefer the server-authoritative splunk_url (gateway already computed the correct
-  // /en-US/app/<app>/<view_name> for every row — see agent-gateway/src/ui/router.py).
-  // Fall back to view_name, then to file-stem parsing, to handle any legacy row that
-  // pre-dates the gateway's splunk_url field.
   const splunkApp = build.splunk_app_target || 'Splunk_Ninja'
   const splunkUrl =
     build.splunk_url ||
     `/en-US/app/${splunkApp}/${build.view_name || parseDashboardPath(build.file_path).viewName}`
+
+  // Group = all builds sharing this dashboard's identity (hash, or legacy
+  // project|name|theme). Used to figure out whether `build` is the latest
+  // and to compute the next version (major bump on latest, minor bump
+  // within family on older versions).
+  const group = builds.filter((b) => buildIdentityKey(b) === buildIdentityKey(build))
+  const isLatest = isLatestInGroup(build, group)
+  const nextVersion = computeNextVersion(build, group)
+
+  function openAction(mode: ActionMode) {
+    setActionMode(mode)
+    setPrompt('')
+  }
+
+  function handleGo() {
+    if (!actionMode || !onRunAction) return
+    const cmd = actionMode === 'update' ? 'dash:studio:update' : 'dash:studio:fix'
+    const trimmed = prompt.trim()
+    // Pass `--target-version` so fix.md / update.md write outputs to the
+    // exact version we computed (handles minor bumps when editing an older
+    // version of a dashboard that already has a newer sibling).
+    const args = `${build.file_path} --project ${build.project} --target-version ${nextVersion}${trimmed ? ' ' + trimmed : ''}`
+    onRunAction(cmd, args)
+    onClose()
+  }
+
+  const goDisabled = !prompt.trim()
 
   return (
     <div
@@ -89,19 +122,17 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
       aria-modal="true"
       aria-label={`Build details: ${build.dashboard_name}`}
     >
-      {/* Backdrop — click to dismiss */}
       <div
         className="absolute inset-0 bg-black/60"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Panel */}
       <motion.div
         initial={{ opacity: 0, y: 24, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.28, ease: 'easeOut' }}
-        className="relative z-10 w-full max-w-[540px] mx-[24px] my-[32px] glass-modal rounded-xl overflow-hidden"
+        className="relative z-10 w-full max-w-[600px] mx-[24px] my-[32px] glass-modal rounded-xl overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center gap-[16px] p-[24px] pb-[16px] border-b border-white/8">
@@ -119,7 +150,6 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
             </div>
           </div>
 
-          {/* Close button */}
           <button
             type="button"
             onClick={onClose}
@@ -130,107 +160,187 @@ export function BuildDetailPopup({ build, onClose }: BuildDetailPopupProps) {
           </button>
         </div>
 
-        {/* Metadata grid */}
-        <div className="p-[24px] flex flex-col gap-[16px]">
-          {(build.final_prompt || build.prompt_summary) && (
-            <MetaRow label="Prompt">
-              <span className="text-muted-foreground whitespace-pre-wrap">
-                {build.final_prompt || build.prompt_summary}
-              </span>
-            </MetaRow>
-          )}
+        {actionMode === null ? (
+          <>
+            <div className="p-[24px] flex flex-col gap-[16px]">
+              {(build.final_prompt || build.prompt_summary) && (
+                <MetaRow label="Prompt">
+                  <span className="text-muted-foreground whitespace-pre-wrap">
+                    {build.final_prompt || build.prompt_summary}
+                  </span>
+                </MetaRow>
+              )}
 
-          <div className="grid grid-cols-2 gap-[16px]">
-            <MetaRow label="Version">v{build.version}</MetaRow>
-            <MetaRow label="Theme">{build.theme || <span className="text-muted-foreground">default</span>}</MetaRow>
-            {build.project && <MetaRow label="Project">{build.project}</MetaRow>}
-            {/* LIFE-01 / LIFE-02: "Created" is the stable first-seen date (preserved across rebuilds
-                by the save_build read-modify-write guard); "Updated" is bumped on every rebuild.
-                Falls back to timestamp for legacy rows that predate Phase 47's data-shape work. */}
-            <MetaRow label="Created">{formatDate(build.created_at || build.timestamp)}</MetaRow>
-            {build.updated_at && build.updated_at !== (build.created_at || build.timestamp) && (
-              <MetaRow label="Updated">{formatDate(build.updated_at)}</MetaRow>
-            )}
+              <div className="grid grid-cols-2 gap-[16px]">
+                <MetaRow label="Version">v{build.version}</MetaRow>
+                <MetaRow label="Theme">{build.theme || <span className="text-muted-foreground">default</span>}</MetaRow>
+                {build.project && <MetaRow label="Project">{build.project}</MetaRow>}
+                <MetaRow label="Created">{formatDate(build.created_at || build.timestamp)}</MetaRow>
+                {build.updated_at && build.updated_at !== (build.created_at || build.timestamp) && (
+                  <MetaRow label="Updated">{formatDate(build.updated_at)}</MetaRow>
+                )}
+                {build.duration_ms != null && (
+                  <MetaRow label="Duration">{formatDuration(build.duration_ms)}</MetaRow>
+                )}
+                {(build.input_tokens != null || build.output_tokens != null) && (
+                  <MetaRow label="Tokens">
+                    {formatTokens(build.input_tokens) ?? '—'} / {formatTokens(build.output_tokens) ?? '—'}
+                  </MetaRow>
+                )}
+                {build.model && <MetaRow label="Model">{build.model}</MetaRow>}
+                {build.cost_usd != null && <MetaRow label="Cost">{formatCost(build.cost_usd)}</MetaRow>}
+              </div>
 
-            {/* Build stats (QT-4hx-02) — each row is skipped when its field is missing */}
-            {build.duration_ms != null && (
-              <MetaRow label="Duration">{formatDuration(build.duration_ms)}</MetaRow>
-            )}
-            {(build.input_tokens != null || build.output_tokens != null) && (
-              <MetaRow label="Tokens">
-                {formatTokens(build.input_tokens) ?? '—'} / {formatTokens(build.output_tokens) ?? '—'}
+              {build.file_path && (
+                <MetaRow label="File path">
+                  <span className="font-mono text-[12px] text-muted-foreground">{build.file_path}</span>
+                </MetaRow>
+              )}
+
+              <MetaRow label="Splunk view">
+                <a
+                  href={splunkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-[4px] text-accent hover:underline text-[13px]"
+                >
+                  {splunkUrl}
+                  <ExternalLink size={12} />
+                </a>
               </MetaRow>
-            )}
-            {build.model && <MetaRow label="Model">{build.model}</MetaRow>}
-            {build.cost_usd != null && <MetaRow label="Cost">{formatCost(build.cost_usd)}</MetaRow>}
-          </div>
+            </div>
 
-          {build.file_path && (
-            <MetaRow label="File path">
-              <span className="font-mono text-[12px] text-muted-foreground">{build.file_path}</span>
-            </MetaRow>
-          )}
+            <div className="px-[24px] pb-[24px] flex flex-wrap gap-[10px]">
+              <a
+                href={splunkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-accent text-accent-foreground text-[13px] font-medium hover:opacity-90 transition-opacity"
+              >
+                <ExternalLink size={14} />
+                View dashboard
+              </a>
 
-          {/* Splunk link */}
-          <MetaRow label="Splunk view">
-            <a
-              href={splunkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-[4px] text-accent hover:underline text-[13px]"
+              <button
+                type="button"
+                onClick={() => openAction('update')}
+                disabled={!onRunAction}
+                className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-white/[0.06] text-foreground text-[13px] font-medium hover:bg-white/[0.12] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Pencil size={14} />
+                Update
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openAction('fix')}
+                disabled={!onRunAction}
+                className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-white/[0.06] text-foreground text-[13px] font-medium hover:bg-white/[0.12] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Wrench size={14} />
+                Fix
+              </button>
+
+              <button
+                type="button"
+                disabled
+                title="Coming soon"
+                className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-white/[0.06] text-muted-foreground text-[13px] font-medium cursor-not-allowed opacity-50"
+              >
+                <Rocket size={14} />
+                Publish
+              </button>
+            </div>
+          </>
+        ) : (
+          /* ─── Action panel: Update / Fix ─────────────────────────────────── */
+          <div className="p-[24px] flex flex-col gap-[16px]">
+            <button
+              type="button"
+              onClick={() => setActionMode(null)}
+              className="flex items-center gap-[4px] text-[13px] text-muted-foreground hover:text-foreground transition-colors w-fit"
             >
-              {splunkUrl}
-              <ExternalLink size={12} />
-            </a>
-          </MetaRow>
-        </div>
+              <ArrowLeft size={14} />
+              Back to details
+            </button>
 
-        {/* Action buttons */}
-        <div className="px-[24px] pb-[24px] flex flex-wrap gap-[10px]">
-          {/* View — active */}
-          <a
-            href={splunkUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-accent text-accent-foreground text-[13px] font-medium hover:opacity-90 transition-opacity"
-          >
-            <ExternalLink size={14} />
-            View dashboard
-          </a>
+            {/* Mode toggle */}
+            <div className="flex items-center gap-[8px] p-[4px] rounded-md bg-white/[0.04] w-fit">
+              {(['update', 'fix'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setActionMode(m)}
+                  className={[
+                    'inline-flex items-center gap-[6px] px-[14px] py-[6px] rounded text-[13px] font-medium transition-colors',
+                    actionMode === m
+                      ? 'bg-accent text-accent-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  ].join(' ')}
+                >
+                  {m === 'update' ? <Pencil size={13} /> : <Wrench size={13} />}
+                  {m === 'update' ? 'Update' : 'Fix'}
+                </button>
+              ))}
+            </div>
 
-          {/* Update — grayed, disabled */}
-          <button
-            type="button"
-            disabled
-            title="Coming soon"
-            className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-white/[0.06] text-muted-foreground text-[13px] font-medium cursor-not-allowed opacity-50"
-          >
-            <Pencil size={14} />
-            Update
-          </button>
+            {/* Mode explanation */}
+            <p className="text-[12px] text-muted-foreground leading-relaxed">
+              {actionMode === 'update' ? (
+                <><strong className="text-foreground">Update</strong> takes your prompt and just builds — no learning, no blame.</>
+              ) : (
+                <><strong className="text-foreground">Fix</strong> is treated as a mistake to self-learn from — the agents will record the lesson so the same issue isn't repeated.</>
+              )}
+            </p>
 
-          {/* Fix — grayed, disabled */}
-          <button
-            type="button"
-            disabled
-            title="Coming soon"
-            className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-white/[0.06] text-muted-foreground text-[13px] font-medium cursor-not-allowed opacity-50"
-          >
-            <Wrench size={14} />
-            Fix
-          </button>
+            {/* Target summary */}
+            <div className="rounded-md bg-white/[0.04] px-[12px] py-[10px] text-[12px] text-muted-foreground flex flex-wrap items-center gap-[6px]">
+              <span>Working on</span>
+              <Badge variant="outline">{build.project}</Badge>
+              <span>/</span>
+              <Badge variant="secondary">{build.dashboard_name}</Badge>
+              <span>·</span>
+              <span>v{build.version} → <span className="text-foreground font-medium">v{nextVersion}</span></span>
+            </div>
 
-          {/* Publish — grayed, disabled */}
-          <button
-            type="button"
-            disabled
-            title="Coming soon"
-            className="inline-flex items-center gap-[6px] px-[16px] py-[8px] rounded-md bg-white/[0.06] text-muted-foreground text-[13px] font-medium cursor-not-allowed opacity-50"
-          >
-            <Rocket size={14} />
-            Publish
-          </button>
-        </div>
+            {/* Prompt */}
+            <div className="flex flex-col gap-[4px]">
+              <Label htmlFor="action-prompt" className="text-[11px] text-muted-foreground uppercase tracking-wider">
+                {actionMode === 'update' ? 'What should change?' : 'What’s wrong?'}
+              </Label>
+              <Textarea
+                id="action-prompt"
+                autoFocus
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder={
+                  actionMode === 'update'
+                    ? 'Add a host dropdown filter and increase the time range to 24h...'
+                    : 'The KPI panels show "Error in where command"...'
+                }
+                className="glass-input border-border text-foreground text-[13px] placeholder:text-muted-foreground min-h-[96px]"
+              />
+            </div>
+
+            <p className="text-[11px] text-muted-foreground italic">
+              v{build.version} stays untouched — a new v{nextVersion} will be created.
+              {!isLatest && (
+                <> {' '}This is an older version, so the new build branches as a minor revision.</>
+              )}
+            </p>
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                onClick={handleGo}
+                disabled={goDisabled}
+                className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Go
+              </Button>
+            </div>
+          </div>
+        )}
       </motion.div>
     </div>
   )

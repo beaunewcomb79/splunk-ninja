@@ -789,10 +789,10 @@ async def _route_sdk_message(message: Any, session: SessionInfo, project_root: s
                 for xml_file in xml_files:
                     await _emit_build_output(session, xml_file, project_root)
 
-            # BLD-09: Write build record to KV Store server-side. Bypasses
-            # frontend CSRF/proxy issues that made client-side writes unreliable.
-            if session.output_files and session.command == "dash:studio:create":
-                await _save_build_record(session)
+            # Build record is persisted client-side from the 'complete' SSE
+            # event (saveBuildRecordWithGuard in useWorkflowSSE.ts). The
+            # server-side BLD-09 path is not implemented; the frontend write
+            # is the source of truth.
 
             session.status = WorkflowStatus.COMPLETE
             await _enqueue_event(

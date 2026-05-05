@@ -323,7 +323,6 @@ Once validation passes, present to the user:
     (for editing in Dashboard Studio source editor)
   - `projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml` — full XML envelope
     (for REST API deployment or filesystem copy)
-- Deploy command: `SPLUNK_APP=<APP_NAME> ./scripts/deploy-dashboard.sh projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json <BASE_NAME> <THEME_NAME>`
-  (use explicit-name mode for 4-segment filenames; `--auto` mode works only
-  for legacy 3-segment names)
 - Live validation: `python3 scripts/validate-dashboard.py --live projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json`
+
+Deployment is a separate manual step — do not attempt to copy files into `/opt/splunk/etc/apps/...`, call `scripts/deploy-dashboard.sh`, or hit any Splunk reload/restart endpoint from this command.

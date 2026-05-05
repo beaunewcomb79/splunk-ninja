@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2 } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2 } from 'lucide-react'
+import { groupBuildsByIdentity, buildIdentityKey } from '@/lib/versions'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -20,6 +21,7 @@ import { useWorkflowStore } from '@/stores/workflowStore'
 
 interface BuildsSectionProps {
   onAction?: (commandName: string, dashboardPath: string) => void
+  onDirectRun?: (commandName: string, args: string) => void
 }
 
 type SortKey = 'dashboard_name' | 'version' | 'theme' | 'timestamp' | 'cost_usd'
@@ -40,13 +42,24 @@ function formatDate(iso: string): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function BuildsSection({ onAction }: BuildsSectionProps) {
+export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const buildListVersion = useWorkflowStore((s) => s.buildListVersion)
   const bumpBuildListVersion = useWorkflowStore((s) => s.bumpBuildListVersion)
   const [builds, setBuilds] = useState<BuildRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedBuild, setSelectedBuild] = useState<BuildRecord | null>(null)
+  const [popupInitialAction, setPopupInitialAction] = useState<'update' | 'fix' | null>(null)
   const [deletingHash, setDeletingHash] = useState<string | null>(null)
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
+
+  function toggleGroup(key: string) {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   // LIFE-09 soft-delete handler. Hash_id is the KV `_key`; React removes
   // Splunk view directly, marks KV with deleted_at (record survives for
@@ -181,6 +194,30 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
     return result
   }, [builds, filterProject, filterTheme, filterDateFrom, filterDateTo, sortKey, sortDir])
 
+  // ── Group filtered+sorted builds by dashboard identity ─────────────────────
+  // Each group becomes one parent row (the latest version) plus expandable
+  // children for older versions. The parent's sort position is determined by
+  // the active sort key applied to the LATEST member of the group, so the
+  // visible ordering still reflects the user's chosen sort.
+  const renderRows = useMemo(() => {
+    const groups = groupBuildsByIdentity(filteredBuilds)
+    // Build [parent, key, members] tuples in the order they appear in
+    // filteredBuilds — first time we encounter a group's key, that group's
+    // first-seen build becomes the anchor. Members within a group are
+    // pre-sorted descending by version (groupBuildsByIdentity does this).
+    const seen = new Set<string>()
+    const ordered: Array<{ key: string; latest: BuildRecord; members: BuildRecord[] }> = []
+    for (const b of filteredBuilds) {
+      const k = buildIdentityKey(b)
+      if (seen.has(k)) continue
+      seen.add(k)
+      const members = groups.get(k) ?? [b]
+      const latest = members[0]!
+      ordered.push({ key: k, latest, members })
+    }
+    return ordered
+  }, [filteredBuilds])
+
   // ── Shared th class ─────────────────────────────────────────────────────────
   const thClass =
     'text-left px-[12px] py-[8px] text-[11px] font-medium text-muted-foreground uppercase tracking-wider cursor-pointer select-none hover:text-foreground transition-colors'
@@ -302,18 +339,46 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
               </tr>
             </thead>
             <tbody>
-              {filteredBuilds.map((build) => (
+              {renderRows.flatMap(({ key, latest, members }) => {
+                const hasChildren = members.length > 1
+                const expanded = expandedGroups.has(key)
+                const children = hasChildren ? members.slice(1) : []
+                const renderRow = (build: BuildRecord, isChild: boolean) => (
                 <tr
-                  key={build.hash_id}
-                  className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.06] transition-colors cursor-pointer"
-                  onClick={() => setSelectedBuild(build)}
+                  key={`${key}::${build.hash_id || build.version}`}
+                  className={[
+                    'border-b border-white/5 last:border-b-0 transition-colors cursor-pointer',
+                    isChild ? 'bg-white/[0.02] hover:bg-white/[0.05]' : 'hover:bg-white/[0.06]',
+                  ].join(' ')}
+                  onClick={() => { setPopupInitialAction(null); setSelectedBuild(build) }}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedBuild(build) }}
-                  aria-label={`View details for ${build.dashboard_name}`}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setPopupInitialAction(null); setSelectedBuild(build) } }}
+                  aria-label={`View details for ${build.dashboard_name} v${build.version}`}
                 >
                   <td className="px-[12px] py-[10px] text-foreground">
-                    {build.dashboard_name}
+                    <div className="flex items-center gap-[6px]">
+                      {/* Chevron column on parent row (only when group has >1) */}
+                      {!isChild && hasChildren ? (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); toggleGroup(key) }}
+                          className="text-muted-foreground hover:text-foreground transition-colors -ml-[4px] p-[2px] rounded"
+                          aria-label={expanded ? 'Collapse older versions' : 'Expand older versions'}
+                          aria-expanded={expanded}
+                        >
+                          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
+                      ) : (
+                        <span className={isChild ? 'inline-block w-[16px]' : 'inline-block w-[14px]'} aria-hidden="true" />
+                      )}
+                      {isChild && (
+                        <span className="inline-block w-[12px] border-l border-white/15 self-stretch" aria-hidden="true" />
+                      )}
+                      <span className={isChild ? 'text-muted-foreground' : ''}>
+                        {build.dashboard_name}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
                     <Badge variant="secondary">v{build.version}</Badge>
@@ -340,18 +405,26 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
                   <td className="px-[12px] py-[10px]">
                     <div className="flex items-center gap-[4px]" onClick={(e) => e.stopPropagation()}>
                       {[
-                        { cmd: 'dash:studio:update', icon: RefreshCw, label: 'Update', enabled: true },
-                        { cmd: 'dash:studio:fix', icon: Hammer, label: 'Fix', enabled: true },
-                        { cmd: 'dash:studio:optimize', icon: Wrench, label: 'Optimize', enabled: true },
-                        { cmd: 'dash:studio:review', icon: Eye, label: 'Review', enabled: false },
-                        { cmd: 'dash:studio:deploy', icon: Rocket, label: 'Deploy', enabled: false },
-                      ].map(({ cmd, icon: Icon, label, enabled }) => (
+                        { cmd: 'dash:studio:update', icon: RefreshCw, label: 'Update', enabled: true, popupAction: 'update' as const },
+                        { cmd: 'dash:studio:fix', icon: Hammer, label: 'Fix', enabled: true, popupAction: 'fix' as const },
+                        { cmd: 'dash:studio:optimize', icon: Wrench, label: 'Optimize', enabled: true, popupAction: null },
+                        { cmd: 'dash:studio:review', icon: Eye, label: 'Review', enabled: false, popupAction: null },
+                        { cmd: 'dash:studio:deploy', icon: Rocket, label: 'Deploy', enabled: false, popupAction: null },
+                      ].map(({ cmd, icon: Icon, label, enabled, popupAction }) => (
                         <button
                           key={cmd}
                           type="button"
                           title={enabled ? label : `${label} (coming soon)`}
                           disabled={!enabled}
-                          onClick={() => enabled && onAction?.(cmd, build.file_path)}
+                          onClick={() => {
+                            if (!enabled) return
+                            if (popupAction) {
+                              setPopupInitialAction(popupAction)
+                              setSelectedBuild(build)
+                            } else {
+                              onAction?.(cmd, build.file_path)
+                            }
+                          }}
                           className={[
                             'p-[4px] rounded transition-colors',
                             enabled
@@ -383,7 +456,11 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
                     </div>
                   </td>
                 </tr>
-              ))}
+                )
+                const rows: React.ReactNode[] = [renderRow(latest, false)]
+                if (expanded) for (const c of children) rows.push(renderRow(c, true))
+                return rows
+              })}
             </tbody>
           </table>
         </div>
@@ -393,7 +470,10 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
       {selectedBuild && (
         <BuildDetailPopup
           build={selectedBuild}
-          onClose={() => setSelectedBuild(null)}
+          builds={builds}
+          initialAction={popupInitialAction}
+          onRunAction={onDirectRun}
+          onClose={() => { setSelectedBuild(null); setPopupInitialAction(null) }}
         />
       )}
     </div>

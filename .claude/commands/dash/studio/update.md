@@ -8,6 +8,8 @@ Extract from the arguments:
 - **--theme** (optional): Path to a color theme JSON to apply after updates (checks `projects/<app>/themes/` first, then `themes/`)
 - **--name** (optional): Override the output dashboard name (defaults to same name as source)
 - **--skip-planning** (optional): Skip the interactive planning phase and apply changes directly from a plan file
+- **`--target-version <X>`** (optional): Force the output version to exactly `<X>` (e.g. `1.1`, `2`, `3.4`). When present, Step 1b uses this verbatim instead of computing a default major bump. The UI passes this when editing a non-latest version so the result is a minor branch like `1.1` rather than overwriting the next major.
+- **`--project <name>`** (optional): Splunk Ninja project context. If a file path is provided, this is normally redundant.
 
 If no arguments provided, list available dashboards in `projects/**/dashboards/*.json` and ask which to update.
 
@@ -29,6 +31,28 @@ If app is ambiguous, ask: "Which app contains this dashboard?"
 ### Step 1: Load the Existing Dashboard
 
 Read the source dashboard JSON file. Identify the app context from the path (`projects/<app>/dashboards/`). Read the existing plan if one exists at `projects/<app>/plans/<dashboard_name>.md`.
+
+### Step 1b: Compute Output Version (CRITICAL)
+
+An update produces a **new version** — the source files and the deployed Splunk view must remain untouched.
+
+Parse the source filename `<name>--<theme>--v<N>[--<hash>].(json|xml)`:
+- `<name>` — base dashboard name
+- `<theme>` — theme slug (or `default`)
+- `<N>` — current version, dot-separated integers (e.g. `2`, `1.1`)
+- `<hash>` — optional 8-char hash suffix (preserve verbatim if present)
+
+**Determining the output version `<NEXT>`** (in priority order):
+
+1. **If `--target-version <NEXT>` is present in the arguments**, use it verbatim. The UI passes this when the user edits a build from the popup so that minor-version branches (e.g. `1.1` when v2 already exists) end up at exactly the version the user was promised.
+2. **Otherwise**, default to a major bump: `<NEXT>` = `parseInt(<N>) + 1`.
+
+If the source filename does not match the convention (legacy unversioned file), assume `<N>=1` and `<NEXT>=2` (unless overridden by `--target-version`).
+
+Use these output paths everywhere downstream (replace any unversioned `<DASHBOARD_NAME>.json` references in later steps):
+- Source JSON: `projects/<APP>/dashboards/<name>--<theme>--v<N>[--<hash>].json` (read-only — DO NOT modify)
+- Output JSON: `projects/<APP>/dashboards/<name>--<theme>--v<NEXT>[--<hash>].json`
+- Output XML:  `projects/<APP>/dashboards/<name>--<theme>--v<NEXT>[--<hash>].xml`
 
 ### Step 2: Determine Update Plan
 
@@ -156,5 +180,6 @@ Show the user:
 - Summary of changes applied
 - Validation result
 - Output files
-- Deploy command: `SPLUNK_APP=<APP> ./scripts/deploy-dashboard.sh projects/<APP>/dashboards/<NAME>.json <NAME>`
 - Diff summary (what was added/removed/modified)
+
+Deployment is a separate manual step — do not attempt to copy files into `/opt/splunk/etc/apps/...`, call `scripts/deploy-dashboard.sh`, or hit any Splunk reload/restart endpoint from this command.

@@ -401,8 +401,8 @@ Before building anything, discover available data:
 
 ### SPL Best Practices
 
-- Use `|s$` token filter for string tokens in `search` commands (e.g., `| search field="$tok|s$"`)
-- For dropdown filters with an "All" (`*`) option, use `| search field="$tok|s$"` — the `search` command treats `*` as a wildcard natively, no `OR` clause needed. When possible, move the filter into the initial search command (before the first pipe) for index-level pushdown.
+- Use `|s$` token filter for string tokens in `search` commands. **CRITICAL: `|s$` already wraps the value in quotes** — write `field=$tok|s$`, NOT `field="$tok|s$"`. Adding literal quotes around a `|s$` token produces double-double quotes (`field=""value""`) which Splunk parses as an empty match plus a stray token, returning zero results.
+- For dropdown filters with an "All" (`*`) option, use `field=$tok|s$` (no surrounding quotes) — the `search` command treats `*` as a wildcard natively, no `OR` clause needed. When possible, move the filter into the initial search command (before the first pipe) for index-level pushdown.
 - **Never** use `|s$` inside `| where` clauses — `|s$` adds quotes that break `where` evaluation. Use `| where` only for complex boolean logic, calculated expressions, or comparisons that `search` can't express — with plain `$tok$` tokens.
 - Use base+chain data source pattern to avoid repeating expensive searches
 - Always include `global_time` token binding in `defaults`

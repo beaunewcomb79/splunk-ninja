@@ -582,6 +582,13 @@ export function DashboardsView() {
               setPageState('form')
             }
           }}
+          onDirectRun={(commandName, args) => {
+            const cmd = commands.find((c) => c.name === commandName)
+            if (cmd) {
+              setSelectedCommand(cmd)
+              void handleRun(commandName, args)
+            }
+          }}
         />
       )}
     </div>
