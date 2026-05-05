@@ -190,7 +190,7 @@ export function DashboardsView() {
       const data = (await res.json()) as { session_id: string }
       startSession(data.session_id)
       // Immediately light up the first pipeline node for instant feedback
-      updateStep('Builder', 'running', undefined, 'Sending request to agent...')
+      updateStep('Builder', 'running', undefined, 'Sending prompt to Builder...')
       setPageState('running')
     } catch (err) {
       failSession(err instanceof Error ? err.message : 'Network error')

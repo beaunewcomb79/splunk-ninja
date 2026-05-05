@@ -76,10 +76,8 @@ export interface RunHistoryItem {
 const INITIAL_STEPS: StepState[] = [
   { name: 'Builder', status: 'idle' },
   { name: 'Optimizer', status: 'idle' },
-  { name: 'Viz Tuner', status: 'idle' },
   { name: 'Theme Builder', status: 'idle' },
   { name: 'Validator', status: 'idle' },
-  { name: 'Deploy', status: 'idle' },
 ]
 
 export interface WorkflowState {

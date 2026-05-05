@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'framer-motion'
-import { Hammer, Wrench, SlidersHorizontal, Palette, ShieldCheck, Rocket } from 'lucide-react'
+import { Hammer, Wrench, Palette, ShieldCheck } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { PipelineNode } from './PipelineNode'
@@ -11,10 +11,8 @@ import { ChatBubble } from './ChatBubble'
 const AGENT_ICONS: Record<string, LucideIcon> = {
   'Builder':       Hammer,
   'Optimizer':     Wrench,
-  'Viz Tuner':     SlidersHorizontal,
   'Theme Builder': Palette,
   'Validator':     ShieldCheck,
-  'Deploy':        Rocket,
 }
 
 // ── Component ────────────────────────────────────────────────────────────────

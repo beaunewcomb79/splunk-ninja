@@ -29,27 +29,13 @@ Examples:
 
 ## App Resolution
 
-1. **File path in arguments** (contains `projects/<app>/`): extract app from path — no confirmation needed
-2. **App name clear from the description** (e.g., "for the security app"): confirm — `App: <app> | Dashboard: <name> — proceed?`
-3. **App ambiguous**: ask — "Which Splunk app should this go in?" — use `mcp__splunk__splunk_get_knowledge_objects` with `type: "apps"` to list installed user-facing apps (filter out those starting with `_`, `splunk_`, `learned`, `launcher`, `alert_logevent`, `alert_webhook`, `appsbrowser`, `introspection_generator_addon`, `journald_input`, `legacy`). Include an option to "Create a new app".
+Dashboards are always saved to the Ninja project workspace at
+`projects/<PROJECT>/dashboards/`. The `--project` flag determines which
+project directory to use (default: the project name from the UI form).
 
-If the user chooses "Create a new app", ask for the app name, then create it:
-```bash
-curl -k -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/apps/local \
-  -d name=<app_name> -d label="<App Label>" -d visible=true
-```
-
-After REST creation, always apply the app scaffold to ensure the app is properly configured (visible, exportable, with nav):
-```bash
-# Copy app.conf template (substitute {{APP_LABEL}} and {{APP_DESCRIPTION}})
-sudo mkdir -p /opt/splunk/etc/apps/<app_name>/default
-sudo mkdir -p /opt/splunk/etc/apps/<app_name>/metadata
-sed 's/{{APP_LABEL}}/<App Label>/g; s/{{APP_DESCRIPTION}}/<description>/g' \
-  templates/app-scaffold/app.conf | sudo tee /opt/splunk/etc/apps/<app_name>/default/app.conf > /dev/null
-sudo cp templates/app-scaffold/default.meta /opt/splunk/etc/apps/<app_name>/metadata/default.meta
-sudo chmod 644 /opt/splunk/etc/apps/<app_name>/default/app.conf /opt/splunk/etc/apps/<app_name>/metadata/default.meta
-curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/apps/local/_reload -X POST
-```
+**Do NOT prompt the user for which Splunk app to deploy to.** Deployment is a
+separate step that happens later from the builds list. The create pipeline only
+builds and saves the dashboard file.
 
 Dashboard filename follows the naming convention: `<name>--<theme>--v<N>` (double hyphens separate the three parts)
 - `<name>`: derive from the human-readable title using lowercase-with-hyphens (spaces and underscores to hyphens, remove special characters)
@@ -69,7 +55,16 @@ invocation, no gateway in front), leave `HASH8` empty and fall back to the
 
 ### Step 2: Interactive Planning Phase
 
-Unless `--skip-planning` was specified, help the user flesh out their idea before building. This produces much better dashboards than guessing at requirements.
+Unless `--skip-planning` was specified, help the user flesh out their idea before building.
+
+**IMPORTANT: When `--skip-planning` is present (always true for UI-triggered builds),
+skip this ENTIRE Step 2 — do NOT discover data, do NOT ask questions, do NOT confirm
+a plan. Jump directly to Step 3. The UI form and interview have already collected
+everything needed. All arguments (project, theme, layout) are in the flags.**
+
+**Also: NEVER ask which Splunk app to deploy to. NEVER ask the user to confirm the
+plan. NEVER re-ask for theme, layout, or project — they are in `--project` and
+`--theme` flags. If a flag is present, use it without confirmation.**
 
 **2a. Discover available data**
 
@@ -132,7 +127,11 @@ passed to the Dashboard Builder agent.
 
 **2d. Confirm the plan**
 
-After gathering answers, summarize the dashboard plan back to the user:
+When `--skip-planning` is set (which the UI always does), skip this step entirely
+and proceed directly to building. Do NOT use AskUserQuestion to confirm.
+
+When running interactively (CLI without `--skip-planning`), summarize the plan
+and ask the user to confirm or adjust before proceeding.
 
 ```
 Here's what I'll build:
