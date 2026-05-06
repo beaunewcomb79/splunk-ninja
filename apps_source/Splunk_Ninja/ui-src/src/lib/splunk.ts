@@ -1,3 +1,5 @@
+import { sha256 } from 'js-sha256'
+
 export interface GatewayConfig {
   _key?: string
   name?: string
@@ -673,11 +675,11 @@ export async function forkBuildDirect(
   const targetProject = project || source.project || 'default'
   const theme = source.theme || 'default'
 
-  // Compute new identity hash — matches session._generate_build_hash shape
+  // Compute new identity hash — matches session._generate_build_hash shape.
+  // Use the pure-JS sha256 (crypto.subtle is unavailable on non-HTTPS origins
+  // and Splunk Web is often plain HTTP).
   const hashInput = `${cleanName}|${theme}|${targetProject}`
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(hashInput))
-  const hashHex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('')
-  const newHash = hashHex.slice(0, 8)
+  const newHash = sha256(hashInput).slice(0, 8)
 
   // Collision check — existing record with same identity blocks fork
   const existing = await getBuildRecords()
