@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, PlusCircle, Download, Zap } from 'lucide-react'
+import { ArrowLeft, PlusCircle, Download, Zap, Upload } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useInterviewStore } from '@/stores/interviewStore'
@@ -10,6 +10,7 @@ import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { ImportDashboardModal } from '@/components/dashboard/ImportDashboardModal'
+import { ImportSourceModal } from '@/components/dashboard/ImportSourceModal'
 import { getCommandForm } from '@/components/dashboard/forms'
 import { LogPanel } from '@/components/dashboard/LogPanel'
 import { PipelineStages } from '@/components/pipeline/PipelineStages'
@@ -48,6 +49,8 @@ export function DashboardsView() {
 
   // Import Dashboard modal state (quick task 260423 — Import from Splunk App)
   const [showImportModal, setShowImportModal] = useState(false)
+  const [importSourceFormat, setImportSourceFormat] = useState<'json' | 'xml' | null>(null)
+  const [importMenuOpen, setImportMenuOpen] = useState(false)
 
   // AbortController ref for in-flight interview fetch (INT-10)
   const abortControllerRef = useRef<AbortController | null>(null)
@@ -384,6 +387,37 @@ export function DashboardsView() {
                 <Download size={18} />
                 Import Dashboard from Splunk App
               </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setImportMenuOpen((o) => !o)}
+                  className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-border bg-transparent text-foreground text-[14px] font-semibold hover:bg-white/[0.06] transition-colors"
+                >
+                  <Upload size={18} />
+                  Import Source
+                </button>
+                {importMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setImportMenuOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute z-40 top-[calc(100%+4px)] left-0 min-w-[140px] rounded-md border border-border bg-[#0B1520] shadow-lg overflow-hidden">
+                      {(['json', 'xml'] as const).map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => { setImportMenuOpen(false); setImportSourceFormat(fmt) }}
+                          className="block w-full text-left px-[14px] py-[8px] text-[13px] text-foreground hover:bg-white/[0.08] transition-colors"
+                        >
+                          {fmt.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -407,6 +441,14 @@ export function DashboardsView() {
           <ImportDashboardModal
             projects={projectList.map((name) => ({ name }))}
             onClose={() => setShowImportModal(false)}
+          />
+        )}
+
+        {importSourceFormat && (
+          <ImportSourceModal
+            format={importSourceFormat}
+            projects={projectList}
+            onClose={() => setImportSourceFormat(null)}
           />
         )}
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture, GitFork, FileCode, Braces, Check } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture, GitFork, FileCode, Check } from 'lucide-react'
 import { capturePlaywright, captureSelfie } from '@/lib/screenshots'
 import { forkBuildDirect, fetchDashboardSource } from '@/lib/splunk'
 import { groupBuildsByIdentity, buildIdentityKey, computeDisplayLabels } from '@/lib/versions'
@@ -56,6 +56,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const [shotInFlight, setShotInFlight] = useState<{ hash: string; method: 'playwright' | 'selfie' } | null>(null)
   const [forkingHash, setForkingHash] = useState<string | null>(null)
   const [copied, setCopied] = useState<{ hash: string; kind: 'xml' | 'json' } | null>(null)
+  const [copyMenuFor, setCopyMenuFor] = useState<string | null>(null)
 
   // navigator.clipboard requires a secure context (HTTPS) which Splunk Web
   // often isn't. Fall back to the legacy execCommand('copy') trick via a
@@ -553,30 +554,41 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                           <GitFork size={14} />
                         </button>
                       )}
-                      {/* Copy XML / Copy JSON */}
+                      {/* Copy source (single button → JSON / XML popover) */}
                       {build.hash_id && (
-                        <>
+                        <div className="relative">
                           <button
                             type="button"
-                            title="Copy XML to clipboard"
-                            onClick={() => handleCopySource(build, 'xml')}
+                            title="Copy source"
+                            onClick={() => setCopyMenuFor(copyMenuFor === build.hash_id ? null : (build.hash_id ?? null))}
                             className="p-[4px] rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-white/[0.08]"
                           >
-                            {copied?.hash === build.hash_id && copied.kind === 'xml'
+                            {copied?.hash === build.hash_id
                               ? <Check size={14} className="text-emerald-400" />
                               : <FileCode size={14} />}
                           </button>
-                          <button
-                            type="button"
-                            title="Copy JSON to clipboard"
-                            onClick={() => handleCopySource(build, 'json')}
-                            className="p-[4px] rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-white/[0.08]"
-                          >
-                            {copied?.hash === build.hash_id && copied.kind === 'json'
-                              ? <Check size={14} className="text-emerald-400" />
-                              : <Braces size={14} />}
-                          </button>
-                        </>
+                          {copyMenuFor === build.hash_id && (
+                            <>
+                              <div
+                                className="fixed inset-0 z-30"
+                                onClick={() => setCopyMenuFor(null)}
+                                aria-hidden="true"
+                              />
+                              <div className="absolute z-40 top-[calc(100%+2px)] right-0 min-w-[100px] rounded-md border border-border bg-[#0B1520] shadow-lg overflow-hidden">
+                                {(['json', 'xml'] as const).map((fmt) => (
+                                  <button
+                                    key={fmt}
+                                    type="button"
+                                    onClick={() => { setCopyMenuFor(null); handleCopySource(build, fmt) }}
+                                    className="block w-full text-left px-[12px] py-[6px] text-[12px] text-foreground hover:bg-white/[0.08] transition-colors"
+                                  >
+                                    {fmt.toUpperCase()}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
                       )}
                       {/* Screenshot buttons — Playwright (server) vs Selfie (browser) */}
                       {build.hash_id && (

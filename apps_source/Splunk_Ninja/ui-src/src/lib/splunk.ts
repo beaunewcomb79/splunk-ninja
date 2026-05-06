@@ -646,6 +646,93 @@ export async function importDashboardDirect(
 }
 
 /**
+ * Import a raw Dashboard Studio source (XML wrapper or bare JSON definition)
+ * into a project. Generates a fresh identity, deploys to Splunk, and inserts
+ * a new KV record. Mirrors the "fork" flow but the source comes from text
+ * the user pasted/dropped, not from a deployed view.
+ *
+ * Accepts either:
+ *   - Full XML envelope: <dashboard ...><label>...</label><definition><![CDATA[...]]></definition></dashboard>
+ *   - Bare JSON definition: { "title": "...", "dataSources": ..., "visualizations": ... }
+ *
+ * If the XML has no <label>, or if a JSON title is missing, a default is
+ * derived from the supplied dashboard name.
+ */
+export async function importDashboardSource(opts: {
+  source: string
+  name: string         // user-supplied slug or label; will be slugified
+  project: string
+  theme?: string
+  splunkApp?: string
+}): Promise<BuildRecord> {
+  const cleanName = opts.name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  if (!cleanName) throw new Error('Name must contain at least one alphanumeric character')
+  const project = opts.project || 'default'
+  const theme = (opts.theme || 'imported').trim() || 'imported'
+  const splunkApp = opts.splunkApp || 'Splunk_Ninja'
+
+  // Detect source format. Heuristic: leading whitespace then `{` ⇒ JSON,
+  // leading `<` ⇒ XML. Anything else is rejected.
+  const trimmed = opts.source.trim()
+  if (!trimmed) throw new Error('Source is empty')
+
+  let xml: string
+  if (trimmed.startsWith('{')) {
+    let parsed: Record<string, unknown>
+    try { parsed = JSON.parse(trimmed) } catch (err) { throw new Error(`JSON parse failed: ${err instanceof Error ? err.message : String(err)}`) }
+    const title = (parsed.title as string) || titleCase(cleanName)
+    parsed.title = title
+    xml = `<dashboard version="2" theme="dark"><label>${escapeXmlText(title)}</label><definition><![CDATA[${JSON.stringify(parsed)}]]></definition></dashboard>`
+  } else if (trimmed.startsWith('<')) {
+    // Re-title the XML so the imported dashboard has the user-supplied name
+    xml = renameDashboardInXml(trimmed, titleCase(cleanName))
+  } else {
+    throw new Error('Source must start with `{` (JSON) or `<` (XML)')
+  }
+
+  // Compute identity hash + view stem
+  const hashInput = `${cleanName}|${theme}|${project}`
+  const newHash = sha256(hashInput).slice(0, 8)
+  const viewStem = `${cleanName}--${theme}--b1--${newHash}`
+
+  // Collision check
+  const existing = await getBuildRecords()
+  if (existing.some((b) => b.hash_id === newHash)) {
+    throw new Error(`A dashboard with name "${cleanName}", theme "${theme}", project "${project}" already exists. Pick a different name.`)
+  }
+
+  const deployOk = await deployDashboardXML(viewStem, xml, splunkApp)
+  if (!deployOk) throw new Error(`Deploy to Splunk app "${splunkApp}" failed`)
+
+  const now = new Date().toISOString()
+  const record: BuildRecord = {
+    hash_id: newHash,
+    dashboard_name: cleanName,
+    view_name: viewStem,
+    build_seq: 1,
+    parent_seq: null,
+    identity_hash: newHash,
+    display_label: 'v1',
+    version: '1',
+    theme,
+    timestamp: now,
+    created_at: now,
+    updated_at: now,
+    project,
+    prompt_summary: `Imported from raw ${trimmed.startsWith('{') ? 'JSON' : 'XML'} source`,
+    file_path: `projects/${project}/dashboards/${viewStem}.json`,
+    splunk_app_target: splunkApp,
+    splunk_url: `/en-US/app/${splunkApp}/${viewStem}`,
+  }
+  await saveBuildRecordWithGuard(record)
+  return record
+}
+
+function titleCase(slug: string): string {
+  return slug.split('-').filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+}
+
+/**
  * Fetch the deployed XML for a build and extract the embedded JSON definition.
  *
  * Reuses the same multi-app fallback as forkBuildDirect: tries the recorded
