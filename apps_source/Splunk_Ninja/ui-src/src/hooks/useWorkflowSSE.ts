@@ -349,16 +349,33 @@ export function useWorkflowSSE(
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
               const nowIso = new Date().toISOString()
-              // Per-version KV row: include version in the _key so v1, v2,
-              // v1.1, etc. each persist as their own row. Previously this was
-              // just the dashboard-identity hash, which meant every new build
-              // upserted (overwrote) the prior version's record. The
-              // 8-char `parsed.hash` is still used elsewhere (BuildsSection
-              // grouping) as the dashboard-identity key.
+              // Lineage v2 metadata. Prefer the `--b<seq>` parsed from the
+              // filename (the agent's source of truth); fall back to the
+              // `--build-seq` arg the popup sent. Same for parent_seq and
+              // display_label (passed as --parent-seq / --target-label).
+              const argMatch = (re: RegExp): string | null => {
+                const m = (argumentInput || '').match(re)
+                return m?.[1] ?? null
+              }
+              const buildSeq = parsed.buildSeq
+                ?? (argMatch(/--build-seq\s+(\d+)/) ? parseInt(argMatch(/--build-seq\s+(\d+)/)!, 10) : null)
+              const parentSeqRaw = argMatch(/--parent-seq\s+(\d+)/)
+              const parentSeq = parentSeqRaw == null ? null : parseInt(parentSeqRaw, 10)
+              const displayLabel =
+                argMatch(/--target-label\s+(\S+)/) ||
+                (buildSeq != null ? `v${buildSeq}` : `v${parsed.version}`)
+              const identityHash = parsed.hash || parsed.viewName.slice(0, 8)
+              // Per-version KV row: `_key = <hash>-b<seq>` when seq known,
+              // else legacy `<hash>-v<version>` for back-compat.
+              const keyVersionPart = buildSeq != null ? `b${buildSeq}` : `v${parsed.version}`
               saveBuildRecordWithGuard({
-                hash_id: `${parsed.hash || parsed.viewName.slice(0, 8)}-v${parsed.version}`,
+                hash_id: `${identityHash}-${keyVersionPart}`,
                 dashboard_name: parsed.dashboardName,
                 version: parsed.version,
+                build_seq: buildSeq ?? undefined,
+                parent_seq: parentSeq,
+                identity_hash: identityHash,
+                display_label: displayLabel,
                 theme: parsed.theme,
                 timestamp: nowIso,
                 created_at: nowIso,

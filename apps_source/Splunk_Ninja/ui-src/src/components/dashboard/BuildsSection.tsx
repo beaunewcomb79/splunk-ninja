@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2 } from 'lucide-react'
-import { groupBuildsByIdentity, buildIdentityKey } from '@/lib/versions'
+import { groupBuildsByIdentity, buildIdentityKey, computeDisplayLabels } from '@/lib/versions'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -195,28 +195,43 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   }, [builds, filterProject, filterTheme, filterDateFrom, filterDateTo, sortKey, sortDir])
 
   // ── Group filtered+sorted builds by dashboard identity ─────────────────────
-  // Each group becomes one parent row (the latest version) plus expandable
-  // children for older versions. The parent's sort position is determined by
-  // the active sort key applied to the LATEST member of the group, so the
-  // visible ordering still reflects the user's chosen sort.
+  // Each group becomes one parent row (the trunk-tip, highest "vN" on the
+  // mainline) plus expandable children for older trunk versions and any
+  // branches. Children are sorted newest-first.
   const renderRows = useMemo(() => {
     const groups = groupBuildsByIdentity(filteredBuilds)
-    // Build [parent, key, members] tuples in the order they appear in
-    // filteredBuilds — first time we encounter a group's key, that group's
-    // first-seen build becomes the anchor. Members within a group are
-    // pre-sorted descending by version (groupBuildsByIdentity does this).
     const seen = new Set<string>()
-    const ordered: Array<{ key: string; latest: BuildRecord; members: BuildRecord[] }> = []
+    const ordered: Array<{
+      key: string
+      latest: BuildRecord
+      members: BuildRecord[]
+      labels: Map<string, { build: BuildRecord; label: string; isTrunk: boolean; trunkPosition: number }>
+    }> = []
     for (const b of filteredBuilds) {
       const k = buildIdentityKey(b)
       if (seen.has(k)) continue
       seen.add(k)
       const members = groups.get(k) ?? [b]
-      const latest = members[0]!
-      ordered.push({ key: k, latest, members })
+      const labels = computeDisplayLabels(members)
+      // Find trunk-tip as the parent row.
+      const trunkTip = [...labels.values()]
+        .filter((l) => l.isTrunk)
+        .sort((a, b2) => b2.trunkPosition - a.trunkPosition)[0]
+      const latest = trunkTip?.build ?? members[members.length - 1]!
+      // Children = everything except the trunk-tip; newest seq first
+      const children = members
+        .filter((m) => m !== latest)
+        .sort((a, b2) => (b2.build_seq ?? 0) - (a.build_seq ?? 0))
+      ordered.push({ key: k, latest, members: [latest, ...children], labels })
     }
     return ordered
   }, [filteredBuilds])
+
+  function labelFor(b: BuildRecord, labels: Map<string, { label: string }>): string {
+    if (b.display_label) return b.display_label
+    const key = b.hash_id || `${b.dashboard_name}|${b.version}`
+    return labels.get(key)?.label || `v${b.version}`
+  }
 
   // ── Shared th class ─────────────────────────────────────────────────────────
   const thClass =
@@ -339,7 +354,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
               </tr>
             </thead>
             <tbody>
-              {renderRows.flatMap(({ key, latest, members }) => {
+              {renderRows.flatMap(({ key, latest, members, labels }) => {
                 const hasChildren = members.length > 1
                 const expanded = expandedGroups.has(key)
                 const children = hasChildren ? members.slice(1) : []
@@ -354,7 +369,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setPopupInitialAction(null); setSelectedBuild(build) } }}
-                  aria-label={`View details for ${build.dashboard_name} v${build.version}`}
+                  aria-label={`View details for ${build.dashboard_name} ${labelFor(build, labels)}`}
                 >
                   <td className="px-[12px] py-[10px] text-foreground">
                     <div className="flex items-center gap-[6px]">
@@ -381,7 +396,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                     </div>
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
-                    <Badge variant="secondary">v{build.version}</Badge>
+                    <Badge variant="secondary">{labelFor(build, labels)}</Badge>
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
                     <Badge variant="outline">{build.theme || 'default'}</Badge>

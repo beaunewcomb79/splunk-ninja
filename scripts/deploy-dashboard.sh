@@ -71,18 +71,27 @@ BASE_URL="https://${SPLUNK_HOST}:${SPLUNK_PORT}"
 ENDPOINT="/servicesNS/nobody/${SPLUNK_APP}/data/ui/views"
 
 # --- Parse name/theme or --auto ---
+# Lineage-v2 filenames already contain the build seq (`--b<N>--<hash>`); we
+# deploy them VERBATIM. Legacy `--v<N>` filenames trigger the old
+# auto-increment path that queries Splunk for the next version.
+USE_FILENAME_VERBATIM=0
 if [[ "$1" == "--auto" ]]; then
     shift
     XML_THEME="${1:-dark}"
-    # Parse from filename: <name>--<theme>--v<N>.json
     BASENAME=$(basename "$JSON_FILE" .json)
-    if [[ "$BASENAME" =~ ^(.+)--([a-z][a-z0-9-]*)--v([0-9]+)$ ]]; then
+    if [[ "$BASENAME" =~ ^(.+)--([a-z][a-z0-9-]*)--b([0-9]+)(--[a-f0-9]+)?$ ]]; then
+        # Lineage v2 — use as-is
+        DASH_NAME="$BASENAME"
+        USE_FILENAME_VERBATIM=1
+        echo "Lineage-v2 filename detected — deploying verbatim as: $DASH_NAME"
+    elif [[ "$BASENAME" =~ ^(.+)--([a-z][a-z0-9-]*)--v([0-9]+)$ ]]; then
         DASH_BASE="${BASH_REMATCH[1]}"
         DASH_THEME="${BASH_REMATCH[2]}"
-        echo "Auto-detected: base=$DASH_BASE theme=$DASH_THEME"
+        echo "Legacy v<N> filename detected: base=$DASH_BASE theme=$DASH_THEME — auto-incrementing"
     else
-        echo "Error: Filename '$BASENAME' doesn't match <name>--<theme>--v<N> convention."
-        echo "Use explicit: $0 <file> <name> <theme>"
+        echo "Error: Filename '$BASENAME' doesn't match a known convention."
+        echo "Expected: <name>--<theme>--b<N>[--<hash>] or <name>--<theme>--v<N>"
+        echo "Or use explicit: $0 <file> <name> <theme>"
         exit 1
     fi
 else
@@ -92,13 +101,14 @@ else
     shift; shift 2>/dev/null || true; shift 2>/dev/null || true
 fi
 
-# --- Auto-increment version ---
-echo "Checking existing versions for ${DASH_BASE}--${DASH_THEME}--v* ..."
-EXISTING=$(curl -sk -u "${SPLUNK_USER}:${SPLUNK_PASS}" \
-    "${BASE_URL}${ENDPOINT}" \
-    -d output_mode=json -d search="name=${DASH_BASE}--${DASH_THEME}--v*" -d count=0 2>/dev/null)
+# --- Auto-increment version (legacy v<N> path only) ---
+if [[ "$USE_FILENAME_VERBATIM" -eq 0 ]]; then
+    echo "Checking existing versions for ${DASH_BASE}--${DASH_THEME}--v* ..."
+    EXISTING=$(curl -sk -u "${SPLUNK_USER}:${SPLUNK_PASS}" \
+        "${BASE_URL}${ENDPOINT}" \
+        -d output_mode=json -d search="name=${DASH_BASE}--${DASH_THEME}--v*" -d count=0 2>/dev/null)
 
-MAX_VERSION=$(echo "$EXISTING" | python3 -c "
+    MAX_VERSION=$(echo "$EXISTING" | python3 -c "
 import json, sys, re
 try:
     data = json.load(sys.stdin)
@@ -114,9 +124,10 @@ except:
     print(0)
 " 2>/dev/null)
 
-NEXT_VERSION=$((MAX_VERSION + 1))
-DASH_NAME=$(printf "%s--%s--v%d" "$DASH_BASE" "$DASH_THEME" "$NEXT_VERSION")
-echo "Deploying as: ${DASH_NAME} (version v${NEXT_VERSION})"
+    NEXT_VERSION=$((MAX_VERSION + 1))
+    DASH_NAME=$(printf "%s--%s--v%d" "$DASH_BASE" "$DASH_THEME" "$NEXT_VERSION")
+    echo "Deploying as: ${DASH_NAME} (version v${NEXT_VERSION})"
+fi
 
 # --- Validate input ---
 if [[ ! -f "$JSON_FILE" ]]; then

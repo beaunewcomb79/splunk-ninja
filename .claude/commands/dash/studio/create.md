@@ -37,10 +37,11 @@ project directory to use (default: the project name from the UI form).
 separate step that happens later from the builds list. The create pipeline only
 builds and saves the dashboard file.
 
-Dashboard filename follows the naming convention: `<name>--<theme>--v<N>` (double hyphens separate the three parts)
+Dashboard filename follows the lineage-v2 naming convention: `<name>--<theme>--b<SEQ>--<HASH8>` (double hyphens separate the parts)
 - `<name>`: derive from the human-readable title using lowercase-with-hyphens (spaces and underscores to hyphens, remove special characters)
 - `<theme>`: the selected theme name (lowercase, hyphens), or `default` if no theme
-- `v<N>`: auto-incremented version number (no leading zeroes) per name+theme pair
+- `b<SEQ>`: monotonic build sequence per dashboard identity. For a NEW dashboard (this command), always `b1`. The `--build-seq` flag is not used by `create` — it always starts a new lineage.
+- `<HASH8>`: 8-char identifier hash, computed deterministically from the dashboard identity (see existing hash logic below)
 
 ## Steps
 
@@ -191,28 +192,19 @@ Save to `projects/<APP_NAME>/plans/<DASHBOARD_NAME>.md` with this format:
 
 Keep it concise — list the inputs, tabs, and panels with short descriptions. Don't include SPL queries or implementation details. This is a requirements document, not a build spec.
 
-### Step 4: Determine Versioned Name
+### Step 4: Determine Build Seq
 
-Query Splunk REST to find the next version number for this base name + theme combination:
+`create` always starts a new lineage. **Use `b1` unconditionally.** Do not query Splunk for an existing version. (Subsequent edits via `update` / `fix` will increment the seq using the lineage-v2 model — the UI passes `--build-seq` for those.)
 
-```bash
-curl -sk -u admin:$SPLUNK_PASS \
-  "https://localhost:8089/servicesNS/nobody/<SPLUNK_APP>/data/ui/views" \
-  -d output_mode=json -d "search=name=<BASE_NAME>--<THEME_NAME>--v*" -d count=0
-```
-
-Parse the results to find the highest version number and increment by 1. If no
-matches, start at `v1`.
-
-**Filename composition (LIFE-04 / SC-1):**
+**Filename composition:**
 
 - **If `HASH8` was provided** (Step 1 captured `--hash` from the server):
-  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>--<HASH8>`
-  (e.g., `splunk-usage-stats--liquidglass--v1--a3f8b2c1`)
+  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--b1--<HASH8>`
+  (e.g., `splunk-usage-stats--liquidglass--b1--a3f8b2c1`)
 
 - **If `HASH8` is empty** (bare CLI invocation):
-  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>`
-  (e.g., `splunk-usage-stats--liquidglass--v1`)
+  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--b1`
+  (e.g., `splunk-usage-stats--liquidglass--b1`)
 
 **CRITICAL: Use `HASH8` VERBATIM.** Do NOT compute it yourself (no `sha256`,
 `uuid`, `md5`, `Date.now()`, or any other derivation). The hash is content-

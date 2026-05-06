@@ -8,8 +8,10 @@ Extract from the arguments:
 - **--theme** (optional): Path to a color theme JSON to apply after updates (checks `projects/<app>/themes/` first, then `themes/`)
 - **--name** (optional): Override the output dashboard name (defaults to same name as source)
 - **--skip-planning** (optional): Skip the interactive planning phase and apply changes directly from a plan file
-- **`--target-version <X>`** (optional): Force the output version to exactly `<X>` (e.g. `1.1`, `2`, `3.4`). When present, Step 1b uses this verbatim instead of computing a default major bump. The UI passes this when editing a non-latest version so the result is a minor branch like `1.1` rather than overwriting the next major.
 - **`--project <name>`** (optional): Splunk Ninja project context. If a file path is provided, this is normally redundant.
+- **`--build-seq <N>`** (REQUIRED for UI-driven runs): Monotonic build sequence integer the agent must use for the output filename (`--b<N>--`). The UI allocates this from the existing builds for this dashboard's identity. If absent (CLI direct invocation), default to max-existing-seq + 1 by globbing `projects/<APP>/dashboards/<name>--<theme>--b*--*.{json,xml}`.
+- **`--parent-seq <N>`** (optional): The build_seq this output descends from. Recorded by the UI; the agent passes it through.
+- **`--target-label <X>`** (optional): Human display label (`v3`, `v1.1`). UI display only — not used by the agent for filesystem work.
 
 If no arguments provided, list available dashboards in `projects/**/dashboards/*.json` and ask which to update.
 
@@ -32,27 +34,25 @@ If app is ambiguous, ask: "Which app contains this dashboard?"
 
 Read the source dashboard JSON file. Identify the app context from the path (`projects/<app>/dashboards/`). Read the existing plan if one exists at `projects/<app>/plans/<dashboard_name>.md`.
 
-### Step 1b: Compute Output Version (CRITICAL)
+### Step 1b: Compute Output Build Seq (CRITICAL)
 
-An update produces a **new version** — the source files and the deployed Splunk view must remain untouched.
+An update produces a **new build** — the source files and the deployed Splunk view must remain untouched.
 
-Parse the source filename `<name>--<theme>--v<N>[--<hash>].(json|xml)`:
-- `<name>` — base dashboard name
-- `<theme>` — theme slug (or `default`)
-- `<N>` — current version, dot-separated integers (e.g. `2`, `1.1`)
-- `<hash>` — optional 8-char hash suffix (preserve verbatim if present)
+Parse the source filename, which uses one of two formats:
+- Lineage v2 (current): `<name>--<theme>--b<SRC_SEQ>[--<hash>].(json|xml)`
+- Legacy:               `<name>--<theme>--v<N>[--<hash>].(json|xml)`
 
-**Determining the output version `<NEXT>`** (in priority order):
+**Determining the output build seq `<NEW_SEQ>`**:
 
-1. **If `--target-version <NEXT>` is present in the arguments**, use it verbatim. The UI passes this when the user edits a build from the popup so that minor-version branches (e.g. `1.1` when v2 already exists) end up at exactly the version the user was promised.
-2. **Otherwise**, default to a major bump: `<NEXT>` = `parseInt(<N>) + 1`.
-
-If the source filename does not match the convention (legacy unversioned file), assume `<N>=1` and `<NEXT>=2` (unless overridden by `--target-version`).
+1. If `--build-seq <N>` is in the arguments, use it verbatim. The UI always passes this.
+2. Otherwise (CLI invocation), glob `projects/<APP>/dashboards/<name>--<theme>--b*--<hash>.{json,xml}`, parse each `<seq>` as an integer, set `<NEW_SEQ> = max(seqs) + 1`. If no `--b*--` files exist, set `<NEW_SEQ> = 2`.
 
 Use these output paths everywhere downstream (replace any unversioned `<DASHBOARD_NAME>.json` references in later steps):
-- Source JSON: `projects/<APP>/dashboards/<name>--<theme>--v<N>[--<hash>].json` (read-only — DO NOT modify)
-- Output JSON: `projects/<APP>/dashboards/<name>--<theme>--v<NEXT>[--<hash>].json`
-- Output XML:  `projects/<APP>/dashboards/<name>--<theme>--v<NEXT>[--<hash>].xml`
+- Source JSON: `projects/<APP>/dashboards/<name>--<theme>--b<SRC_SEQ>[--<hash>].json` (read-only — DO NOT modify)
+- Output JSON: `projects/<APP>/dashboards/<name>--<theme>--b<NEW_SEQ>[--<hash>].json`
+- Output XML:  `projects/<APP>/dashboards/<name>--<theme>--b<NEW_SEQ>[--<hash>].xml`
+
+The display label (`v3`, `v1.1`, etc.) is computed by the UI from the lineage tree and stored in KV by the SSE save path; the agent does not need to compute or set it.
 
 ### Step 2: Determine Update Plan
 

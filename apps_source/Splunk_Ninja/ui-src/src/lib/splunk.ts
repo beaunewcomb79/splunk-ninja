@@ -134,7 +134,14 @@ export interface BuildRecord {
   hash_id: string
   dashboard_name: string
   view_name?: string        // Splunk view name (may differ from dashboard_name)
-  version: string
+  // Lineage v2 (build-seq model). All three are optional for backward
+  // compatibility with legacy rows that predate the lineage refactor; the
+  // backfill script populates them. New writes always set them.
+  build_seq?: number        // monotonic per identity_hash; never reused
+  parent_seq?: number | null // build_seq of the build this was forked from; null on root
+  identity_hash?: string    // 8-char dashboard-identity hash (groups all versions of one dashboard)
+  display_label?: string    // human-friendly label derived from lineage tree (e.g., "v3", "v1.1")
+  version: string           // legacy display string; mirrors display_label going forward
   theme: string
   timestamp: string
   created_at?: string       // ISO-8601 — first-seen; preserved across rebuild upserts by gateway (LIFE-01)
@@ -173,6 +180,7 @@ export function parseDashboardPath(filePath: string): {
   dashboardName: string
   theme: string
   version: string
+  buildSeq: number | null   // present when filename uses lineage-v2 `--b<seq>--`
   hash: string
   viewName: string
 } {
@@ -188,15 +196,27 @@ export function parseDashboardPath(filePath: string): {
   const filename = parts[parts.length - 1] ?? ''
   const viewName = filename.replace(/\.(json|xml)$/, '')
 
-  // Split stem on "--" to extract name, theme, version, hash
+  // Split stem on "--" to extract name, theme, version|seq, hash
+  // Two formats are supported:
+  //   legacy:  <name>--<theme>--v<N>[--<hash>]    (N is a dot-separated label, e.g. "1", "1.1", "2")
+  //   v2:      <name>--<theme>--b<seq>[--<hash>]  (seq is a monotonic integer)
   const segments = viewName.split('--')
   const dashboardName = segments[0] ?? viewName
   const theme = segments[1] ?? ''
-  const rawVersion = segments[2] ?? ''
-  const version = rawVersion ? rawVersion.replace(/^v/i, '') : '1'
+  const versionToken = segments[2] ?? ''
+  let version = '1'
+  let buildSeq: number | null = null
+  if (versionToken) {
+    if (/^b\d+$/i.test(versionToken)) {
+      buildSeq = parseInt(versionToken.slice(1), 10)
+      version = String(buildSeq) // synthetic; UI should prefer display_label from KV
+    } else {
+      version = versionToken.replace(/^v/i, '')
+    }
+  }
   const hash = segments[3] ?? ''
 
-  return { project, dashboardName, theme, version, hash, viewName }
+  return { project, dashboardName, theme, version, buildSeq, hash, viewName }
 }
 
 /**

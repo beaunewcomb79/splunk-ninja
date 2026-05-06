@@ -6,7 +6,9 @@ Extract from the arguments:
 - **Problem description** (required): What's wrong — error messages, broken panels, visual issues, etc.
 - **File path** (optional): Path to the dashboard JSON file. If not provided, look for recently modified dashboards in `projects/**/dashboards/*.json`.
 - **`--project <name>`** (optional): Splunk Ninja project context (the `projects/<name>/` directory). If a file path is provided, this is normally redundant.
-- **`--target-version <X>`** (optional): Force the output version to exactly `<X>` (e.g. `1.1`, `2`, `3.4`). When present, Step 1b uses this verbatim instead of computing a default major bump. The UI passes this when editing a non-latest version so the result is a minor branch like `1.1` rather than overwriting the next major.
+- **`--build-seq <N>`** (REQUIRED for UI-driven runs): Monotonic build sequence integer the agent must use for the output filename (`--b<N>--`). The UI allocates this from the existing builds for this dashboard's identity. If absent (CLI direct invocation), default to max-existing-seq + 1 by globbing `projects/<APP>/dashboards/<name>--<theme>--b*--*.{json,xml}`.
+- **`--parent-seq <N>`** (optional, defaults to source's seq): The build_seq this output descends from. Recorded in KV by the UI; the agent does not need to use it directly — pass through the args verbatim (the SSE save path picks it up).
+- **`--target-label <X>`** (optional): Human display label for the new build (e.g. `v3`, `v1.1`). Used by the UI for display only — the filename always uses `--b<seq>--`. Not needed by the agent for filesystem work.
 
 If no problem description is provided, ask the user what's wrong.
 
@@ -32,31 +34,29 @@ App context (for redeployment) is always derived from the file path.
 
 Per App Resolution above — identify the file and read it completely.
 
-### Step 1b: Compute Output Version (CRITICAL)
+### Step 1b: Compute Output Build Seq (CRITICAL)
 
-A fix produces a **new version** — the source files and the deployed Splunk view must remain untouched so the user can compare and roll back.
+A fix produces a **new build** — the source files and the deployed Splunk view must remain untouched so the user can compare and roll back.
 
-Parse the source filename `<name>--<theme>--v<N>[--<hash>].(json|xml)`:
-- `<name>` — base dashboard name
-- `<theme>` — theme slug (or `default`)
-- `<N>` — current version, dot-separated integers (e.g. `2`, `1.1`)
-- `<hash>` — optional 8-char hash suffix (preserve verbatim if present)
+Parse the source filename, which uses one of two formats:
+- Lineage v2 (current): `<name>--<theme>--b<SRC_SEQ>[--<hash>].(json|xml)`
+- Legacy:               `<name>--<theme>--v<N>[--<hash>].(json|xml)`
 
-**Determining the output version `<NEXT>`** (in priority order):
+**Determining the output build seq `<NEW_SEQ>`**:
 
-1. **If `--target-version <NEXT>` is present in the arguments**, use it verbatim. The UI passes this when the user edits a build from the popup so that minor-version branches (e.g. `1.1` when v2 already exists) end up at exactly the version the user was promised.
-2. **Otherwise**, default to a major bump: `<NEXT>` = `parseInt(<N>) + 1`.
-
-If the source filename does not match the `<name>--<theme>--v<N>[--<hash>]` convention (legacy unversioned file), assume `<N>=1` and `<NEXT>=2` (unless overridden by `--target-version`).
+1. If `--build-seq <N>` is in the arguments, use it verbatim. The UI always passes this.
+2. Otherwise (CLI invocation), glob `projects/<APP>/dashboards/<name>--<theme>--b*--<hash>.{json,xml}`, parse each `<seq>` as an integer, and set `<NEW_SEQ> = max(seqs) + 1`. If no `--b*--` files exist (legacy directory), set `<NEW_SEQ> = 2` (assume the legacy file is the implicit `b1`).
 
 Define the output paths up-front:
-- Source JSON: `projects/<APP>/dashboards/<name>--<theme>--v<N>[--<hash>].json` (read-only — DO NOT modify)
-- Output JSON: `projects/<APP>/dashboards/<name>--<theme>--v<NEXT>[--<hash>].json`
-- Output XML:  `projects/<APP>/dashboards/<name>--<theme>--v<NEXT>[--<hash>].xml`
-- Output view name (Splunk): `<name>--<theme>--v<NEXT>[--<hash>]`
+- Source JSON: `projects/<APP>/dashboards/<name>--<theme>--b<SRC_SEQ>[--<hash>].json` (read-only — DO NOT modify)
+- Output JSON: `projects/<APP>/dashboards/<name>--<theme>--b<NEW_SEQ>[--<hash>].json`
+- Output XML:  `projects/<APP>/dashboards/<name>--<theme>--b<NEW_SEQ>[--<hash>].xml`
+- Output view name (Splunk): `<name>--<theme>--b<NEW_SEQ>[--<hash>]`
 
-State the version bump explicitly to the user before proceeding:
-`Fixing v<N> → producing v<NEXT> at <output_json_path>`
+State the bump explicitly to the user before proceeding:
+`Fixing b<SRC_SEQ> → producing b<NEW_SEQ> at <output_json_path>`
+
+The display label (`v3`, `v1.1`, etc.) is computed by the UI from the lineage tree and stored in KV by the SSE save path; the agent does not need to compute or set it.
 
 ### Step 2: Understand the Problem
 
@@ -95,17 +95,17 @@ Present this diagnosis to the user before proceeding with the fix.
 
 ### Step 4: Apply the Fix
 
-Read the **source** JSON (v{N}), apply surgical edits in memory, and **write the result to the v{NEXT} output path** computed in Step 1b. Be surgical — change only what's needed to fix the problem. Do not refactor or "improve" unrelated parts of the dashboard.
+Read the **source** JSON (b{SRC_SEQ}), apply surgical edits in memory, and **write the result to the b{NEW_SEQ} output path** computed in Step 1b. Be surgical — change only what's needed to fix the problem. Do not refactor or "improve" unrelated parts of the dashboard.
 
-DO NOT overwrite the source file. The source v{N} `.json` and `.xml` must remain on disk untouched so the user can compare and roll back.
+DO NOT overwrite the source file. The source b{SRC_SEQ} `.json` and `.xml` must remain on disk untouched so the user can compare and roll back.
 
-Build the XML envelope from the in-memory fixed JSON and write it to the v{NEXT} XML path:
+Build the XML envelope from the in-memory fixed JSON and write it to the b{NEW_SEQ} XML path:
 ```python
 python3 -c "
 import json
-SRC = '<source_v{N}_json_path>'
-OUT_JSON = '<output_v{NEXT}_json_path>'
-OUT_XML  = '<output_v{NEXT}_xml_path>'
+SRC = '<source_b{SRC_SEQ}_json_path>'
+OUT_JSON = '<output_b{NEW_SEQ}_json_path>'
+OUT_XML  = '<output_b{NEW_SEQ}_xml_path>'
 with open(SRC) as f:
     dashboard = json.load(f)
 # <APPLY FIX EDITS to `dashboard` dict here>
@@ -127,16 +127,16 @@ print(f'Wrote {OUT_JSON} and {OUT_XML}')
 "
 ```
 
-After this step, both the source v{N} and the new v{NEXT} files coexist on disk.
+After this step, both the source b{SRC_SEQ} and the new b{NEW_SEQ} files coexist on disk.
 
 ### Step 5: Validate
 
-Run the validator against the **v{NEXT} output JSON** to confirm the fix didn't introduce new issues:
+Run the validator against the **b{NEW_SEQ} output JSON** to confirm the fix didn't introduce new issues:
 ```bash
-python3 scripts/validate-dashboard.py <output_v{NEXT}_json_path>
+python3 scripts/validate-dashboard.py <output_b{NEW_SEQ}_json_path>
 ```
 
-If validation fails, edit the v{NEXT} file (NOT the source) and re-validate until clean.
+If validation fails, edit the b{NEW_SEQ} file (NOT the source) and re-validate until clean.
 
 ### Step 6: Document the Lesson
 
@@ -166,7 +166,7 @@ This is the most important step. Every fix is a lesson for the Dashboard Builder
 Show the user:
 - **Root cause**: What was wrong and why
 - **Fix applied**: What was changed (be specific — show the before/after SPL or JSON diff)
-- **Output files**: New v{NEXT} JSON and XML paths
+- **Output files**: New b{NEW_SEQ} JSON and XML paths
 - **Validation**: Pass/fail result
 - **Lesson captured**: What was added to the documentation to prevent recurrence
 

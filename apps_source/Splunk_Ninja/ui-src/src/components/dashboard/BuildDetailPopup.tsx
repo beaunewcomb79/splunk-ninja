@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { BuildRecord } from '@/lib/splunk'
 import { parseDashboardPath } from '@/lib/splunk'
 import { formatCost } from '@/lib/format'
-import { buildIdentityKey, computeNextVersion, isLatestInGroup } from '@/lib/versions'
+import { buildIdentityKey, planNextBuild, allocateBuildSeq, isLatestInGroup } from '@/lib/versions'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -88,13 +88,17 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
     build.splunk_url ||
     `/en-US/app/${splunkApp}/${build.view_name || parseDashboardPath(build.file_path).viewName}`
 
-  // Group = all builds sharing this dashboard's identity (hash, or legacy
-  // project|name|theme). Used to figure out whether `build` is the latest
-  // and to compute the next version (major bump on latest, minor bump
-  // within family on older versions).
+  // Group = all builds sharing this dashboard's identity. Drives next-build
+  // planning (label + parent_seq + new build_seq) under the lineage-v2 model.
   const group = builds.filter((b) => buildIdentityKey(b) === buildIdentityKey(build))
   const isLatest = isLatestInGroup(build, group)
-  const nextVersion = computeNextVersion(build, group)
+  const next = planNextBuild(build, group)
+  const nextLabel = next.label
+  const nextSeq = allocateBuildSeq(group)
+  // Display label for this build — prefer the lineage-derived label stored
+  // on the record; fall back to the legacy `version` string (prefixed "v")
+  // for rows written before the v2 schema.
+  const currentLabel = build.display_label || `v${build.version}`
 
   function openAction(mode: ActionMode) {
     setActionMode(mode)
@@ -105,10 +109,12 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
     if (!actionMode || !onRunAction) return
     const cmd = actionMode === 'update' ? 'dash:studio:update' : 'dash:studio:fix'
     const trimmed = prompt.trim()
-    // Pass `--target-version` so fix.md / update.md write outputs to the
-    // exact version we computed (handles minor bumps when editing an older
-    // version of a dashboard that already has a newer sibling).
-    const args = `${build.file_path} --project ${build.project} --target-version ${nextVersion}${trimmed ? ' ' + trimmed : ''}`
+    // Lineage-v2 args: pass the seq the agent should write (`--build-seq`),
+    // the parent build it descends from (`--parent-seq`), and the display
+    // label the UI promised (`--target-label`). The legacy `--target-version`
+    // is kept as a fallback for any agent code path still reading it.
+    const parentArg = next.parentSeq != null ? ` --parent-seq ${next.parentSeq}` : ''
+    const args = `${build.file_path} --project ${build.project} --build-seq ${nextSeq}${parentArg} --target-label ${nextLabel}${trimmed ? ' ' + trimmed : ''}`
     onRunAction(cmd, args)
     onClose()
   }
@@ -142,7 +148,7 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
               {build.dashboard_name}
             </h2>
             <div className="flex items-center gap-[6px] flex-wrap">
-              <Badge variant="secondary">v{build.version}</Badge>
+              <Badge variant="secondary">{currentLabel}</Badge>
               {build.theme && <Badge variant="outline">{build.theme}</Badge>}
               {build.project && (
                 <span className="text-[12px] text-muted-foreground">{build.project}</span>
@@ -172,7 +178,7 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
               )}
 
               <div className="grid grid-cols-2 gap-[16px]">
-                <MetaRow label="Version">v{build.version}</MetaRow>
+                <MetaRow label="Version">{currentLabel}</MetaRow>
                 <MetaRow label="Theme">{build.theme || <span className="text-muted-foreground">default</span>}</MetaRow>
                 {build.project && <MetaRow label="Project">{build.project}</MetaRow>}
                 <MetaRow label="Created">{formatDate(build.created_at || build.timestamp)}</MetaRow>
@@ -300,7 +306,7 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
               <span>/</span>
               <Badge variant="secondary">{build.dashboard_name}</Badge>
               <span>·</span>
-              <span>v{build.version} → <span className="text-foreground font-medium">v{nextVersion}</span></span>
+              <span>{currentLabel} → <span className="text-foreground font-medium">{nextLabel}</span></span>
             </div>
 
             {/* Prompt */}
@@ -323,7 +329,7 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
             </div>
 
             <p className="text-[11px] text-muted-foreground italic">
-              v{build.version} stays untouched — a new v{nextVersion} will be created.
+              {currentLabel} stays untouched — a new {nextLabel} will be created.
               {!isLatest && (
                 <> {' '}This is an older version, so the new build branches as a minor revision.</>
               )}
