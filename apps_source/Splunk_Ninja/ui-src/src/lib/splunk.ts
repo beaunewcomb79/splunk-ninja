@@ -687,15 +687,35 @@ export async function forkBuildDirect(
     throw new Error(`A dashboard with this name + theme + project already exists (hash ${newHash}). Pick a different name.`)
   }
 
-  // Fetch source view XML from Splunk
-  const sourceApp = source.splunk_app_target || 'Splunk_Ninja'
+  // Fetch source view XML from Splunk. splunk_app_target is unreliable on
+  // legacy records (sometimes holds the ninja project, not the Splunk app),
+  // so try the recorded value first then fall back to Splunk_Ninja, which
+  // is where every ninja-built dashboard is actually deployed.
   const sourceView = source.view_name || parseDashboardPath(source.file_path).viewName
-  const viewUrl = `${VIEWS_BASE}/${encodeURIComponent(sourceApp)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
-  const viewResp = await fetch(viewUrl, { credentials: 'include' })
-  if (!viewResp.ok) {
-    throw new Error(`Source view not found: ${sourceApp}/${sourceView} (HTTP ${viewResp.status}). Has it been deployed?`)
+  const candidates = Array.from(new Set([
+    source.splunk_app_target,
+    'Splunk_Ninja',
+    '-',  // last-ditch: search across all apps
+  ].filter(Boolean) as string[]))
+
+  let sourceApp = ''
+  let viewData: { entry?: Array<{ content?: { 'eai:data'?: string } }> } | null = null
+  let lastStatus = 0
+  for (const candidate of candidates) {
+    const viewUrl = `${VIEWS_BASE}/${encodeURIComponent(candidate)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
+    const viewResp = await fetch(viewUrl, { credentials: 'include' })
+    if (viewResp.ok) {
+      viewData = await viewResp.json()
+      sourceApp = candidate === '-'
+        ? (viewData?.entry?.[0] as { acl?: { app?: string } } | undefined)?.acl?.app ?? 'Splunk_Ninja'
+        : candidate
+      break
+    }
+    lastStatus = viewResp.status
   }
-  const viewData = await viewResp.json()
+  if (!viewData) {
+    throw new Error(`Source view not found: ${sourceView} (HTTP ${lastStatus}). Has it been deployed?`)
+  }
   const eaiData = viewData?.entry?.[0]?.content?.['eai:data'] ?? ''
   if (!eaiData) throw new Error(`Empty XML for source view ${sourceView}`)
 
