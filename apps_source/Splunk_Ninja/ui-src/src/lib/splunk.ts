@@ -1,4 +1,5 @@
 import { sha256 } from 'js-sha256'
+import { useGatewayStore } from '@/stores/gatewayStore'
 
 export interface GatewayConfig {
   _key?: string
@@ -725,11 +726,54 @@ export async function importDashboardSource(opts: {
     splunk_url: `/en-US/app/${splunkApp}/${viewStem}`,
   }
   await saveBuildRecordWithGuard(record)
+
+  // Persist source files on the gateway disk so Update/Fix and similar
+  // server-side flows have something to read. Best-effort.
+  const jsonText = (() => {
+    const m = xml.match(/<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/)
+    if (!m || !m[1]) return ''
+    try { return JSON.stringify(JSON.parse(m[1]), null, 2) } catch { return m[1] }
+  })()
+  await materializeBuildOnDisk({ project, viewStem, json: jsonText, xml })
+
   return record
 }
 
 function titleCase(slug: string): string {
   return slug.split('-').filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+}
+
+/**
+ * Ask the gateway to write a build's JSON/XML to disk under
+ * projects/<project>/dashboards/. Best-effort — failure logs but does not
+ * throw, since the deployed Splunk view is the actual source of truth.
+ */
+async function materializeBuildOnDisk(args: {
+  project: string
+  viewStem: string
+  json?: string
+  xml?: string
+}): Promise<void> {
+  try {
+    const { gatewayUrl, authToken } = useGatewayStore.getState()
+    if (!gatewayUrl) return
+    await fetch(`${gatewayUrl}/ui/builds/materialize`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({
+        project: args.project,
+        view_stem: args.viewStem,
+        json: args.json ?? '',
+        xml: args.xml ?? '',
+      }),
+    })
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn('[materialize] write failed:', err)
+  }
 }
 
 /**
@@ -941,6 +985,15 @@ export async function forkBuildDirect(
     model: source.model,
   }
   await saveBuildRecordWithGuard(newRecord)
+
+  // Materialize the fork's source files on disk for Update/Fix to find.
+  const forkJson = (() => {
+    const m = renamedXml.match(/<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/)
+    if (!m || !m[1]) return ''
+    try { return JSON.stringify(JSON.parse(m[1]), null, 2) } catch { return m[1] }
+  })()
+  await materializeBuildOnDisk({ project: targetProject, viewStem: newViewStem, json: forkJson, xml: renamedXml })
+
   return newRecord
 }
 
