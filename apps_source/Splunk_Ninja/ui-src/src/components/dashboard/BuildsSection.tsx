@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture, GitFork } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture, GitFork, FileCode, Braces, Check } from 'lucide-react'
 import { capturePlaywright, captureSelfie } from '@/lib/screenshots'
-import { forkBuildDirect } from '@/lib/splunk'
+import { forkBuildDirect, fetchDashboardSource } from '@/lib/splunk'
 import { groupBuildsByIdentity, buildIdentityKey, computeDisplayLabels } from '@/lib/versions'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -55,6 +55,19 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [shotInFlight, setShotInFlight] = useState<{ hash: string; method: 'playwright' | 'selfie' } | null>(null)
   const [forkingHash, setForkingHash] = useState<string | null>(null)
+  const [copied, setCopied] = useState<{ hash: string; kind: 'xml' | 'json' } | null>(null)
+
+  async function handleCopySource(build: BuildRecord, kind: 'xml' | 'json') {
+    if (!build.hash_id) return
+    try {
+      const src = await fetchDashboardSource(build)
+      await navigator.clipboard.writeText(kind === 'xml' ? src.xml : src.json)
+      setCopied({ hash: build.hash_id, kind })
+      setTimeout(() => setCopied((c) => (c?.hash === build.hash_id && c.kind === kind ? null : c)), 1200)
+    } catch (err) {
+      window.alert(`Copy ${kind.toUpperCase()} failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
 
   async function handleFork(build: BuildRecord) {
     if (!build.hash_id) return
@@ -510,6 +523,31 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                         >
                           <GitFork size={14} />
                         </button>
+                      )}
+                      {/* Copy XML / Copy JSON */}
+                      {build.hash_id && (
+                        <>
+                          <button
+                            type="button"
+                            title="Copy XML to clipboard"
+                            onClick={() => handleCopySource(build, 'xml')}
+                            className="p-[4px] rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-white/[0.08]"
+                          >
+                            {copied?.hash === build.hash_id && copied.kind === 'xml'
+                              ? <Check size={14} className="text-emerald-400" />
+                              : <FileCode size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            title="Copy JSON to clipboard"
+                            onClick={() => handleCopySource(build, 'json')}
+                            className="p-[4px] rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-white/[0.08]"
+                          >
+                            {copied?.hash === build.hash_id && copied.kind === 'json'
+                              ? <Check size={14} className="text-emerald-400" />
+                              : <Braces size={14} />}
+                          </button>
+                        </>
                       )}
                       {/* Screenshot buttons — Playwright (server) vs Selfie (browser) */}
                       {build.hash_id && (

@@ -646,6 +646,54 @@ export async function importDashboardDirect(
 }
 
 /**
+ * Fetch the deployed XML for a build and extract the embedded JSON definition.
+ *
+ * Reuses the same multi-app fallback as forkBuildDirect: tries the recorded
+ * splunk_app_target, then Splunk_Ninja, then a wildcard "-" search. Returns
+ * both representations so callers can copy whichever the user wants.
+ */
+export async function fetchDashboardSource(
+  build: BuildRecord,
+): Promise<{ xml: string; json: string }> {
+  const sourceView = build.view_name || parseDashboardPath(build.file_path).viewName
+  const candidates = Array.from(new Set([
+    build.splunk_app_target,
+    'Splunk_Ninja',
+    '-',
+  ].filter(Boolean) as string[]))
+
+  let xml = ''
+  let lastStatus = 0
+  for (const candidate of candidates) {
+    const url = `${VIEWS_BASE}/${encodeURIComponent(candidate)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
+    const r = await fetch(url, { credentials: 'include' })
+    if (r.ok) {
+      const data = await r.json()
+      xml = data?.entry?.[0]?.content?.['eai:data'] ?? ''
+      if (xml) break
+    }
+    lastStatus = r.status
+  }
+  if (!xml) {
+    throw new Error(`Source view not found: ${sourceView} (HTTP ${lastStatus}). Has it been deployed?`)
+  }
+
+  // Extract JSON from <definition><![CDATA[...]]></definition>; pretty-print
+  // for human-friendly copy.
+  let json = ''
+  const m = xml.match(/<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/)
+  if (m && m[1]) {
+    try {
+      json = JSON.stringify(JSON.parse(m[1]), null, 2)
+    } catch {
+      json = m[1]
+    }
+  }
+
+  return { xml, json }
+}
+
+/**
  * Rewrite the human-visible title inside a Dashboard Studio XML payload.
  *
  * Touches three places, each best-effort:
