@@ -84,6 +84,31 @@ export async function capturePlaywright(
   }
 }
 
+/**
+ * Walk known Splunk Dashboard Studio container selectors and return the
+ * vertical offset (px from doc top) of the first one we find. Falls back
+ * to null so the caller can apply a fixed default.
+ *
+ * Splunk versions differ; cover the ones we've seen in the wild.
+ */
+function findDashboardContentTop(doc: Document): number | null {
+  const selectors = [
+    'splunk-dashboard-view',          // Studio web component (Splunk 10.x)
+    '.dashboard-body',                // classic dashboard root
+    '[data-test="dashboard-canvas"]', // newer Studio internal
+    '.dashboard-view-content',        // Splunk Web wrapper
+  ]
+  for (const sel of selectors) {
+    const el = doc.querySelector(sel) as HTMLElement | null
+    if (el) {
+      const rect = el.getBoundingClientRect()
+      const offset = rect.top + (doc.defaultView?.scrollY ?? 0)
+      if (offset > 0 && offset < 600) return Math.round(offset)
+    }
+  }
+  return null
+}
+
 /** Browser-side selfie: iframe + html-to-image. Same-origin required. */
 export async function captureSelfie(
   hashId: string,
@@ -116,7 +141,7 @@ export async function captureSelfie(
     // html2canvas — more permissive than html-to-image. allowTaint + useCORS
     // means we tolerate cross-origin images (they may render blank, but the
     // rest of the dashboard renders).
-    const canvas = await html2canvas(doc.body, {
+    const fullCanvas = await html2canvas(doc.body, {
       width: 1600,
       height: doc.body.scrollHeight || 1000,
       windowWidth: 1600,
@@ -127,6 +152,23 @@ export async function captureSelfie(
       logging: false,
       foreignObjectRendering: false,
     })
+
+    // Crop Splunk page chrome — top nav, app sub-nav, and the dashboard
+    // view header (title + Edit/Display/Actions toolbar). The combined chrome
+    // is ~150px tall on a 1600-wide viewport in Splunk 9.x/10.x. Cropping
+    // here keeps the upload small AND keeps the saved PNG viewer-ready.
+    const cropTopPx = findDashboardContentTop(doc) ?? 150
+    const canvas = document.createElement('canvas')
+    canvas.width = fullCanvas.width
+    canvas.height = Math.max(1, fullCanvas.height - cropTopPx)
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.drawImage(
+        fullCanvas,
+        0, cropTopPx, fullCanvas.width, fullCanvas.height - cropTopPx,
+        0, 0, canvas.width, canvas.height,
+      )
+    }
     const dataUrl = canvas.toDataURL('image/png')
     const png_b64 = dataUrl.replace(/^data:image\/png;base64,/, '')
 
