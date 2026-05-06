@@ -67,9 +67,8 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
     if (!newName || !newName.trim()) return
     setForkingHash(build.hash_id)
     try {
-      const newRecord = await forkBuildDirect(build, newName.trim())
+      await forkBuildDirect(build, newName.trim())
       bumpBuildListVersion()
-      window.alert(`Forked. New dashboard: "${newRecord.dashboard_name}" (${newRecord.view_name}).`)
     } catch (err) {
       window.alert(`Fork failed: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
