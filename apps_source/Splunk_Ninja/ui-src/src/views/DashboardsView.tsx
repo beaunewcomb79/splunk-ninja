@@ -11,6 +11,7 @@ import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { ImportDashboardModal } from '@/components/dashboard/ImportDashboardModal'
 import { ImportSourceModal } from '@/components/dashboard/ImportSourceModal'
+import { DashboardCompleteModal } from '@/components/dashboard/DashboardCompleteModal'
 import { getCommandForm } from '@/components/dashboard/forms'
 import { LogPanel } from '@/components/dashboard/LogPanel'
 import { PipelineStages } from '@/components/pipeline/PipelineStages'
@@ -451,6 +452,8 @@ export function DashboardsView() {
             onClose={() => setImportSourceFormat(null)}
           />
         )}
+
+        <DashboardCompleteModal />
 
         {(pageState === 'form' || pageState === 'interviewing' || pageState === 'running') && selectedCommand && (() => {
           const FormComponent = getCommandForm(selectedCommand.name)

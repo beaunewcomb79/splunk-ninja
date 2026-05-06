@@ -103,6 +103,11 @@ export interface WorkflowState {
   finalPrompt: string | null
   buildListVersion: number
 
+  // Completion screenshot popup — set after a successful build/update/fix to
+  // trigger a "Dashboard Complete" modal with a freshly-captured selfie.
+  completionScreenshot: { hashId: string; splunkUrl: string; dashboardName: string } | null
+  setCompletionScreenshot: (s: { hashId: string; splunkUrl: string; dashboardName: string } | null) => void
+
   // Run history
   runHistory: RunHistoryItem[]
   setRunHistory: (items: RunHistoryItem[]) => void
@@ -164,6 +169,8 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   buildUsage: null,
   finalPrompt: null,
   buildListVersion: 0,
+  completionScreenshot: null,
+  setCompletionScreenshot: (s) => set({ completionScreenshot: s }),
 
   // Run history
   runHistory: [],

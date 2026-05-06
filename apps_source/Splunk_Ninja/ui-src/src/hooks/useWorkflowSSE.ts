@@ -127,6 +127,7 @@ export function useWorkflowSSE(
     completeSession,
     failSession,
     bumpBuildListVersion,
+    setCompletionScreenshot,
   } = useWorkflowStore()
 
   // Capture file_path from build_output events as fallback for the complete
@@ -345,6 +346,21 @@ export function useWorkflowSSE(
             const afterSave = () => {
               completeSession(outputFiles, usage ?? null, argumentInput, deployUrl)
               bumpBuildListVersion()
+              // Trigger the "Dashboard Complete" selfie modal. We always use
+              // Splunk_Ninja for ninja-built dashboards; deployUrl is the most
+              // accurate viewer URL when we have one, otherwise fall back to
+              // the conventional /en-US/app/Splunk_Ninja/<viewName>.
+              if (jsonFile) {
+                const parsed = parseDashboardPath(jsonFile)
+                const identityHash = parsed.hash || parsed.viewName.slice(0, 8)
+                const keyVersionPart = parsed.buildSeq != null ? `b${parsed.buildSeq}` : `v${parsed.version}`
+                const splunkUrl = deployUrl || `/en-US/app/Splunk_Ninja/${parsed.viewName}`
+                setCompletionScreenshot({
+                  hashId: `${identityHash}-${keyVersionPart}`,
+                  splunkUrl,
+                  dashboardName: parsed.dashboardName,
+                })
+              }
             }
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
