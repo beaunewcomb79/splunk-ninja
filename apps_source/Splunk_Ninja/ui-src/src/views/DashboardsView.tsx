@@ -427,7 +427,7 @@ export function DashboardsView() {
                   const n = parseInt(localStorage.getItem('ninja_test_counter') || '0', 10) + 1
                   localStorage.setItem('ninja_test_counter', String(n))
                   setSelectedCommand(createCmd)
-                  handleRun('dash:studio:create', `simple test dashboard with one single value panel --project test --name test${n} --skip-planning`)
+                  handleRun('dash:studio:create', `A single value panel of the count of events in _internal using tstats for the last 1 min. No theme. No optimization. Just validate. --project test --name test${n} --skip-planning`)
                 }}
                 className="ml-auto inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-yellow-600/40 bg-yellow-900/20 text-yellow-400 text-[14px] font-semibold hover:bg-yellow-900/40 transition-colors"
               >
