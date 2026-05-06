@@ -646,6 +646,55 @@ export async function importDashboardDirect(
 }
 
 /**
+ * Rewrite the human-visible title inside a Dashboard Studio XML payload.
+ *
+ * Touches three places, each best-effort:
+ *   1. <label>...</label>   — Splunk Web nav/breadcrumb label
+ *   2. <description>...</description> — left intentionally alone (often
+ *      contains a meaningful summary the user wrote)
+ *   3. The "title" field of the JSON dashboard definition embedded in
+ *      <definition><![CDATA[...]]></definition> — the big H1 the user
+ *      sees at the top of the dashboard.
+ *
+ * If any of these can't be located the function returns the input
+ * unchanged for that piece — never throws.
+ */
+export function renameDashboardInXml(xml: string, newTitle: string): string {
+  let out = xml
+
+  // Replace <label>...</label> (first occurrence, non-greedy)
+  out = out.replace(/<label>[\s\S]*?<\/label>/, `<label>${escapeXmlText(newTitle)}</label>`)
+
+  // Replace the embedded JSON definition's "title" field. The definition
+  // lives inside <definition><![CDATA[ ... ]]></definition>. We parse JSON,
+  // mutate, and re-stringify so we don't accidentally match a "title" in a
+  // panel.
+  out = out.replace(
+    /<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/,
+    (_match, jsonText: string) => {
+      try {
+        const parsed = JSON.parse(jsonText)
+        if (parsed && typeof parsed === 'object') {
+          parsed.title = newTitle
+        }
+        return `<definition><![CDATA[${JSON.stringify(parsed)}]]></definition>`
+      } catch {
+        return _match  // unparseable — leave as-is
+      }
+    },
+  )
+
+  return out
+}
+
+function escapeXmlText(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+/**
  * Fork a build into a new dashboard identity with a fresh v1 lineage root.
  *
  * Non-destructive: the source build is untouched. We fetch the deployed
@@ -722,7 +771,16 @@ export async function forkBuildDirect(
   // Build new view stem: <name>--<theme>--b1--<hash> (lineage v2 naming)
   const newViewStem = `${cleanName}--${theme}--b1--${newHash}`
 
-  const deployOk = await deployDashboardXML(newViewStem, eaiData, sourceApp)
+  // Title-case the new name for the dashboard label/title shown to users
+  // (e.g., "monthly-sales-overview" → "Monthly Sales Overview").
+  const newTitle = cleanName
+    .split('-')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
+
+  const renamedXml = renameDashboardInXml(eaiData, newTitle)
+  const deployOk = await deployDashboardXML(newViewStem, renamedXml, sourceApp)
   if (!deployOk) throw new Error(`Failed to deploy forked dashboard to Splunk app "${sourceApp}"`)
 
   const now = new Date().toISOString()
