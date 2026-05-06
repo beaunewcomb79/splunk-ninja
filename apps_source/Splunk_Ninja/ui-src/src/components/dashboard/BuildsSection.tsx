@@ -57,11 +57,40 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const [forkingHash, setForkingHash] = useState<string | null>(null)
   const [copied, setCopied] = useState<{ hash: string; kind: 'xml' | 'json' } | null>(null)
 
+  // navigator.clipboard requires a secure context (HTTPS) which Splunk Web
+  // often isn't. Fall back to the legacy execCommand('copy') trick via a
+  // hidden textarea — works on plain HTTP.
+  function copyToClipboard(text: string): boolean {
+    try {
+      if (navigator.clipboard?.writeText) {
+        // Fire-and-forget; promise rejection is treated as a fall-through.
+        navigator.clipboard.writeText(text).catch(() => execCopy(text))
+        return true
+      }
+    } catch { /* fall through */ }
+    return execCopy(text)
+  }
+
+  function execCopy(text: string): boolean {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.cssText = 'position:fixed; top:0; left:0; opacity:0; pointer-events:none;'
+    document.body.appendChild(ta)
+    ta.select()
+    let ok = false
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    ta.remove()
+    return ok
+  }
+
   async function handleCopySource(build: BuildRecord, kind: 'xml' | 'json') {
     if (!build.hash_id) return
     try {
       const src = await fetchDashboardSource(build)
-      await navigator.clipboard.writeText(kind === 'xml' ? src.xml : src.json)
+      const text = kind === 'xml' ? src.xml : src.json
+      const ok = copyToClipboard(text)
+      if (!ok) throw new Error('clipboard write blocked by browser')
       setCopied({ hash: build.hash_id, kind })
       setTimeout(() => setCopied((c) => (c?.hash === build.hash_id && c.kind === kind ? null : c)), 1200)
     } catch (err) {
