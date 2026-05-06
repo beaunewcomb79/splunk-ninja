@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture, GitFork } from 'lucide-react'
 import { capturePlaywright, captureSelfie } from '@/lib/screenshots'
+import { forkBuildDirect } from '@/lib/splunk'
 import { groupBuildsByIdentity, buildIdentityKey, computeDisplayLabels } from '@/lib/versions'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -53,6 +54,28 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const [deletingHash, setDeletingHash] = useState<string | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [shotInFlight, setShotInFlight] = useState<{ hash: string; method: 'playwright' | 'selfie' } | null>(null)
+  const [forkingHash, setForkingHash] = useState<string | null>(null)
+
+  async function handleFork(build: BuildRecord) {
+    if (!build.hash_id) return
+    const suggested = `${build.dashboard_name}-fork`
+    const newName = window.prompt(
+      `Fork "${build.dashboard_name}" to a new dashboard.\n\nThis creates a fresh v1 with a new identity — the original is untouched. ` +
+      `The forked dashboard reuses the same theme, project, and deployed XML.\n\nNew name (lowercase, hyphens):`,
+      suggested,
+    )
+    if (!newName || !newName.trim()) return
+    setForkingHash(build.hash_id)
+    try {
+      const newRecord = await forkBuildDirect(build, newName.trim())
+      bumpBuildListVersion()
+      window.alert(`Forked. New dashboard: "${newRecord.dashboard_name}" (${newRecord.view_name}).`)
+    } catch (err) {
+      window.alert(`Fork failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setForkingHash(null)
+    }
+  }
 
   async function runScreenshot(build: BuildRecord, method: 'playwright' | 'selfie') {
     if (!build.hash_id) return
@@ -472,6 +495,23 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                           <Icon size={14} />
                         </button>
                       ))}
+                      {/* Fork — only on parent (latest) row, never on children */}
+                      {build.hash_id && !isChild && (
+                        <button
+                          type="button"
+                          title="Fork to a new dashboard (clean v1, original untouched)"
+                          disabled={forkingHash === build.hash_id}
+                          onClick={() => handleFork(build)}
+                          className={[
+                            'p-[4px] rounded transition-colors',
+                            forkingHash === build.hash_id
+                              ? 'text-accent animate-pulse'
+                              : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
+                          ].join(' ')}
+                        >
+                          <GitFork size={14} />
+                        </button>
+                      )}
                       {/* Screenshot buttons — Playwright (server) vs Selfie (browser) */}
                       {build.hash_id && (
                         <>

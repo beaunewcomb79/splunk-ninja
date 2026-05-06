@@ -6,7 +6,7 @@
  *   - selfie:     client-side iframe + html-to-image, posted as base64
  */
 
-import { toPng } from 'html-to-image'
+import html2canvas from 'html2canvas'
 import { useGatewayStore } from '@/stores/gatewayStore'
 
 export type ScreenshotMethod = 'playwright' | 'selfie'
@@ -113,12 +113,21 @@ export async function captureSelfie(
       throw new Error('iframe document inaccessible (cross-origin?)')
     }
 
-    const dataUrl = await toPng(doc.body, {
-      cacheBust: true,
+    // html2canvas — more permissive than html-to-image. allowTaint + useCORS
+    // means we tolerate cross-origin images (they may render blank, but the
+    // rest of the dashboard renders).
+    const canvas = await html2canvas(doc.body, {
       width: 1600,
       height: doc.body.scrollHeight || 1000,
+      windowWidth: 1600,
+      windowHeight: doc.body.scrollHeight || 1000,
       backgroundColor: '#ffffff',
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      foreignObjectRendering: false,
     })
+    const dataUrl = canvas.toDataURL('image/png')
     const png_b64 = dataUrl.replace(/^data:image\/png;base64,/, '')
 
     const resp = await fetch(`${gatewayUrl}/ui/screenshots/selfie`, {

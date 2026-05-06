@@ -643,6 +643,92 @@ export async function importDashboardDirect(
   return { hash_id: hashId, view_stem: viewStem, deploy_ok: deployOk }
 }
 
+/**
+ * Fork a build into a new dashboard identity with a fresh v1 lineage root.
+ *
+ * Non-destructive: the source build is untouched. We fetch the deployed
+ * Splunk view XML, deploy it under a new view name derived from the new
+ * dashboard name, and insert a fresh KV record. The new identity gets its
+ * own hash so the lineage tree starts clean (build_seq=1, parent_seq=null).
+ *
+ * file_path on the new record points at the canonical fork filename even
+ * though no JSON file exists on the gateway disk yet — Update/Fix on the
+ * fork will materialize it on first run, same shape as legacy imports.
+ *
+ * @param source   The source BuildRecord (any version in the lineage works)
+ * @param newName  New dashboard name (slug-style: lowercase, hyphens)
+ * @param project  Optional project override; defaults to source.project
+ * @returns The new build record on success
+ * @throws if the new identity collides with an existing build, the source
+ *         view can't be fetched, or deploy fails
+ */
+export async function forkBuildDirect(
+  source: BuildRecord,
+  newName: string,
+  project?: string,
+): Promise<BuildRecord> {
+  const cleanName = newName.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  if (!cleanName) throw new Error('New name must contain at least one alphanumeric character')
+
+  const targetProject = project || source.project || 'default'
+  const theme = source.theme || 'default'
+
+  // Compute new identity hash — matches session._generate_build_hash shape
+  const hashInput = `${cleanName}|${theme}|${targetProject}`
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(hashInput))
+  const hashHex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('')
+  const newHash = hashHex.slice(0, 8)
+
+  // Collision check — existing record with same identity blocks fork
+  const existing = await getBuildRecords()
+  if (existing.some((b) => b.hash_id === newHash)) {
+    throw new Error(`A dashboard with this name + theme + project already exists (hash ${newHash}). Pick a different name.`)
+  }
+
+  // Fetch source view XML from Splunk
+  const sourceApp = source.splunk_app_target || 'Splunk_Ninja'
+  const sourceView = source.view_name || parseDashboardPath(source.file_path).viewName
+  const viewUrl = `${VIEWS_BASE}/${encodeURIComponent(sourceApp)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
+  const viewResp = await fetch(viewUrl, { credentials: 'include' })
+  if (!viewResp.ok) {
+    throw new Error(`Source view not found: ${sourceApp}/${sourceView} (HTTP ${viewResp.status}). Has it been deployed?`)
+  }
+  const viewData = await viewResp.json()
+  const eaiData = viewData?.entry?.[0]?.content?.['eai:data'] ?? ''
+  if (!eaiData) throw new Error(`Empty XML for source view ${sourceView}`)
+
+  // Build new view stem: <name>--<theme>--b1--<hash> (lineage v2 naming)
+  const newViewStem = `${cleanName}--${theme}--b1--${newHash}`
+
+  const deployOk = await deployDashboardXML(newViewStem, eaiData, sourceApp)
+  if (!deployOk) throw new Error(`Failed to deploy forked dashboard to Splunk app "${sourceApp}"`)
+
+  const now = new Date().toISOString()
+  const newRecord: BuildRecord = {
+    hash_id: newHash,
+    dashboard_name: cleanName,
+    view_name: newViewStem,
+    build_seq: 1,
+    parent_seq: null,
+    identity_hash: newHash,
+    display_label: 'v1',
+    version: '1',
+    theme,
+    timestamp: now,
+    created_at: now,
+    updated_at: now,
+    project: targetProject,
+    prompt_summary: `Forked from ${source.dashboard_name} (${source.display_label || `v${source.version}`})`,
+    final_prompt: source.final_prompt,
+    file_path: `projects/${targetProject}/dashboards/${newViewStem}.json`,
+    splunk_app_target: sourceApp,
+    splunk_url: `/en-US/app/${sourceApp}/${newViewStem}`,
+    model: source.model,
+  }
+  await saveBuildRecordWithGuard(newRecord)
+  return newRecord
+}
+
 // ── Splunk User Identity (D-36) ──
 
 /**
