@@ -23,6 +23,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from src.ui.router import ui_router
+from src.ui.screenshots import screenshots_router
 from src.ui.session import WorkflowSessionManager
 from src.ui.introspect import load_commands, load_agents
 from src.agents.data_quality import create_data_quality_agent
@@ -241,6 +242,7 @@ app.add_middleware(
 )
 app.add_middleware(PayloadSizeLimitMiddleware)
 app.include_router(ui_router)
+app.include_router(screenshots_router)
 
 
 # ------------------------------------------------------------------

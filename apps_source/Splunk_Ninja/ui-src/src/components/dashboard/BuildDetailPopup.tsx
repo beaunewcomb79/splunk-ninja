@@ -10,6 +10,7 @@ import type { BuildRecord } from '@/lib/splunk'
 import { parseDashboardPath } from '@/lib/splunk'
 import { formatCost } from '@/lib/format'
 import { buildIdentityKey, planNextBuild, allocateBuildSeq, isLatestInGroup } from '@/lib/versions'
+import { fetchScreenshotBlobUrl, getScreenshotStatus } from '@/lib/screenshots'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -68,6 +69,30 @@ function MetaRow({ label, children }: { label: string; children: React.ReactNode
 export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, initialAction = null }: BuildDetailPopupProps) {
   const [actionMode, setActionMode] = useState<ActionMode | null>(initialAction)
   const [prompt, setPrompt] = useState<string>('')
+  const [shots, setShots] = useState<{ playwright: string | null; selfie: string | null }>({ playwright: null, selfie: null })
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      if (!build.hash_id) return
+      const status = await getScreenshotStatus(build.hash_id)
+      const [pw, sf] = await Promise.all([
+        status.playwright ? fetchScreenshotBlobUrl(build.hash_id, 'playwright') : Promise.resolve(null),
+        status.selfie ? fetchScreenshotBlobUrl(build.hash_id, 'selfie') : Promise.resolve(null),
+      ])
+      if (!cancelled) setShots({ playwright: pw, selfie: sf })
+    }
+    load()
+    return () => {
+      cancelled = true
+      // Revoke blob URLs to prevent memory leak
+      setShots((prev) => {
+        if (prev.playwright) URL.revokeObjectURL(prev.playwright)
+        if (prev.selfie) URL.revokeObjectURL(prev.selfie)
+        return prev
+      })
+    }
+  }, [build.hash_id])
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
@@ -200,6 +225,33 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
               {build.file_path && (
                 <MetaRow label="File path">
                   <span className="font-mono text-[12px] text-muted-foreground">{build.file_path}</span>
+                </MetaRow>
+              )}
+
+              {(shots.playwright || shots.selfie) && (
+                <MetaRow label="Screenshots">
+                  <div className="flex flex-wrap gap-[12px] mt-[4px]">
+                    {shots.playwright && (
+                      <figure className="flex flex-col gap-[4px]">
+                        <img
+                          src={shots.playwright}
+                          alt="Playwright capture"
+                          className="rounded border border-white/10 max-w-[280px] max-h-[180px] object-cover object-top"
+                        />
+                        <figcaption className="text-[11px] text-muted-foreground">Playwright</figcaption>
+                      </figure>
+                    )}
+                    {shots.selfie && (
+                      <figure className="flex flex-col gap-[4px]">
+                        <img
+                          src={shots.selfie}
+                          alt="Selfie capture"
+                          className="rounded border border-white/10 max-w-[280px] max-h-[180px] object-cover object-top"
+                        />
+                        <figcaption className="text-[11px] text-muted-foreground">Selfie</figcaption>
+                      </figure>
+                    )}
+                  </div>
                 </MetaRow>
               )}
 

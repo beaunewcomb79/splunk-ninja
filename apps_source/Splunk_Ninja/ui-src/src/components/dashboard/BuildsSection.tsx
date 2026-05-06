@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2 } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture } from 'lucide-react'
+import { capturePlaywright, captureSelfie } from '@/lib/screenshots'
 import { groupBuildsByIdentity, buildIdentityKey, computeDisplayLabels } from '@/lib/versions'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -51,6 +52,27 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const [popupInitialAction, setPopupInitialAction] = useState<'update' | 'fix' | null>(null)
   const [deletingHash, setDeletingHash] = useState<string | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
+  const [shotInFlight, setShotInFlight] = useState<{ hash: string; method: 'playwright' | 'selfie' } | null>(null)
+
+  async function runScreenshot(build: BuildRecord, method: 'playwright' | 'selfie') {
+    if (!build.hash_id) return
+    const splunkApp = build.splunk_app_target || 'Splunk_Ninja'
+    const splunkUrl =
+      build.splunk_url ||
+      `/en-US/app/${splunkApp}/${build.view_name || ''}`
+    setShotInFlight({ hash: build.hash_id, method })
+    try {
+      if (method === 'playwright') {
+        await capturePlaywright(build.hash_id, splunkUrl)
+      } else {
+        await captureSelfie(build.hash_id, splunkUrl)
+      }
+    } catch (err) {
+      window.alert(`${method} screenshot failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setShotInFlight(null)
+    }
+  }
 
   function toggleGroup(key: string) {
     setExpandedGroups((prev) => {
@@ -450,6 +472,39 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                           <Icon size={14} />
                         </button>
                       ))}
+                      {/* Screenshot buttons — Playwright (server) vs Selfie (browser) */}
+                      {build.hash_id && (
+                        <>
+                          <button
+                            type="button"
+                            title="Screenshot via Playwright (server-side)"
+                            disabled={shotInFlight?.hash === build.hash_id}
+                            onClick={() => runScreenshot(build, 'playwright')}
+                            className={[
+                              'p-[4px] rounded transition-colors',
+                              shotInFlight?.hash === build.hash_id && shotInFlight.method === 'playwright'
+                                ? 'text-accent animate-pulse'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
+                            ].join(' ')}
+                          >
+                            <Camera size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Screenshot via browser selfie (html-to-image)"
+                            disabled={shotInFlight?.hash === build.hash_id}
+                            onClick={() => runScreenshot(build, 'selfie')}
+                            className={[
+                              'p-[4px] rounded transition-colors',
+                              shotInFlight?.hash === build.hash_id && shotInFlight.method === 'selfie'
+                                ? 'text-accent animate-pulse'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
+                            ].join(' ')}
+                          >
+                            <Aperture size={14} />
+                          </button>
+                        </>
+                      )}
                       {/* LIFE-09 soft-delete — shown when row has a hash_id (ninja-owned). */}
                       {build.hash_id && (
                         <button
