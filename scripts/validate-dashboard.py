@@ -200,6 +200,24 @@ def validate_dashboard(filepath):
             if not ref:
                 errors.append(f"SavedSearch DataSource '{ds_id}' missing 'options.ref'")
 
+        # ── SPL token-quoting check ──
+        # The `|s$` token filter ALREADY wraps the value in double quotes. Wrapping
+        # it in literal quotes (e.g., `field="$tok|s$"`) produces `field=""value""`
+        # at runtime — Splunk parses this as an empty match plus a stray token and
+        # silently returns zero results. This is a recurring bug that breaks
+        # dashboards out-of-the-box because the default `*` value triggers it.
+        # Correct form: `field=$tok|s$` (no surrounding quotes — |s$ adds them).
+        query_str = ds_def.get("options", {}).get("query", "")
+        if query_str:
+            bad_quote = re.findall(r'"\$[A-Za-z_][A-Za-z0-9_.]*\|s\$"', query_str)
+            if bad_quote:
+                errors.append(
+                    f"DataSource '{ds_id}' query has literal quotes wrapping a |s$ token: "
+                    f"{bad_quote[0]} — the |s$ filter already adds quotes, so this resolves "
+                    f"to ''value'' (double-double quotes) and returns zero results. "
+                    f"Use {bad_quote[0].strip(chr(34))} (no surrounding quotes) instead."
+                )
+
         # Dashboard Studio editor charset: letters, numbers, spaces, underscores,
         # dashes, periods. Other characters (`:`, `|`, `()`, `/`, `?`, `*`, quotes,
         # `#`, `&`) cause Splunk Web to throw a modal error when opening the dashboard

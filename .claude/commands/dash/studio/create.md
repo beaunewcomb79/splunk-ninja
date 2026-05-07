@@ -29,32 +29,19 @@ Examples:
 
 ## App Resolution
 
-1. **File path in arguments** (contains `projects/<app>/`): extract app from path — no confirmation needed
-2. **App name clear from the description** (e.g., "for the security app"): confirm — `App: <app> | Dashboard: <name> — proceed?`
-3. **App ambiguous**: ask — "Which Splunk app should this go in?" — use `mcp__splunk__splunk_get_knowledge_objects` with `type: "apps"` to list installed user-facing apps (filter out those starting with `_`, `splunk_`, `learned`, `launcher`, `alert_logevent`, `alert_webhook`, `appsbrowser`, `introspection_generator_addon`, `journald_input`, `legacy`). Include an option to "Create a new app".
+Dashboards are always saved to the Ninja project workspace at
+`projects/<PROJECT>/dashboards/`. The `--project` flag determines which
+project directory to use (default: the project name from the UI form).
 
-If the user chooses "Create a new app", ask for the app name, then create it:
-```bash
-curl -k -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/apps/local \
-  -d name=<app_name> -d label="<App Label>" -d visible=true
-```
+**Do NOT prompt the user for which Splunk app to deploy to.** Deployment is a
+separate step that happens later from the builds list. The create pipeline only
+builds and saves the dashboard file.
 
-After REST creation, always apply the app scaffold to ensure the app is properly configured (visible, exportable, with nav):
-```bash
-# Copy app.conf template (substitute {{APP_LABEL}} and {{APP_DESCRIPTION}})
-sudo mkdir -p /opt/splunk/etc/apps/<app_name>/default
-sudo mkdir -p /opt/splunk/etc/apps/<app_name>/metadata
-sed 's/{{APP_LABEL}}/<App Label>/g; s/{{APP_DESCRIPTION}}/<description>/g' \
-  templates/app-scaffold/app.conf | sudo tee /opt/splunk/etc/apps/<app_name>/default/app.conf > /dev/null
-sudo cp templates/app-scaffold/default.meta /opt/splunk/etc/apps/<app_name>/metadata/default.meta
-sudo chmod 644 /opt/splunk/etc/apps/<app_name>/default/app.conf /opt/splunk/etc/apps/<app_name>/metadata/default.meta
-curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD https://localhost:8089/services/apps/local/_reload -X POST
-```
-
-Dashboard filename follows the naming convention: `<name>--<theme>--v<N>` (double hyphens separate the three parts)
+Dashboard filename follows the lineage-v2 naming convention: `<name>--<theme>--b<SEQ>--<HASH8>` (double hyphens separate the parts)
 - `<name>`: derive from the human-readable title using lowercase-with-hyphens (spaces and underscores to hyphens, remove special characters)
 - `<theme>`: the selected theme name (lowercase, hyphens), or `default` if no theme
-- `v<N>`: auto-incremented version number (no leading zeroes) per name+theme pair
+- `b<SEQ>`: monotonic build sequence per dashboard identity. For a NEW dashboard (this command), always `b1`. The `--build-seq` flag is not used by `create` — it always starts a new lineage.
+- `<HASH8>`: 8-char identifier hash, computed deterministically from the dashboard identity (see existing hash logic below)
 
 ## Steps
 
@@ -69,7 +56,16 @@ invocation, no gateway in front), leave `HASH8` empty and fall back to the
 
 ### Step 2: Interactive Planning Phase
 
-Unless `--skip-planning` was specified, help the user flesh out their idea before building. This produces much better dashboards than guessing at requirements.
+Unless `--skip-planning` was specified, help the user flesh out their idea before building.
+
+**IMPORTANT: When `--skip-planning` is present (always true for UI-triggered builds),
+skip this ENTIRE Step 2 — do NOT discover data, do NOT ask questions, do NOT confirm
+a plan. Jump directly to Step 3. The UI form and interview have already collected
+everything needed. All arguments (project, theme, layout) are in the flags.**
+
+**Also: NEVER ask which Splunk app to deploy to. NEVER ask the user to confirm the
+plan. NEVER re-ask for theme, layout, or project — they are in `--project` and
+`--theme` flags. If a flag is present, use it without confirmation.**
 
 **2a. Discover available data**
 
@@ -132,7 +128,11 @@ passed to the Dashboard Builder agent.
 
 **2d. Confirm the plan**
 
-After gathering answers, summarize the dashboard plan back to the user:
+When `--skip-planning` is set (which the UI always does), skip this step entirely
+and proceed directly to building. Do NOT use AskUserQuestion to confirm.
+
+When running interactively (CLI without `--skip-planning`), summarize the plan
+and ask the user to confirm or adjust before proceeding.
 
 ```
 Here's what I'll build:
@@ -192,28 +192,19 @@ Save to `projects/<APP_NAME>/plans/<DASHBOARD_NAME>.md` with this format:
 
 Keep it concise — list the inputs, tabs, and panels with short descriptions. Don't include SPL queries or implementation details. This is a requirements document, not a build spec.
 
-### Step 4: Determine Versioned Name
+### Step 4: Determine Build Seq
 
-Query Splunk REST to find the next version number for this base name + theme combination:
+`create` always starts a new lineage. **Use `b1` unconditionally.** Do not query Splunk for an existing version. (Subsequent edits via `update` / `fix` will increment the seq using the lineage-v2 model — the UI passes `--build-seq` for those.)
 
-```bash
-curl -sk -u admin:$SPLUNK_PASS \
-  "https://localhost:8089/servicesNS/nobody/<SPLUNK_APP>/data/ui/views" \
-  -d output_mode=json -d "search=name=<BASE_NAME>--<THEME_NAME>--v*" -d count=0
-```
-
-Parse the results to find the highest version number and increment by 1. If no
-matches, start at `v1`.
-
-**Filename composition (LIFE-04 / SC-1):**
+**Filename composition:**
 
 - **If `HASH8` was provided** (Step 1 captured `--hash` from the server):
-  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>--<HASH8>`
-  (e.g., `splunk-usage-stats--liquidglass--v1--a3f8b2c1`)
+  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--b1--<HASH8>`
+  (e.g., `splunk-usage-stats--liquidglass--b1--a3f8b2c1`)
 
 - **If `HASH8` is empty** (bare CLI invocation):
-  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--v<N>`
-  (e.g., `splunk-usage-stats--liquidglass--v1`)
+  `DASHBOARD_NAME` = `<BASE_NAME>--<THEME_NAME>--b1`
+  (e.g., `splunk-usage-stats--liquidglass--b1`)
 
 **CRITICAL: Use `HASH8` VERBATIM.** Do NOT compute it yourself (no `sha256`,
 `uuid`, `md5`, `Date.now()`, or any other derivation). The hash is content-
@@ -259,68 +250,58 @@ build the dashboard JSON, save both files, then run the validator:
 python3 scripts/validate-dashboard.py projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
-### Step 7: Optimize Searches
+### Step 7: Optimize and Tune
 
-After the builder finishes, run the Dashboard Optimizer agent to consolidate data sources, remove orphans, and ensure efficient search architecture (base+chain pattern). This happens BEFORE theming so the optimizer works with clean placeholder colors.
+After the builder finishes, run the Dashboard Optimizer agent to consolidate data sources,
+remove orphans, ensure efficient search architecture (base+chain pattern), AND tune all
+visualization options based on panel intent. This happens BEFORE theming so the optimizer
+works with clean placeholder colors and the Theme Builder only needs to apply colors.
 
 Use the Agent tool with `subagent_type: "Dashboard Optimizer"`:
 
 ```
-Optimize the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
+Optimize and tune the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 
+Phase A — Search optimization:
 - Consolidate duplicate or near-duplicate searches into shared base+chain patterns
 - Remove orphaned data sources not referenced by any visualization
 - Rename IDs to follow conventions (ds_, viz_, input_ prefixes)
 - Test key SPL queries via MCP to verify they still return data after optimization
-- Re-validate after changes: python3 scripts/validate-dashboard.py <filepath>
-```
 
-If the optimizer made changes, rebuild the XML envelope before proceeding to viz tuning.
-
-### Step 8: Tune Visualization Options
-
-After the optimizer finalizes the search architecture, run the Dashboard Viz Tuner agent to
-intelligently configure all visualization options based on each panel's intent and data semantics.
-This happens AFTER optimization (stable IDs and queries) and BEFORE theming (colors go on top).
-
-Use the Agent tool with `subagent_type: "Dashboard Viz Tuner"`:
-
-```
-Tune visualization options for the dashboard at projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
-
+Phase B — Viz option tuning:
 - Classify each panel's intent (error, latency, volume, ranking, trend, detail, etc.)
 - Apply all relevant options: sparklines, trends, stack modes, legends, axes, data labels,
   null handling, number formatting, table row counts, gauge ranges, etc.
 - Fix anti-patterns (stacked with dominant series, missing axis labels on scatter, etc.)
 - Do NOT change colors (leave #000000 placeholders for Theme Builder)
-- Do NOT change data sources or SPL
-- Re-validate after changes: python3 scripts/validate-dashboard.py <filepath>
+
+Re-validate after all changes: python3 scripts/validate-dashboard.py <filepath>
 ```
 
-### Step 9: Post-Tuning Theming
+### Step 8: Post-Optimization Theming
 
 After viz options are set, run the Theme Builder agent to apply colors. Colors are applied last
 so they go on top of a fully-configured visualization structure.
 
-### Step 10: Post-Build Validation
+### Step 9: Post-Build Validation
 
 After theming, run a final validation:
 ```bash
 python3 scripts/validate-dashboard.py projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json
 ```
 
-### Step 11: Fix if Needed
+### Step 10: Fix if Needed
 
 If validation fails, report the errors and fix them. Re-run validation until it passes.
 
-### Step 12: Capture Lessons Learned
+### Step 11: Capture Lessons Learned
 
 If you had to fix any errors (either from the agent's output or during any step), check whether
 the mistake is already documented in the relevant agent's anti-patterns section. If it's a new
 structural pattern likely to recur, add it to the appropriate agent MD file and/or
 `references/dashboard-studio-schema.md` with a correct/incorrect example.
 
-### Step 13: Present Results
+### Step 12: Present Results
 
 Once validation passes, present to the user:
 - Summary of what was built (panels, data sources, inputs, tabs)
@@ -334,7 +315,6 @@ Once validation passes, present to the user:
     (for editing in Dashboard Studio source editor)
   - `projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.xml` — full XML envelope
     (for REST API deployment or filesystem copy)
-- Deploy command: `SPLUNK_APP=<APP_NAME> ./scripts/deploy-dashboard.sh projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json <BASE_NAME> <THEME_NAME>`
-  (use explicit-name mode for 4-segment filenames; `--auto` mode works only
-  for legacy 3-segment names)
 - Live validation: `python3 scripts/validate-dashboard.py --live projects/<APP_NAME>/dashboards/<DASHBOARD_NAME>.json`
+
+Deployment is a separate manual step — do not attempt to copy files into `/opt/splunk/etc/apps/...`, call `scripts/deploy-dashboard.sh`, or hit any Splunk reload/restart endpoint from this command.

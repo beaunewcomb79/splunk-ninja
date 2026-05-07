@@ -7,6 +7,8 @@ import type { StepState, StepStatus } from '@/stores/workflowStore'
 interface PipelineNodeProps {
   step: StepState
   icon: LucideIcon
+  label?: string
+  validated?: boolean
   children?: React.ReactNode
   /** Vertical offset for the chat bubble (px below the label). Used by PipelineDAG for staggering. */
   bubbleOffsetY?: number
@@ -84,7 +86,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RING_R
 
 // ── Component ───────────────────────────────────────────────────────────────
 
-export function PipelineNode({ step, icon: Icon, children, bubbleOffsetY = 0 }: PipelineNodeProps) {
+export function PipelineNode({ step, icon: Icon, label, validated, children, bubbleOffsetY = 0 }: PipelineNodeProps) {
   const reduceMotion = useReducedMotion()
   const variants = reduceMotion ? staticVariants : nodeVariants
   const { status } = step
@@ -148,6 +150,16 @@ export function PipelineNode({ step, icon: Icon, children, bubbleOffsetY = 0 }: 
           aria-hidden="true"
           style={{ position: 'relative', zIndex: 1 }}
         />
+
+        {/* Validation badge */}
+        {validated && (
+          <span
+            className="absolute bottom-[2px] right-[2px] text-[14px] leading-none z-10"
+            aria-label="Validated"
+          >
+            👍
+          </span>
+        )}
       </motion.div>
 
       {/* Agent name label */}
@@ -155,7 +167,7 @@ export function PipelineNode({ step, icon: Icon, children, bubbleOffsetY = 0 }: 
         className="text-[12px] leading-[1.4] text-center whitespace-nowrap"
         style={{ color: LABEL_COLOR[status] }}
       >
-        {step.name}
+        {label ?? step.name}
       </span>
 
       {/* ChatBubble slot — centered under the icon via explicit left calc based on NODE_SIZE/2 */}

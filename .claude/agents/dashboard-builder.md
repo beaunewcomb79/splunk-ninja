@@ -241,17 +241,29 @@ Works with: singlevalue, singlevalueradial, singlevalueicon, line, area, column,
 
 | Filter | Purpose | Use When |
 |--------|---------|----------|
-| `\|s$` | SPL string escape | In SPL queries — always use for string tokens |
+| `\|s$` | SPL string escape | In SPL queries — for tokens from `input.text`, static dropdown `items`, or drilldown `setToken`. **Do NOT use for DSL-driven dropdowns** (those values are pre-quoted — see below). |
 | `\|h$` | HTML entity encoding | Display in markdown |
 | `\|u$` | URL encoding | In drilldown URLs |
 | `\|n$` | No escaping | Numeric values |
 
-**"All" option filter pattern — use `| search` with `|s$`:**
+**"All" option filter pattern — use `| search` with `|s$` (NO surrounding quotes):**
 ```spl
-index=main host="$host_tok|s$"
+index=main host=$host_tok|s$
 | stats count by host
 ```
+**CRITICAL: `|s$` already wraps the token value in double quotes.** Writing `host="$host_tok|s$"` produces `host=""value""` — double-double quotes, which Splunk parses as an empty match and returns zero results. The dropdown will appear broken with no data.
+
 When the dropdown value is `*` (All), `| search` treats it as a wildcard and matches everything. Move the filter into the initial search command (before the first pipe) when possible — Splunk pushes it down to the index level for better performance.
+
+**CRITICAL — DSL dropdowns deliver pre-quoted values; `|s$` doubles them.** When a token comes from a `context.value` DSL dropdown (the `>primary | seriesByName("field") | renameSeries("value") | formatByType(formattedConfig)` pattern), the substituted token VALUE already arrives wrapped in quotes. Stacking `|s$` on top produces `field=""foo""` — the same silent zero-result failure as the literal-quote bug, even though the SPL has no surrounding quotes. **For DSL-driven dropdown tokens, use plain `$tok$` (no `|s$`).** Reserve `|s$` for tokens that come from raw sources (text inputs, static dropdown items, drilldown setToken values).
+
+| Token source | Correct | Wrong |
+|---|---|---|
+| `input.dropdown` with `context.value` DSL (dynamic) | `app=$tok_app$` | `app=$tok_app|s$` (resolves to `app=""foo""`) |
+| `input.dropdown` with static `items` array | `app=$tok_app|s$` | `app="$tok_app|s$"` |
+| `input.text`, drilldown `setToken` | `app=$tok_app|s$` | `app="$tok_app|s$"` |
+
+**How to verify**: after building, paste the rendered SPL (with token values substituted) into Splunk's search bar. If you see `field=""value""` anywhere, drop the `|s$`.
 
 **Never use `|s$` inside `| where` clauses** — `|s$` adds quotes that break `where` evaluation. Use `| where` only for complex boolean logic or calculated expressions with plain `$tok$` tokens.
 
@@ -376,9 +388,9 @@ index=main sourcetype=access_combined | head 1000 | fieldsummary | where count >
 -- Metrics dropdown population (mcatalog — instant metadata lookup):
 | mcatalog values(dimension) as dimension WHERE index=metrics_idx metric_name="prefix.*" | mvexpand dimension | sort dimension
 
--- Metrics token-filtered base search:
+-- Metrics token-filtered base search (NOTE: no surrounding quotes — |s$ adds them):
 | mstats sum(metric.total) as total sum(metric.count) as count WHERE index=metrics_idx BY group, region span=1h
-| search group="$group_tok|s$" region="$region_tok|s$"
+| search group=$group_tok|s$ region=$region_tok|s$
 ```
 
 ---
@@ -713,11 +725,16 @@ Even if it seems efficient to chain off an existing base search, `ds.chain` for 
 
 #### Token Filters: `|s$` vs Plain `$tok$`
 
-**CRITICAL:** The `|s$` token filter and the `| where` command serve different quoting contexts. Using them together causes errors.
+**CRITICAL:** The `|s$` token filter ALREADY wraps the value in double quotes. Wrapping a `|s$` token in literal quotes produces double-double quotes that break the search and return zero results.
 
-- **`| search` commands** — use `$tok|s$` to safely quote string values:
+| Context | Correct | Wrong | What goes wrong |
+|---------|---------|-------|-----------------|
+| `search` command | `field=$tok|s$` | `field="$tok|s$"` | Resolves to `field=""value""` — empty match + stray token, 0 results |
+| `where` clause | `field=$tok$` | `field="$tok|s$"` | `Error in 'where' command: Type checking failed. '*' only takes numbers.` |
+
+- **`| search` commands** — use `$tok|s$` (no surrounding quotes — `|s$` adds them):
   ```spl
-  | search user="$user_tok|s$"
+  | search user=$user_tok|s$
   ```
 
 - **`| where` commands** — use plain `$tok$` (NO `|s$`). Only use `| where` for complex boolean logic or calculated expressions that `| search` can't express:
@@ -727,7 +744,7 @@ Even if it seems efficient to chain off an existing base search, `ds.chain` for 
 
 **For simple dropdown "All or specific" filtering, always prefer `| search`:**
 ```spl
-| search user="$user_tok|s$"
+| search user=$user_tok|s$
 ```
 The `search` command treats `*` as a wildcard natively — no `OR` clause needed. Move the filter into the initial search command when possible for index-level pushdown.
 
@@ -737,9 +754,11 @@ The `search` command treats `*` as a wildcard natively — no `OR` clause needed
 ```
 Replace with the `| search` equivalent — `search` handles `*` as a wildcard natively:
 ```spl
-| search host="$host_filter|s$"                             # CORRECT
+| search host=$host_filter|s$                              # CORRECT (no surrounding quotes)
 ```
-There is never a reason to write the `OR "$tok$"="*"` pattern. It's a holdover from people who don't know `search` already does wildcard matching. Always use `| search field="$tok|s$"` for dropdown filtering.
+There is never a reason to write the `OR "$tok$"="*"` pattern. It's a holdover from people who don't know `search` already does wildcard matching. Always use `| search field=$tok|s$` for dropdown filtering.
+
+**Why double-double quotes break the search:** When `tok_app=*`, `app="$tok_app|s$"` resolves to `app=""*""`. Splunk parses this as `app=""` (empty string match) followed by a literal `*""` token — producing zero results. With `tok_app=foo`, it becomes `app=""foo""` — same parse failure. The dashboard appears broken out-of-the-box because the default `*` value is included in the substitution.
 
 **Why `|s$` breaks `where`:** The `|s$` filter wraps the token value in quotes. Inside a `where` clause that already has `"..."`, this creates nested/broken quoting, producing: `Error in 'where' command: Type checking failed. '*' only takes numbers.`
 
@@ -947,6 +966,8 @@ Before presenting as complete:
 - [ ] All data source `name` fields match `[A-Za-z0-9 _.-]+` — Studio editor rejects other characters with a modal error
 - [ ] No `viz.tab`, no `encoding` blocks, no custom token handlers
 - [ ] No `$tok|s$` inside `| where` clauses — use plain `$tok$` in `where`, reserve `|s$` for `search` commands
+- [ ] No literal quotes wrapping `|s$` tokens — `|s$` already adds quotes. Write `field=$tok|s$` NOT `field="$tok|s$"`. Wrapped quotes produce `field=""value""` (double-double quotes) which silently returns zero results, breaking dashboards out-of-the-box
+- [ ] No `|s$` on tokens from DSL-driven dropdowns (those using the `context.value` `>primary | seriesByName(...) | renameSeries("value")` pipeline) — DSL dropdowns deliver pre-quoted values, so `|s$` produces `field=""foo""` (same silent zero-result failure). Use plain `$tok$` for these. `|s$` is only safe for tokens from `input.text`, static dropdown `items`, or drilldown `setToken`.
 - [ ] Tab-local inputs have `h: 80` minimum (not 60) — input row container `h: 100` minimum — subsequent items start at `y: 130`
 - [ ] Absolute layout: each logical panel group has a `viz_<tab>_bg_<group>` container rectangle placed before its panels in the structure array
 - [ ] Absolute layout: all visualization panels have `"backgroundColor": "transparent"` set explicitly

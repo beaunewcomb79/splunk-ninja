@@ -11,6 +11,12 @@ export default defineConfig({
     emptyOutDir: false,
     rollupOptions: {
       output: {
+        // Splunk loads bundle.js with a plain <script> tag (not type=module),
+        // so we MUST emit a single self-contained file. inlineDynamicImports
+        // collapses dynamic chunks; the first manualChunks: undefined cancels
+        // any vendor-splitting heuristic Rolldown may apply.
+        inlineDynamicImports: true,
+        manualChunks: undefined,
         // Splunk dashboard script= and stylesheet= paths are relative to appserver/static/
         entryFileNames: 'js/bundle.js',
         chunkFileNames: 'js/[name]-[hash].js',

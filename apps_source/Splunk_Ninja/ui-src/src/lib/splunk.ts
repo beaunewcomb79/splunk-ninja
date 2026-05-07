@@ -1,3 +1,6 @@
+import { sha256 } from 'js-sha256'
+import { useGatewayStore } from '@/stores/gatewayStore'
+
 export interface GatewayConfig {
   _key?: string
   name?: string
@@ -10,6 +13,15 @@ export interface GatewayConfig {
 const KV_BASE = '/en-US/splunkd/__raw/servicesNS/nobody/Splunk_Ninja/storage/collections/data'
 const VIEWS_BASE = '/en-US/splunkd/__raw/servicesNS/nobody'
 const LS_KEY = 'splunk_ninja_gateway'
+
+/** Headers required for all mutating requests through Splunk Web's __raw proxy. */
+function splunkMutateHeaders(): Record<string, string> {
+  const match = document.cookie.match(/splunkweb_csrf_token_\d+=([^;]+)/)
+  return {
+    'X-Splunk-Form-Key': match?.[1] ?? '',
+    'X-Requested-With': 'XMLHttpRequest',
+  }
+}
 
 // ── localStorage (primary — instant, synchronous, always works) ──
 
@@ -69,7 +81,7 @@ export async function saveGatewayConfig(config: GatewayConfig): Promise<void> {
     await fetch(url, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
       body: JSON.stringify({
         ...config,
         name: config.name || 'default',
@@ -114,7 +126,7 @@ export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
   await fetch(`${KV_BASE}/ninja_workflow_runs`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
     body: JSON.stringify(record),
   })
 }
@@ -125,7 +137,14 @@ export interface BuildRecord {
   hash_id: string
   dashboard_name: string
   view_name?: string        // Splunk view name (may differ from dashboard_name)
-  version: string
+  // Lineage v2 (build-seq model). All three are optional for backward
+  // compatibility with legacy rows that predate the lineage refactor; the
+  // backfill script populates them. New writes always set them.
+  build_seq?: number        // monotonic per identity_hash; never reused
+  parent_seq?: number | null // build_seq of the build this was forked from; null on root
+  identity_hash?: string    // 8-char dashboard-identity hash (groups all versions of one dashboard)
+  display_label?: string    // human-friendly label derived from lineage tree (e.g., "v3", "v1.1")
+  version: string           // legacy display string; mirrors display_label going forward
   theme: string
   timestamp: string
   created_at?: string       // ISO-8601 — first-seen; preserved across rebuild upserts by gateway (LIFE-01)
@@ -164,6 +183,7 @@ export function parseDashboardPath(filePath: string): {
   dashboardName: string
   theme: string
   version: string
+  buildSeq: number | null   // present when filename uses lineage-v2 `--b<seq>--`
   hash: string
   viewName: string
 } {
@@ -179,15 +199,27 @@ export function parseDashboardPath(filePath: string): {
   const filename = parts[parts.length - 1] ?? ''
   const viewName = filename.replace(/\.(json|xml)$/, '')
 
-  // Split stem on "--" to extract name, theme, version, hash
+  // Split stem on "--" to extract name, theme, version|seq, hash
+  // Two formats are supported:
+  //   legacy:  <name>--<theme>--v<N>[--<hash>]    (N is a dot-separated label, e.g. "1", "1.1", "2")
+  //   v2:      <name>--<theme>--b<seq>[--<hash>]  (seq is a monotonic integer)
   const segments = viewName.split('--')
   const dashboardName = segments[0] ?? viewName
   const theme = segments[1] ?? ''
-  const rawVersion = segments[2] ?? ''
-  const version = rawVersion ? rawVersion.replace(/^v/i, '') : '1'
+  const versionToken = segments[2] ?? ''
+  let version = '1'
+  let buildSeq: number | null = null
+  if (versionToken) {
+    if (/^b\d+$/i.test(versionToken)) {
+      buildSeq = parseInt(versionToken.slice(1), 10)
+      version = String(buildSeq) // synthetic; UI should prefer display_label from KV
+    } else {
+      version = versionToken.replace(/^v/i, '')
+    }
+  }
   const hash = segments[3] ?? ''
 
-  return { project, dashboardName, theme, version, hash, viewName }
+  return { project, dashboardName, theme, version, buildSeq, hash, viewName }
 }
 
 /**
@@ -266,16 +298,16 @@ export async function deployDashboardXML(
   try {
     // Upsert: try update first (POST to named resource)
     const updateUrl = `${base}/${encodeURIComponent(viewName)}`
+    const csrfHeaders = { ...splunkMutateHeaders() }
     let resp = await fetch(updateUrl, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...csrfHeaders },
       body: new URLSearchParams({ 'eai:data': xmlContent }),
     })
 
     if (resp.ok) {
-      // Trigger views reload so the dashboard registers immediately
-      await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include' }).catch(() => {})
+      await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include', headers: csrfHeaders }).catch(() => {})
       return true
     }
 
@@ -284,14 +316,14 @@ export async function deployDashboardXML(
       resp = await fetch(base, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...csrfHeaders },
         body: new URLSearchParams({
           name: viewName,
           'eai:data': xmlContent,
         }),
       })
       if (resp.ok) {
-        await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include' }).catch(() => {})
+        await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include', headers: csrfHeaders }).catch(() => {})
         return true
       }
     }
@@ -392,12 +424,15 @@ export async function saveBuildRecordWithGuard(record: BuildRecord): Promise<voi
   }
 
   const writeUrl = pathHint === 'update' ? recordUrl : base
-  await fetch(writeUrl, {
+  const resp = await fetch(writeUrl, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
     body: JSON.stringify(merged),
   })
+  if (!resp.ok) {
+    console.error(`KV Store write failed (${resp.status}): ${writeUrl}`)
+  }
 }
 
 /**
@@ -427,14 +462,14 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
     const splunkApp = (existing as Record<string, unknown>).splunk_app_target as string || 'Splunk_Ninja'
     if (viewName) {
       try {
+        const csrfHeaders = { ...splunkMutateHeaders() }
         await fetch(
           `${VIEWS_BASE}/${splunkApp}/data/ui/views/${encodeURIComponent(viewName)}`,
-          { method: 'DELETE', credentials: 'include' },
+          { method: 'DELETE', credentials: 'include', headers: csrfHeaders },
         )
-        // Reload views registry
         await fetch(
           `${VIEWS_BASE}/${splunkApp}/data/ui/views/_reload`,
-          { method: 'POST', credentials: 'include' },
+          { method: 'POST', credentials: 'include', headers: csrfHeaders },
         ).catch(() => {})
       } catch { /* best-effort — view may already be gone */ }
     }
@@ -444,7 +479,7 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
     const writeResp = await fetch(recordUrl, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
       body: JSON.stringify(merged),
     })
     return writeResp.ok
@@ -609,6 +644,357 @@ export async function importDashboardDirect(
   })
 
   return { hash_id: hashId, view_stem: viewStem, deploy_ok: deployOk }
+}
+
+/**
+ * Import a raw Dashboard Studio source (XML wrapper or bare JSON definition)
+ * into a project. Generates a fresh identity, deploys to Splunk, and inserts
+ * a new KV record. Mirrors the "fork" flow but the source comes from text
+ * the user pasted/dropped, not from a deployed view.
+ *
+ * Accepts either:
+ *   - Full XML envelope: <dashboard ...><label>...</label><definition><![CDATA[...]]></definition></dashboard>
+ *   - Bare JSON definition: { "title": "...", "dataSources": ..., "visualizations": ... }
+ *
+ * If the XML has no <label>, or if a JSON title is missing, a default is
+ * derived from the supplied dashboard name.
+ */
+export async function importDashboardSource(opts: {
+  source: string
+  name: string         // user-supplied slug or label; will be slugified
+  project: string
+  theme?: string
+  splunkApp?: string
+}): Promise<BuildRecord> {
+  const cleanName = opts.name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  if (!cleanName) throw new Error('Name must contain at least one alphanumeric character')
+  const project = opts.project || 'default'
+  const theme = (opts.theme || 'imported').trim() || 'imported'
+  const splunkApp = opts.splunkApp || 'Splunk_Ninja'
+
+  // Detect source format. Heuristic: leading whitespace then `{` ⇒ JSON,
+  // leading `<` ⇒ XML. Anything else is rejected.
+  const trimmed = opts.source.trim()
+  if (!trimmed) throw new Error('Source is empty')
+
+  let xml: string
+  if (trimmed.startsWith('{')) {
+    let parsed: Record<string, unknown>
+    try { parsed = JSON.parse(trimmed) } catch (err) { throw new Error(`JSON parse failed: ${err instanceof Error ? err.message : String(err)}`) }
+    const title = (parsed.title as string) || titleCase(cleanName)
+    parsed.title = title
+    xml = `<dashboard version="2" theme="dark"><label>${escapeXmlText(title)}</label><definition><![CDATA[${JSON.stringify(parsed)}]]></definition></dashboard>`
+  } else if (trimmed.startsWith('<')) {
+    // Re-title the XML so the imported dashboard has the user-supplied name
+    xml = renameDashboardInXml(trimmed, titleCase(cleanName))
+  } else {
+    throw new Error('Source must start with `{` (JSON) or `<` (XML)')
+  }
+
+  // Compute identity hash + view stem
+  const hashInput = `${cleanName}|${theme}|${project}`
+  const newHash = sha256(hashInput).slice(0, 8)
+  const viewStem = `${cleanName}--${theme}--b1--${newHash}`
+
+  // Collision check
+  const existing = await getBuildRecords()
+  if (existing.some((b) => b.hash_id === newHash)) {
+    throw new Error(`A dashboard with name "${cleanName}", theme "${theme}", project "${project}" already exists. Pick a different name.`)
+  }
+
+  const deployOk = await deployDashboardXML(viewStem, xml, splunkApp)
+  if (!deployOk) throw new Error(`Deploy to Splunk app "${splunkApp}" failed`)
+
+  const now = new Date().toISOString()
+  const record: BuildRecord = {
+    hash_id: newHash,
+    dashboard_name: cleanName,
+    view_name: viewStem,
+    build_seq: 1,
+    parent_seq: null,
+    identity_hash: newHash,
+    display_label: 'v1',
+    version: '1',
+    theme,
+    timestamp: now,
+    created_at: now,
+    updated_at: now,
+    project,
+    prompt_summary: `Imported from raw ${trimmed.startsWith('{') ? 'JSON' : 'XML'} source`,
+    file_path: `projects/${project}/dashboards/${viewStem}.json`,
+    splunk_app_target: splunkApp,
+    splunk_url: `/en-US/app/${splunkApp}/${viewStem}`,
+  }
+  await saveBuildRecordWithGuard(record)
+
+  // Persist source files on the gateway disk so Update/Fix and similar
+  // server-side flows have something to read. Best-effort.
+  const jsonText = (() => {
+    const m = xml.match(/<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/)
+    if (!m || !m[1]) return ''
+    try { return JSON.stringify(JSON.parse(m[1]), null, 2) } catch { return m[1] }
+  })()
+  await materializeBuildOnDisk({ project, viewStem, json: jsonText, xml })
+
+  return record
+}
+
+function titleCase(slug: string): string {
+  return slug.split('-').filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+}
+
+/**
+ * Ask the gateway to write a build's JSON/XML to disk under
+ * projects/<project>/dashboards/. Best-effort — failure logs but does not
+ * throw, since the deployed Splunk view is the actual source of truth.
+ */
+async function materializeBuildOnDisk(args: {
+  project: string
+  viewStem: string
+  json?: string
+  xml?: string
+}): Promise<void> {
+  try {
+    const { gatewayUrl, authToken } = useGatewayStore.getState()
+    if (!gatewayUrl) return
+    await fetch(`${gatewayUrl}/ui/builds/materialize`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({
+        project: args.project,
+        view_stem: args.viewStem,
+        json: args.json ?? '',
+        xml: args.xml ?? '',
+      }),
+    })
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn('[materialize] write failed:', err)
+  }
+}
+
+/**
+ * Fetch the deployed XML for a build and extract the embedded JSON definition.
+ *
+ * Reuses the same multi-app fallback as forkBuildDirect: tries the recorded
+ * splunk_app_target, then Splunk_Ninja, then a wildcard "-" search. Returns
+ * both representations so callers can copy whichever the user wants.
+ */
+export async function fetchDashboardSource(
+  build: BuildRecord,
+): Promise<{ xml: string; json: string }> {
+  const sourceView = build.view_name || parseDashboardPath(build.file_path).viewName
+  const candidates = Array.from(new Set([
+    build.splunk_app_target,
+    'Splunk_Ninja',
+    '-',
+  ].filter(Boolean) as string[]))
+
+  let xml = ''
+  let lastStatus = 0
+  for (const candidate of candidates) {
+    const url = `${VIEWS_BASE}/${encodeURIComponent(candidate)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
+    const r = await fetch(url, { credentials: 'include' })
+    if (r.ok) {
+      const data = await r.json()
+      xml = data?.entry?.[0]?.content?.['eai:data'] ?? ''
+      if (xml) break
+    }
+    lastStatus = r.status
+  }
+  if (!xml) {
+    throw new Error(`Source view not found: ${sourceView} (HTTP ${lastStatus}). Has it been deployed?`)
+  }
+
+  // Extract JSON from <definition><![CDATA[...]]></definition>; pretty-print
+  // for human-friendly copy.
+  let json = ''
+  const m = xml.match(/<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/)
+  if (m && m[1]) {
+    try {
+      json = JSON.stringify(JSON.parse(m[1]), null, 2)
+    } catch {
+      json = m[1]
+    }
+  }
+
+  return { xml, json }
+}
+
+/**
+ * Rewrite the human-visible title inside a Dashboard Studio XML payload.
+ *
+ * Touches three places, each best-effort:
+ *   1. <label>...</label>   — Splunk Web nav/breadcrumb label
+ *   2. <description>...</description> — left intentionally alone (often
+ *      contains a meaningful summary the user wrote)
+ *   3. The "title" field of the JSON dashboard definition embedded in
+ *      <definition><![CDATA[...]]></definition> — the big H1 the user
+ *      sees at the top of the dashboard.
+ *
+ * If any of these can't be located the function returns the input
+ * unchanged for that piece — never throws.
+ */
+export function renameDashboardInXml(xml: string, newTitle: string): string {
+  let out = xml
+
+  // Replace <label>...</label> (first occurrence, non-greedy)
+  out = out.replace(/<label>[\s\S]*?<\/label>/, `<label>${escapeXmlText(newTitle)}</label>`)
+
+  // Replace the embedded JSON definition's "title" field. The definition
+  // lives inside <definition><![CDATA[ ... ]]></definition>. We parse JSON,
+  // mutate, and re-stringify so we don't accidentally match a "title" in a
+  // panel.
+  out = out.replace(
+    /<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/,
+    (_match, jsonText: string) => {
+      try {
+        const parsed = JSON.parse(jsonText)
+        if (parsed && typeof parsed === 'object') {
+          parsed.title = newTitle
+        }
+        return `<definition><![CDATA[${JSON.stringify(parsed)}]]></definition>`
+      } catch {
+        return _match  // unparseable — leave as-is
+      }
+    },
+  )
+
+  return out
+}
+
+function escapeXmlText(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+/**
+ * Fork a build into a new dashboard identity with a fresh v1 lineage root.
+ *
+ * Non-destructive: the source build is untouched. We fetch the deployed
+ * Splunk view XML, deploy it under a new view name derived from the new
+ * dashboard name, and insert a fresh KV record. The new identity gets its
+ * own hash so the lineage tree starts clean (build_seq=1, parent_seq=null).
+ *
+ * file_path on the new record points at the canonical fork filename even
+ * though no JSON file exists on the gateway disk yet — Update/Fix on the
+ * fork will materialize it on first run, same shape as legacy imports.
+ *
+ * @param source   The source BuildRecord (any version in the lineage works)
+ * @param newName  New dashboard name (slug-style: lowercase, hyphens)
+ * @param project  Optional project override; defaults to source.project
+ * @returns The new build record on success
+ * @throws if the new identity collides with an existing build, the source
+ *         view can't be fetched, or deploy fails
+ */
+export async function forkBuildDirect(
+  source: BuildRecord,
+  newName: string,
+  project?: string,
+): Promise<BuildRecord> {
+  const cleanName = newName.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  if (!cleanName) throw new Error('New name must contain at least one alphanumeric character')
+
+  const targetProject = project || source.project || 'default'
+  const theme = source.theme || 'default'
+
+  // Compute new identity hash — matches session._generate_build_hash shape.
+  // Use the pure-JS sha256 (crypto.subtle is unavailable on non-HTTPS origins
+  // and Splunk Web is often plain HTTP).
+  const hashInput = `${cleanName}|${theme}|${targetProject}`
+  const newHash = sha256(hashInput).slice(0, 8)
+
+  // Collision check — existing record with same identity blocks fork
+  const existing = await getBuildRecords()
+  if (existing.some((b) => b.hash_id === newHash)) {
+    throw new Error(`A dashboard with this name + theme + project already exists (hash ${newHash}). Pick a different name.`)
+  }
+
+  // Fetch source view XML from Splunk. splunk_app_target is unreliable on
+  // legacy records (sometimes holds the ninja project, not the Splunk app),
+  // so try the recorded value first then fall back to Splunk_Ninja, which
+  // is where every ninja-built dashboard is actually deployed.
+  const sourceView = source.view_name || parseDashboardPath(source.file_path).viewName
+  const candidates = Array.from(new Set([
+    source.splunk_app_target,
+    'Splunk_Ninja',
+    '-',  // last-ditch: search across all apps
+  ].filter(Boolean) as string[]))
+
+  let sourceApp = ''
+  let viewData: { entry?: Array<{ content?: { 'eai:data'?: string } }> } | null = null
+  let lastStatus = 0
+  for (const candidate of candidates) {
+    const viewUrl = `${VIEWS_BASE}/${encodeURIComponent(candidate)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
+    const viewResp = await fetch(viewUrl, { credentials: 'include' })
+    if (viewResp.ok) {
+      viewData = await viewResp.json()
+      sourceApp = candidate === '-'
+        ? (viewData?.entry?.[0] as { acl?: { app?: string } } | undefined)?.acl?.app ?? 'Splunk_Ninja'
+        : candidate
+      break
+    }
+    lastStatus = viewResp.status
+  }
+  if (!viewData) {
+    throw new Error(`Source view not found: ${sourceView} (HTTP ${lastStatus}). Has it been deployed?`)
+  }
+  const eaiData = viewData?.entry?.[0]?.content?.['eai:data'] ?? ''
+  if (!eaiData) throw new Error(`Empty XML for source view ${sourceView}`)
+
+  // Build new view stem: <name>--<theme>--b1--<hash> (lineage v2 naming)
+  const newViewStem = `${cleanName}--${theme}--b1--${newHash}`
+
+  // Title-case the new name for the dashboard label/title shown to users
+  // (e.g., "monthly-sales-overview" → "Monthly Sales Overview").
+  const newTitle = cleanName
+    .split('-')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
+
+  const renamedXml = renameDashboardInXml(eaiData, newTitle)
+  const deployOk = await deployDashboardXML(newViewStem, renamedXml, sourceApp)
+  if (!deployOk) throw new Error(`Failed to deploy forked dashboard to Splunk app "${sourceApp}"`)
+
+  const now = new Date().toISOString()
+  const newRecord: BuildRecord = {
+    hash_id: newHash,
+    dashboard_name: cleanName,
+    view_name: newViewStem,
+    build_seq: 1,
+    parent_seq: null,
+    identity_hash: newHash,
+    display_label: 'v1',
+    version: '1',
+    theme,
+    timestamp: now,
+    created_at: now,
+    updated_at: now,
+    project: targetProject,
+    prompt_summary: `Forked from ${source.dashboard_name} (${source.display_label || `v${source.version}`})`,
+    final_prompt: source.final_prompt,
+    file_path: `projects/${targetProject}/dashboards/${newViewStem}.json`,
+    splunk_app_target: sourceApp,
+    splunk_url: `/en-US/app/${sourceApp}/${newViewStem}`,
+    model: source.model,
+  }
+  await saveBuildRecordWithGuard(newRecord)
+
+  // Materialize the fork's source files on disk for Update/Fix to find.
+  const forkJson = (() => {
+    const m = renamedXml.match(/<definition>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/definition>/)
+    if (!m || !m[1]) return ''
+    try { return JSON.stringify(JSON.parse(m[1]), null, 2) } catch { return m[1] }
+  })()
+  await materializeBuildOnDisk({ project: targetProject, viewStem: newViewStem, json: forkJson, xml: renamedXml })
+
+  return newRecord
 }
 
 // ── Splunk User Identity (D-36) ──

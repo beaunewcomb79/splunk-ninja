@@ -91,7 +91,7 @@ class HECWriter:
     async def send_event(
         self,
         event: dict[str, Any],
-        index: str = "ml_analytics",
+        index: str = "ninja",
         sourcetype: str = "ninja:gateway:audit",
         host: str = "",
     ) -> None:
@@ -116,7 +116,7 @@ class HECWriter:
     async def send_events(
         self,
         events: list[dict[str, Any]],
-        index: str = "ml_analytics",
+        index: str = "ninja",
         sourcetype: str = "ninja:gateway:audit",
     ) -> None:
         """

@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2 } from 'lucide-react'
+import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture, GitFork, FileCode, Check } from 'lucide-react'
+import { capturePlaywright, captureSelfie } from '@/lib/screenshots'
+import { forkBuildDirect, fetchDashboardSource } from '@/lib/splunk'
+import { groupBuildsByIdentity, buildIdentityKey, computeDisplayLabels } from '@/lib/versions'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -20,6 +23,7 @@ import { useWorkflowStore } from '@/stores/workflowStore'
 
 interface BuildsSectionProps {
   onAction?: (commandName: string, dashboardPath: string) => void
+  onDirectRun?: (commandName: string, args: string) => void
 }
 
 type SortKey = 'dashboard_name' | 'version' | 'theme' | 'timestamp' | 'cost_usd'
@@ -40,13 +44,109 @@ function formatDate(iso: string): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function BuildsSection({ onAction }: BuildsSectionProps) {
+export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const buildListVersion = useWorkflowStore((s) => s.buildListVersion)
   const bumpBuildListVersion = useWorkflowStore((s) => s.bumpBuildListVersion)
   const [builds, setBuilds] = useState<BuildRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedBuild, setSelectedBuild] = useState<BuildRecord | null>(null)
+  const [popupInitialAction, setPopupInitialAction] = useState<'update' | 'fix' | null>(null)
   const [deletingHash, setDeletingHash] = useState<string | null>(null)
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
+  const [shotInFlight, setShotInFlight] = useState<{ hash: string; method: 'playwright' | 'selfie' } | null>(null)
+  const [forkingHash, setForkingHash] = useState<string | null>(null)
+  const [copied, setCopied] = useState<{ hash: string; kind: 'xml' | 'json' } | null>(null)
+  const [copyMenuFor, setCopyMenuFor] = useState<string | null>(null)
+
+  // navigator.clipboard requires a secure context (HTTPS) which Splunk Web
+  // often isn't. Fall back to the legacy execCommand('copy') trick via a
+  // hidden textarea — works on plain HTTP.
+  function copyToClipboard(text: string): boolean {
+    try {
+      if (navigator.clipboard?.writeText) {
+        // Fire-and-forget; promise rejection is treated as a fall-through.
+        navigator.clipboard.writeText(text).catch(() => execCopy(text))
+        return true
+      }
+    } catch { /* fall through */ }
+    return execCopy(text)
+  }
+
+  function execCopy(text: string): boolean {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.cssText = 'position:fixed; top:0; left:0; opacity:0; pointer-events:none;'
+    document.body.appendChild(ta)
+    ta.select()
+    let ok = false
+    try { ok = document.execCommand('copy') } catch { ok = false }
+    ta.remove()
+    return ok
+  }
+
+  async function handleCopySource(build: BuildRecord, kind: 'xml' | 'json') {
+    if (!build.hash_id) return
+    try {
+      const src = await fetchDashboardSource(build)
+      const text = kind === 'xml' ? src.xml : src.json
+      const ok = copyToClipboard(text)
+      if (!ok) throw new Error('clipboard write blocked by browser')
+      setCopied({ hash: build.hash_id, kind })
+      setTimeout(() => setCopied((c) => (c?.hash === build.hash_id && c.kind === kind ? null : c)), 1200)
+    } catch (err) {
+      window.alert(`Copy ${kind.toUpperCase()} failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  async function handleFork(build: BuildRecord) {
+    if (!build.hash_id) return
+    const suggested = `${build.dashboard_name}-fork`
+    const newName = window.prompt(
+      `Fork "${build.dashboard_name}" to a new dashboard.\n\nThis creates a fresh v1 with a new identity — the original is untouched. ` +
+      `The forked dashboard reuses the same theme, project, and deployed XML.\n\nNew name (lowercase, hyphens):`,
+      suggested,
+    )
+    if (!newName || !newName.trim()) return
+    setForkingHash(build.hash_id)
+    try {
+      await forkBuildDirect(build, newName.trim())
+      bumpBuildListVersion()
+    } catch (err) {
+      window.alert(`Fork failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setForkingHash(null)
+    }
+  }
+
+  async function runScreenshot(build: BuildRecord, method: 'playwright' | 'selfie') {
+    if (!build.hash_id) return
+    const splunkApp = build.splunk_app_target || 'Splunk_Ninja'
+    const splunkUrl =
+      build.splunk_url ||
+      `/en-US/app/${splunkApp}/${build.view_name || ''}`
+    setShotInFlight({ hash: build.hash_id, method })
+    try {
+      if (method === 'playwright') {
+        await capturePlaywright(build.hash_id, splunkUrl)
+      } else {
+        await captureSelfie(build.hash_id, splunkUrl)
+      }
+    } catch (err) {
+      window.alert(`${method} screenshot failed: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setShotInFlight(null)
+    }
+  }
+
+  function toggleGroup(key: string) {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
 
   // LIFE-09 soft-delete handler. Hash_id is the KV `_key`; React removes
   // Splunk view directly, marks KV with deleted_at (record survives for
@@ -181,6 +281,45 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
     return result
   }, [builds, filterProject, filterTheme, filterDateFrom, filterDateTo, sortKey, sortDir])
 
+  // ── Group filtered+sorted builds by dashboard identity ─────────────────────
+  // Each group becomes one parent row (the trunk-tip, highest "vN" on the
+  // mainline) plus expandable children for older trunk versions and any
+  // branches. Children are sorted newest-first.
+  const renderRows = useMemo(() => {
+    const groups = groupBuildsByIdentity(filteredBuilds)
+    const seen = new Set<string>()
+    const ordered: Array<{
+      key: string
+      latest: BuildRecord
+      members: BuildRecord[]
+      labels: Map<string, { build: BuildRecord; label: string; isTrunk: boolean; trunkPosition: number }>
+    }> = []
+    for (const b of filteredBuilds) {
+      const k = buildIdentityKey(b)
+      if (seen.has(k)) continue
+      seen.add(k)
+      const members = groups.get(k) ?? [b]
+      const labels = computeDisplayLabels(members)
+      // Find trunk-tip as the parent row.
+      const trunkTip = [...labels.values()]
+        .filter((l) => l.isTrunk)
+        .sort((a, b2) => b2.trunkPosition - a.trunkPosition)[0]
+      const latest = trunkTip?.build ?? members[members.length - 1]!
+      // Children = everything except the trunk-tip; newest seq first
+      const children = members
+        .filter((m) => m !== latest)
+        .sort((a, b2) => (b2.build_seq ?? 0) - (a.build_seq ?? 0))
+      ordered.push({ key: k, latest, members: [latest, ...children], labels })
+    }
+    return ordered
+  }, [filteredBuilds])
+
+  function labelFor(b: BuildRecord, labels: Map<string, { label: string }>): string {
+    if (b.display_label) return b.display_label
+    const key = b.hash_id || `${b.dashboard_name}|${b.version}`
+    return labels.get(key)?.label || `v${b.version}`
+  }
+
   // ── Shared th class ─────────────────────────────────────────────────────────
   const thClass =
     'text-left px-[12px] py-[8px] text-[11px] font-medium text-muted-foreground uppercase tracking-wider cursor-pointer select-none hover:text-foreground transition-colors'
@@ -302,21 +441,49 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
               </tr>
             </thead>
             <tbody>
-              {filteredBuilds.map((build) => (
+              {renderRows.flatMap(({ key, latest, members, labels }) => {
+                const hasChildren = members.length > 1
+                const expanded = expandedGroups.has(key)
+                const children = hasChildren ? members.slice(1) : []
+                const renderRow = (build: BuildRecord, isChild: boolean) => (
                 <tr
-                  key={build.hash_id}
-                  className="border-b border-white/5 last:border-b-0 hover:bg-white/[0.06] transition-colors cursor-pointer"
-                  onClick={() => setSelectedBuild(build)}
+                  key={`${key}::${build.hash_id || build.version}`}
+                  className={[
+                    'border-b border-white/5 last:border-b-0 transition-colors cursor-pointer',
+                    isChild ? 'bg-white/[0.02] hover:bg-white/[0.05]' : 'hover:bg-white/[0.06]',
+                  ].join(' ')}
+                  onClick={() => { setPopupInitialAction(null); setSelectedBuild(build) }}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedBuild(build) }}
-                  aria-label={`View details for ${build.dashboard_name}`}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setPopupInitialAction(null); setSelectedBuild(build) } }}
+                  aria-label={`View details for ${build.dashboard_name} ${labelFor(build, labels)}`}
                 >
                   <td className="px-[12px] py-[10px] text-foreground">
-                    {build.dashboard_name}
+                    <div className="flex items-center gap-[6px]">
+                      {/* Chevron column on parent row (only when group has >1) */}
+                      {!isChild && hasChildren ? (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); toggleGroup(key) }}
+                          className="text-muted-foreground hover:text-foreground transition-colors -ml-[4px] p-[2px] rounded"
+                          aria-label={expanded ? 'Collapse older versions' : 'Expand older versions'}
+                          aria-expanded={expanded}
+                        >
+                          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        </button>
+                      ) : (
+                        <span className={isChild ? 'inline-block w-[16px]' : 'inline-block w-[14px]'} aria-hidden="true" />
+                      )}
+                      {isChild && (
+                        <span className="inline-block w-[12px] border-l border-white/15 self-stretch" aria-hidden="true" />
+                      )}
+                      <span className={isChild ? 'text-muted-foreground' : ''}>
+                        {build.dashboard_name}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
-                    <Badge variant="secondary">v{build.version}</Badge>
+                    <Badge variant="secondary">{labelFor(build, labels)}</Badge>
                   </td>
                   <td className="px-[12px] py-[10px] text-foreground">
                     <Badge variant="outline">{build.theme || 'default'}</Badge>
@@ -340,18 +507,26 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
                   <td className="px-[12px] py-[10px]">
                     <div className="flex items-center gap-[4px]" onClick={(e) => e.stopPropagation()}>
                       {[
-                        { cmd: 'dash:studio:update', icon: RefreshCw, label: 'Update', enabled: true },
-                        { cmd: 'dash:studio:fix', icon: Hammer, label: 'Fix', enabled: true },
-                        { cmd: 'dash:studio:optimize', icon: Wrench, label: 'Optimize', enabled: true },
-                        { cmd: 'dash:studio:review', icon: Eye, label: 'Review', enabled: false },
-                        { cmd: 'dash:studio:deploy', icon: Rocket, label: 'Deploy', enabled: false },
-                      ].map(({ cmd, icon: Icon, label, enabled }) => (
+                        { cmd: 'dash:studio:update', icon: RefreshCw, label: 'Update', enabled: true, popupAction: 'update' as const },
+                        { cmd: 'dash:studio:fix', icon: Hammer, label: 'Fix', enabled: true, popupAction: 'fix' as const },
+                        { cmd: 'dash:studio:optimize', icon: Wrench, label: 'Optimize', enabled: true, popupAction: null },
+                        { cmd: 'dash:studio:review', icon: Eye, label: 'Review', enabled: false, popupAction: null },
+                        { cmd: 'dash:studio:deploy', icon: Rocket, label: 'Deploy', enabled: false, popupAction: null },
+                      ].map(({ cmd, icon: Icon, label, enabled, popupAction }) => (
                         <button
                           key={cmd}
                           type="button"
                           title={enabled ? label : `${label} (coming soon)`}
                           disabled={!enabled}
-                          onClick={() => enabled && onAction?.(cmd, build.file_path)}
+                          onClick={() => {
+                            if (!enabled) return
+                            if (popupAction) {
+                              setPopupInitialAction(popupAction)
+                              setSelectedBuild(build)
+                            } else {
+                              onAction?.(cmd, build.file_path)
+                            }
+                          }}
                           className={[
                             'p-[4px] rounded transition-colors',
                             enabled
@@ -362,6 +537,92 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
                           <Icon size={14} />
                         </button>
                       ))}
+                      {/* Fork — only on parent (latest) row, never on children */}
+                      {build.hash_id && !isChild && (
+                        <button
+                          type="button"
+                          title="Fork to a new dashboard (clean v1, original untouched)"
+                          disabled={forkingHash === build.hash_id}
+                          onClick={() => handleFork(build)}
+                          className={[
+                            'p-[4px] rounded transition-colors',
+                            forkingHash === build.hash_id
+                              ? 'text-accent animate-pulse'
+                              : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
+                          ].join(' ')}
+                        >
+                          <GitFork size={14} />
+                        </button>
+                      )}
+                      {/* Copy source (single button → JSON / XML popover) */}
+                      {build.hash_id && (
+                        <div className="relative">
+                          <button
+                            type="button"
+                            title="Copy source"
+                            onClick={() => setCopyMenuFor(copyMenuFor === build.hash_id ? null : (build.hash_id ?? null))}
+                            className="p-[4px] rounded transition-colors text-muted-foreground hover:text-foreground hover:bg-white/[0.08]"
+                          >
+                            {copied?.hash === build.hash_id
+                              ? <Check size={14} className="text-emerald-400" />
+                              : <FileCode size={14} />}
+                          </button>
+                          {copyMenuFor === build.hash_id && (
+                            <>
+                              <div
+                                className="fixed inset-0 z-30"
+                                onClick={() => setCopyMenuFor(null)}
+                                aria-hidden="true"
+                              />
+                              <div className="absolute z-40 top-[calc(100%+2px)] right-0 min-w-[100px] rounded-md border border-border bg-[#0B1520] shadow-lg overflow-hidden">
+                                {(['json', 'xml'] as const).map((fmt) => (
+                                  <button
+                                    key={fmt}
+                                    type="button"
+                                    onClick={() => { setCopyMenuFor(null); handleCopySource(build, fmt) }}
+                                    className="block w-full text-left px-[12px] py-[6px] text-[12px] text-foreground hover:bg-white/[0.08] transition-colors"
+                                  >
+                                    {fmt.toUpperCase()}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {/* Screenshot buttons — Playwright (server) vs Selfie (browser) */}
+                      {build.hash_id && (
+                        <>
+                          <button
+                            type="button"
+                            title="Screenshot via Playwright (server-side)"
+                            disabled={shotInFlight?.hash === build.hash_id}
+                            onClick={() => runScreenshot(build, 'playwright')}
+                            className={[
+                              'p-[4px] rounded transition-colors',
+                              shotInFlight?.hash === build.hash_id && shotInFlight.method === 'playwright'
+                                ? 'text-accent animate-pulse'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
+                            ].join(' ')}
+                          >
+                            <Camera size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            title="Screenshot via browser selfie (html-to-image)"
+                            disabled={shotInFlight?.hash === build.hash_id}
+                            onClick={() => runScreenshot(build, 'selfie')}
+                            className={[
+                              'p-[4px] rounded transition-colors',
+                              shotInFlight?.hash === build.hash_id && shotInFlight.method === 'selfie'
+                                ? 'text-accent animate-pulse'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
+                            ].join(' ')}
+                          >
+                            <Aperture size={14} />
+                          </button>
+                        </>
+                      )}
                       {/* LIFE-09 soft-delete — shown when row has a hash_id (ninja-owned). */}
                       {build.hash_id && (
                         <button
@@ -383,7 +644,11 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
                     </div>
                   </td>
                 </tr>
-              ))}
+                )
+                const rows: React.ReactNode[] = [renderRow(latest, false)]
+                if (expanded) for (const c of children) rows.push(renderRow(c, true))
+                return rows
+              })}
             </tbody>
           </table>
         </div>
@@ -393,7 +658,10 @@ export function BuildsSection({ onAction }: BuildsSectionProps) {
       {selectedBuild && (
         <BuildDetailPopup
           build={selectedBuild}
-          onClose={() => setSelectedBuild(null)}
+          builds={builds}
+          initialAction={popupInitialAction}
+          onRunAction={onDirectRun}
+          onClose={() => { setSelectedBuild(null); setPopupInitialAction(null) }}
         />
       )}
     </div>

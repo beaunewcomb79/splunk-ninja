@@ -76,10 +76,8 @@ export interface RunHistoryItem {
 const INITIAL_STEPS: StepState[] = [
   { name: 'Builder', status: 'idle' },
   { name: 'Optimizer', status: 'idle' },
-  { name: 'Viz Tuner', status: 'idle' },
   { name: 'Theme Builder', status: 'idle' },
   { name: 'Validator', status: 'idle' },
-  { name: 'Deploy', status: 'idle' },
 ]
 
 export interface WorkflowState {
@@ -104,6 +102,11 @@ export interface WorkflowState {
   buildUsage: UsageStats | null
   finalPrompt: string | null
   buildListVersion: number
+
+  // Completion screenshot popup — set after a successful build/update/fix to
+  // trigger a "Dashboard Complete" modal with a freshly-captured selfie.
+  completionScreenshot: { hashId: string; splunkUrl: string; dashboardName: string } | null
+  setCompletionScreenshot: (s: { hashId: string; splunkUrl: string; dashboardName: string } | null) => void
 
   // Run history
   runHistory: RunHistoryItem[]
@@ -166,6 +169,8 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
   buildUsage: null,
   finalPrompt: null,
   buildListVersion: 0,
+  completionScreenshot: null,
+  setCompletionScreenshot: (s) => set({ completionScreenshot: s }),
 
   // Run history
   runHistory: [],
@@ -276,7 +281,6 @@ export const useWorkflowStore = create<WorkflowState>((set) => ({
       deployUrl: deployUrl ?? state.deployUrl,
       phase: 'complete',
       sessionId: null,
-      buildListVersion: state.buildListVersion + 1,
     })),
 
   failSession: (error) =>

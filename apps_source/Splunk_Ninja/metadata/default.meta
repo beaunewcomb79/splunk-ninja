@@ -1,20 +1,20 @@
 []
-access = read : [ * ], write : [ admin ]
+access = read : [ * ], write : [ * ]
 export = none
 
 [alert_actions/ninja_ml_gateway]
-access = read : [ * ], write : [ admin ]
+access = read : [ * ], write : [ * ]
 export = none
 
 [views]
-access = read : [ * ], write : [ admin ]
+access = read : [ * ], write : [ * ]
 export = none
 
 [views/setup]
 access = read : [ admin ], write : [ admin ]
 
 [collections]
-access = read : [ * ], write : [ admin ]
+access = read : [ * ], write : [ * ]
 export = none
 
 [transforms]

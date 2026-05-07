@@ -697,18 +697,44 @@ index=main host=$host_tok|s$ sourcetype=$st_tok|s$
 | timechart span=1h count
 ```
 
+**CRITICAL — `|s$` already wraps the value in double quotes. Do NOT add literal surrounding quotes.**
+
+| Correct | Wrong | What goes wrong |
+|---------|-------|-----------------|
+| `host=$tok|s$` | `host="$tok|s$"` | Resolves to `host=""value""` — Splunk parses as empty match + stray token. Returns 0 results even though the data exists. |
+
+This is a silent failure mode — the dashboard renders without errors but every panel shows "No results". The bug is especially insidious because the default `*` value triggers it on first load (`""*""` matches nothing).
+
+**CRITICAL — `|s$` AND dropdown `context.value` DSL together produce double-double quotes.** When a token comes from a dropdown that uses the `context.value` DSL pattern (e.g., `>primary | seriesByName("app") | renameSeries("value") | formatByType(formattedConfig)`), the substituted value arrives pre-wrapped in quotes. Adding `|s$` on top wraps it again, producing `app=""foo""` — same silent zero-result failure as the literal-quote case.
+
+| Correct | Wrong | What goes wrong |
+|---------|-------|-----------------|
+| `app=$tok_app$` (DSL-driven dropdown token) | `app=$tok_app|s$` | Resolves to `app=""foo""` — empty match + stray token. Every panel shows "No results" on first load. |
+
+**Rule of thumb:**
+- Token comes from a `context.value` DSL dropdown → use plain `$tok$` (no `|s$`)
+- Token comes from a `text` input, `dropdown` with static `items`, or any source that delivers a raw unquoted string → use `$tok|s$`
+
+When in doubt, test the rendered SPL via MCP — if you see `field=""value""` (double-double quotes) in any panel's resolved query, drop the `|s$`.
+
 ### Token Filtering with "All" Option
 
-When a dropdown includes an "All" (`*`) option, use this `where` clause pattern to make the token act as a passthrough:
+When a dropdown includes an "All" (`*`) option, prefer a `| search` filter — it treats `*` as a wildcard natively:
 
 ```spl
-index=main
-| where (host="$host_tok$" OR "$host_tok$"="*")
-| where (sourcetype="$st_tok$" OR "$st_tok$"="*")
+index=main host=$host_tok|s$ sourcetype=$st_tok|s$
 | stats count by host
 ```
 
-This works because when the user selects "All", `$host_tok$` is `*`, so `"*"="*"` evaluates to true and all rows pass through. When a specific value is selected, only matching rows pass.
+When the user selects "All", `$host_tok$` is `*`, and `host="*"` matches everything. When a specific value is selected, the search filters at the index level (faster than `where`).
+
+**Avoid the legacy `OR "$tok$"="*"` pattern** — `| search field=$tok|s$` does the same thing more concisely and pushes the filter to the index:
+```spl
+# Old/verbose — avoid:
+| where (host="$host_tok$" OR "$host_tok$"="*")
+# Modern:
+| search host=$host_tok|s$
+```
 
 ---
 

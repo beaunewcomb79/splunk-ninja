@@ -116,7 +116,7 @@ class InterviewResponse(BaseModel):
 
 # ── Interview call ────────────────────────────────────────────────────────────
 
-INTERVIEW_MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+INTERVIEW_MODEL = "claude-haiku-4-5-20251001"
 
 
 def _parse_response_json(raw_text: str) -> InterviewResponse:
@@ -178,18 +178,16 @@ async def run_interview_call(body: InterviewRequest) -> InterviewResponse:
         stderr_lines.append(line)
         logger.warning("interview subprocess stderr: %s", line)
 
+    import shutil
+    system_cli = shutil.which("claude")
+
     options = ClaudeAgentOptions(
+        cli_path=system_cli or None,
         system_prompt=INTERVIEW_SYSTEM_PROMPT,
         model=INTERVIEW_MODEL,
         allowed_tools=[],
         max_turns=1,
         permission_mode="bypassPermissions",
-        # Suppress any ANTHROPIC_API_KEY inherited from the gateway process
-        # environment.  The gateway may be started with a pay-per-token API key
-        # set (e.g. from AWS SSM) that is depleted.  The claude CLI subprocess
-        # must fall through to OAuth / Claude Code subscription auth instead.
-        # subprocess_cli.py merges options.env on top of the inherited env, so
-        # setting this key to "" here wins over the parent process value.
         env={"ANTHROPIC_API_KEY": ""},
         stderr=_capture_stderr,
     )

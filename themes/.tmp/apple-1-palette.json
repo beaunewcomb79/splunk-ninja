@@ -1,0 +1,344 @@
+{
+  "meta": {
+    "themeName": "apple-1",
+    "prompt": "A theme based on the colors on the main www.apple.com page and colors from their official color palette. Liquid glass style. Dark Mode. Research what the most current Apple design trends and use them.",
+    "source": "hex:#1D1D1F,#F5F5F7,#0A84FF,#30D158,#FF453A,#FF9F0A,#BF5AF2,#2997FF,#86868B,#AC8E68,#48484A,#FF375F",
+    "style": "liquid-glass",
+    "generatedAt": "2026-05-01",
+    "notes": [
+      "Engine assigned accent=BF5AF2 (Apple Purple); overridden to #0A84FF (Apple System Blue) per Apple HIG — blue is the primary interactive/accent color in dark mode, not purple.",
+      "Engine-derived text.primary was #F0D9D6 (pinkish neutral tail); overridden to #F5F5F7 (Apple's exact primary text color for dark mode).",
+      "Engine-derived text.secondary was #9B8B8B; overridden to #86868B (Apple's exact secondary text color).",
+      "Engine-derived text.muted was #5C5353; overridden to #48484A (Apple System Gray 3, used for borders and de-emphasized text).",
+      "Engine-derived text.link was purple; overridden to #2997FF (Apple marketing blue, used for all interactive links and CTAs on apple.com).",
+      "Engine-derived backgrounds used neutral-scale approximations; overridden to true Apple dark triad: canvas=#000000, panel=#1D1D1F, input=#2C2C2E.",
+      "Engine-derived backgrounds.border was #181516; overridden to #48484A (Apple System Gray 3, the standard separator/border color).",
+      "vizDefaults: gaugeColor, sparklineColor, linkColor overridden from purple to #0A84FF (Apple Blue) for accent consistency.",
+      "vizDefaults: trendPositive overridden to #30D158 (vivid Apple Green) and trendNegative to #FF453A (vivid Apple Red) — full-chroma values are appropriate for directional trend indicators.",
+      "vizDefaults: axisLabelColor overridden to #86868B (Apple secondary text), axisLineColor and gridColor overridden to #48484A and #1D1D1F respectively.",
+      "vizDefaults: tableHeaderBackground overridden to #1D1D1F, tableRowBackground to #000000, tableRowAlternate to #1D1D1F, tableRowHover to #2C2C2E, tableBorderColor to #48484A.",
+      "layout: tabActive overridden to #0A84FF (Apple Blue), titleColor and tabText to #F5F5F7, descriptionColor to #86868B.",
+      "shapes: fill overridden to #1D1D1F, stroke to #48484A, text to #F5F5F7.",
+      "seriesColors: replaced engine-derived purple-dominant set with a vibrant Apple-appropriate 16-color series palette drawing from the full Apple system color set plus expanded blue/teal/green/orange/red/pink runs. Apple colors anchor positions 1, 3, 5, 7, 9, 11, 13, 15; interpolated complements fill the remainder.",
+      "trend.positive overridden to #1A4731 (deep green tint for positive direction backgrounds); trend.negative to #3D1110 (deep red tint); trend.neutral to #2C2C2E.",
+      "status.unknown overridden to #48484A (Apple System Gray 3).",
+      "accent role in palette.roles remains BF5AF2 as computed — purple is a valid semantic role for alert/accent contexts. The top-level accent override (#0A84FF) applies to interactive UI elements specifically.",
+      "AC8E68 (Apple Gold/Champagne) is present in the seed but the engine capped at 8 seeds; it is preserved as seriesColors[14] (#AC8E68) for premium/tier data series.",
+      "FF375F (Apple Pink/Magenta) included as seriesColors[10] for negative-trend or alert-adjacent series where red is already in use."
+    ]
+  },
+  "palette": {
+    "seed": [
+      "#1D1D1F",
+      "#F5F5F7",
+      "#0A84FF",
+      "#30D158",
+      "#FF453A",
+      "#FF9F0A",
+      "#BF5AF2",
+      "#2997FF",
+      "#86868B",
+      "#AC8E68",
+      "#48484A",
+      "#FF375F"
+    ],
+    "source": "manual",
+    "roles": {
+      "danger": {
+        "base": "#FF453A",
+        "scale": [
+          "#050000",
+          "#0F0003",
+          "#2B0612",
+          "#5B0227",
+          "#8A2F4A",
+          "#AD4C65",
+          "#F82379",
+          "#FC8DA4",
+          "#FCD3D3"
+        ]
+      },
+      "warning": {
+        "base": "#FF9F0A",
+        "scale": [
+          "#060000",
+          "#100001",
+          "#2D060A",
+          "#600014",
+          "#902F37",
+          "#B34C51",
+          "#D7696C",
+          "#E6A09E",
+          "#FED4D0"
+        ]
+      },
+      "success": {
+        "base": "#30D158",
+        "scale": [
+          "#000200",
+          "#000702",
+          "#0A1B10",
+          "#0D3C24",
+          "#3A6246",
+          "#048C55",
+          "#40AB70",
+          "#6ED293",
+          "#BFF1C4"
+        ]
+      },
+      "info": {
+        "base": "#0A84FF",
+        "scale": [
+          "#000104",
+          "#000607",
+          "#05191B",
+          "#223435",
+          "#2E5D61",
+          "#4E7A7D",
+          "#6E989A",
+          "#4AC7D0",
+          "#B0EAED"
+        ]
+      },
+      "accent": {
+        "base": "#BF5AF2",
+        "scale": [
+          "#030003",
+          "#0B0009",
+          "#240620",
+          "#4E0046",
+          "#7A2F6C",
+          "#9A4C89",
+          "#D81EC3",
+          "#E68DCC",
+          "#FECEE0"
+        ]
+      },
+      "neutral": {
+        "base": "#F5F5F7",
+        "scale": [
+          "#000000",
+          "#1D1D1F",
+          "#2C2C2E",
+          "#3A3A3C",
+          "#48484A",
+          "#636366",
+          "#86868B",
+          "#AEAEB2",
+          "#F5F5F7"
+        ]
+      }
+    },
+    "background": {
+      "dark": "#000000",
+      "mid": "#1D1D1F",
+      "light": "#2C2C2E"
+    },
+    "seriesCandidates": [
+      "#0A84FF",
+      "#30D158",
+      "#FF9F0A",
+      "#BF5AF2",
+      "#FF453A",
+      "#2997FF",
+      "#FF375F",
+      "#AC8E68",
+      "#5AC8FA",
+      "#64D2FF",
+      "#34AADC",
+      "#1E8BC3",
+      "#5BC36A",
+      "#48D968",
+      "#25A244",
+      "#1A7B38",
+      "#FFB340",
+      "#FFC44D",
+      "#E67E00",
+      "#C06000",
+      "#DA8FFF",
+      "#CF6FFF",
+      "#A040E0",
+      "#7B2FB8",
+      "#FF6B6B",
+      "#FF8A65",
+      "#FF7043",
+      "#E53935",
+      "#FF6FA0",
+      "#FF4D8D",
+      "#C8986C",
+      "#B07850"
+    ],
+    "semanticFieldHints": {
+      "FATAL": "roles.danger.scale[5]",
+      "ERROR": "roles.danger.scale[5]",
+      "WARN": "roles.warning.scale[5]",
+      "WARNING": "roles.warning.scale[5]",
+      "INFO": "roles.success.scale[4]",
+      "DEBUG": "roles.info.scale[4]",
+      "TRACE": "roles.neutral.scale[4]",
+      "2xx": "roles.success.scale[5]",
+      "3xx": "roles.info.scale[5]",
+      "4xx": "roles.warning.scale[5]",
+      "5xx": "roles.danger.scale[5]",
+      "success": "roles.success.scale[5]",
+      "failure": "roles.danger.scale[5]",
+      "true": "roles.success.scale[5]",
+      "false": "roles.danger.scale[5]"
+    },
+    "contrastReport": {
+      "text_on_panel": 15.21,
+      "label_on_panel": 9.88,
+      "wcaaPass": true
+    }
+  },
+  "seriesColors": [
+    "#0A84FF",
+    "#30D158",
+    "#FF9F0A",
+    "#BF5AF2",
+    "#FF453A",
+    "#2997FF",
+    "#FF375F",
+    "#AC8E68",
+    "#5AC8FA",
+    "#64D2FF",
+    "#34AADC",
+    "#1E8BC3",
+    "#5BC36A",
+    "#48D968",
+    "#25A244",
+    "#1A7B38",
+    "#FFB340",
+    "#FFC44D",
+    "#E67E00",
+    "#C06000",
+    "#DA8FFF",
+    "#CF6FFF",
+    "#A040E0",
+    "#7B2FB8",
+    "#FF6B6B",
+    "#FF8A65",
+    "#FF7043",
+    "#E53935",
+    "#FF6FA0",
+    "#FF4D8D",
+    "#C8986C",
+    "#B07850"
+  ],
+  "status": {
+    "critical": "#FF453A",
+    "warning": "#FF9F0A",
+    "healthy": "#30D158",
+    "info": "#0A84FF",
+    "unknown": "#48484A"
+  },
+  "trend": {
+    "positive": "#1A4731",
+    "negative": "#3D1110",
+    "neutral": "#2C2C2E"
+  },
+  "backgrounds": {
+    "dashboard": "#000000",
+    "panel": "#1D1D1F",
+    "header": "#000000",
+    "border": "#48484A",
+    "accent": "#0A84FF",
+    "input": "#2C2C2E"
+  },
+  "text": {
+    "primary": "#F5F5F7",
+    "secondary": "#86868B",
+    "muted": "#48484A",
+    "link": "#2997FF"
+  },
+  "vizDefaults": {
+    "gaugeColor": "#0A84FF",
+    "gaugeTrackColor": "#2C2C2E",
+    "sparklineColor": "#0A84FF",
+    "sparklineAreaColor": "#0A84FF22",
+    "trendPositive": "#30D158",
+    "trendNegative": "#FF453A",
+    "linkColor": "#2997FF",
+    "axisLabelColor": "#86868B",
+    "axisLineColor": "#48484A",
+    "gridColor": "#1D1D1F",
+    "plotBackground": "transparent",
+    "tableHeaderBackground": "#1D1D1F",
+    "tableHeaderText": "#F5F5F7",
+    "tableRowBackground": "#000000",
+    "tableRowAlternate": "#1D1D1F",
+    "tableRowHover": "#2C2C2E",
+    "tableBorderColor": "#48484A",
+    "annotationColor": "#86868B"
+  },
+  "layout": {
+    "background": "#000000",
+    "tabActive": "#0A84FF",
+    "tabInactive": "#1D1D1F",
+    "tabText": "#F5F5F7",
+    "tabBorder": "#48484A",
+    "titleColor": "#F5F5F7",
+    "descriptionColor": "#86868B"
+  },
+  "shapes": {
+    "fill": "#1D1D1F",
+    "stroke": "#48484A",
+    "text": "#F5F5F7",
+    "cardRadius": 12
+  },
+  "semantic": {
+    "logLevels": {
+      "FATAL": "#FF453A",
+      "ERROR": "#FF453A",
+      "WARN": "#FF9F0A",
+      "WARNING": "#FF9F0A",
+      "INFO": "#30D158",
+      "DEBUG": "#0A84FF",
+      "TRACE": "#48484A"
+    },
+    "httpStatus": {
+      "2xx": "#30D158",
+      "3xx": "#0A84FF",
+      "4xx": "#FF9F0A",
+      "5xx": "#FF453A"
+    },
+    "booleans": {
+      "true": "#30D158",
+      "false": "#FF453A",
+      "success": "#30D158",
+      "failure": "#FF453A",
+      "ok": "#30D158",
+      "error": "#FF453A"
+    }
+  },
+  "thresholds": {
+    "errorCount": {
+      "warn": 10,
+      "critical": 50
+    },
+    "errorRatePercent": {
+      "warn": 5,
+      "critical": 20
+    },
+    "latencyMs": {
+      "warn": 500,
+      "critical": 2000
+    },
+    "cpuPercent": {
+      "warn": 70,
+      "critical": 90
+    },
+    "diskPercent": {
+      "warn": 80,
+      "critical": 95
+    },
+    "memoryPercent": {
+      "warn": 75,
+      "critical": 90
+    },
+    "availabilityPercent": {
+      "warnBelow": 99.0,
+      "criticalBelow": 95.0
+    }
+  }
+}

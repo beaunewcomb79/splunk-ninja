@@ -31,6 +31,15 @@ const AGENT_ICONS: Record<string, LucideIcon> = {
 
 const PIPELINE_ORDER = ['Builder', 'Optimizer', 'Viz Tuner', 'Theme Builder', 'Validator', 'Deploy']
 
+const AGENT_COLORS: Record<string, string> = {
+  'Builder':       'text-blue-400',
+  'Optimizer':     'text-amber-400',
+  'Theme Builder': 'text-purple-400',
+  'Validator':     'text-emerald-400',
+  'Deploy':        'text-cyan-400',
+  'Viz Tuner':     'text-orange-400',
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatTime(ts: number): string {
@@ -49,6 +58,7 @@ interface AgentSectionProps {
 function AgentSection({ agentName, entries, status, defaultOpen = false }: AgentSectionProps) {
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen)
   const Icon = AGENT_ICONS[agentName] ?? Hammer
+  const nameColor = AGENT_COLORS[agentName] ?? 'text-foreground'
 
   return (
     <div>
@@ -60,10 +70,10 @@ function AgentSection({ agentName, entries, status, defaultOpen = false }: Agent
         aria-expanded={isOpen}
       >
         {/* Agent icon */}
-        <Icon size={16} className="text-muted-foreground shrink-0" />
+        <Icon size={16} className={`${nameColor} shrink-0`} />
 
         {/* Agent name */}
-        <span className="text-[14px] font-semibold text-foreground">{agentName}</span>
+        <span className={`text-[14px] font-semibold ${nameColor}`}>{agentName}</span>
 
         {/* Status indicator */}
         {status === 'running' && (
@@ -196,10 +206,9 @@ export function AuditLog({ dimmed = false }: AuditLogProps) {
         {activeAgents.length === 0 ? (
           <p className="text-[13px] text-muted-foreground">No agent activity recorded yet.</p>
         ) : (
-          activeAgents.map((agentName, idx) => {
+          activeAgents.map((agentName) => {
             const stepMatch = steps.find((s) => s.name === agentName)
             const status: StepStatus = stepMatch?.status ?? 'idle'
-            const isLast = idx === activeAgents.length - 1
 
             return (
               <AgentSection
@@ -207,7 +216,7 @@ export function AuditLog({ dimmed = false }: AuditLogProps) {
                 agentName={agentName}
                 entries={agentLogs[agentName]}
                 status={status}
-                defaultOpen={isLast}
+                defaultOpen={true}
               />
             )
           })

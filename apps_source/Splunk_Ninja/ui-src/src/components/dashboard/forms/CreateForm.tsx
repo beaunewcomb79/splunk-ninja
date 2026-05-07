@@ -51,6 +51,7 @@ export function CreateForm({ command, onBack, onRun }: SmartFormProps) {
     let result = prompt.trim()
     if (selectedProject) result += ` --project ${selectedProject}`
     if (selectedTheme) result += ` --theme ${selectedTheme}`
+    result += ' --skip-planning'
     return result
   }
 

@@ -5,6 +5,10 @@ Fix a Splunk Dashboard Studio dashboard: $ARGUMENTS
 Extract from the arguments:
 - **Problem description** (required): What's wrong — error messages, broken panels, visual issues, etc.
 - **File path** (optional): Path to the dashboard JSON file. If not provided, look for recently modified dashboards in `projects/**/dashboards/*.json`.
+- **`--project <name>`** (optional): Splunk Ninja project context (the `projects/<name>/` directory). If a file path is provided, this is normally redundant.
+- **`--build-seq <N>`** (REQUIRED for UI-driven runs): Monotonic build sequence integer the agent must use for the output filename (`--b<N>--`). The UI allocates this from the existing builds for this dashboard's identity. If absent (CLI direct invocation), default to max-existing-seq + 1 by globbing `projects/<APP>/dashboards/<name>--<theme>--b*--*.{json,xml}`.
+- **`--parent-seq <N>`** (optional, defaults to source's seq): The build_seq this output descends from. Recorded in KV by the UI; the agent does not need to use it directly — pass through the args verbatim (the SSE save path picks it up).
+- **`--target-label <X>`** (optional): Human display label for the new build (e.g. `v3`, `v1.1`). Used by the UI for display only — the filename always uses `--b<seq>--`. Not needed by the agent for filesystem work.
 
 If no problem description is provided, ask the user what's wrong.
 
@@ -29,6 +33,30 @@ App context (for redeployment) is always derived from the file path.
 ### Step 1: Find the Dashboard
 
 Per App Resolution above — identify the file and read it completely.
+
+### Step 1b: Compute Output Build Seq (CRITICAL)
+
+A fix produces a **new build** — the source files and the deployed Splunk view must remain untouched so the user can compare and roll back.
+
+Parse the source filename, which uses one of two formats:
+- Lineage v2 (current): `<name>--<theme>--b<SRC_SEQ>[--<hash>].(json|xml)`
+- Legacy:               `<name>--<theme>--v<N>[--<hash>].(json|xml)`
+
+**Determining the output build seq `<NEW_SEQ>`**:
+
+1. If `--build-seq <N>` is in the arguments, use it verbatim. The UI always passes this.
+2. Otherwise (CLI invocation), glob `projects/<APP>/dashboards/<name>--<theme>--b*--<hash>.{json,xml}`, parse each `<seq>` as an integer, and set `<NEW_SEQ> = max(seqs) + 1`. If no `--b*--` files exist (legacy directory), set `<NEW_SEQ> = 2` (assume the legacy file is the implicit `b1`).
+
+Define the output paths up-front:
+- Source JSON: `projects/<APP>/dashboards/<name>--<theme>--b<SRC_SEQ>[--<hash>].json` (read-only — DO NOT modify)
+- Output JSON: `projects/<APP>/dashboards/<name>--<theme>--b<NEW_SEQ>[--<hash>].json`
+- Output XML:  `projects/<APP>/dashboards/<name>--<theme>--b<NEW_SEQ>[--<hash>].xml`
+- Output view name (Splunk): `<name>--<theme>--b<NEW_SEQ>[--<hash>]`
+
+State the bump explicitly to the user before proceeding:
+`Fixing b<SRC_SEQ> → producing b<NEW_SEQ> at <output_json_path>`
+
+The display label (`v3`, `v1.1`, etc.) is computed by the UI from the lineage tree and stored in KV by the SSE save path; the agent does not need to compute or set it.
 
 ### Step 2: Understand the Problem
 
@@ -67,17 +95,25 @@ Present this diagnosis to the user before proceeding with the fix.
 
 ### Step 4: Apply the Fix
 
-Edit the dashboard JSON to fix the issue. Be surgical — change only what's needed to fix the problem. Do not refactor or "improve" unrelated parts of the dashboard.
+Read the **source** JSON (b{SRC_SEQ}), apply surgical edits in memory, and **write the result to the b{NEW_SEQ} output path** computed in Step 1b. Be surgical — change only what's needed to fix the problem. Do not refactor or "improve" unrelated parts of the dashboard.
 
-After editing the JSON, rebuild the XML envelope:
+DO NOT overwrite the source file. The source b{SRC_SEQ} `.json` and `.xml` must remain on disk untouched so the user can compare and roll back.
+
+Build the XML envelope from the in-memory fixed JSON and write it to the b{NEW_SEQ} XML path:
 ```python
 python3 -c "
 import json
-with open('<filepath>') as f:
+SRC = '<source_b{SRC_SEQ}_json_path>'
+OUT_JSON = '<output_b{NEW_SEQ}_json_path>'
+OUT_XML  = '<output_b{NEW_SEQ}_xml_path>'
+with open(SRC) as f:
     dashboard = json.load(f)
+# <APPLY FIX EDITS to `dashboard` dict here>
 title = dashboard.get('title', '<dashboard_name>')
 desc = dashboard.get('description', '')
 json_str = json.dumps(dashboard, indent=4)
+with open(OUT_JSON, 'w') as f:
+    f.write(json_str)
 xml = '''<dashboard version=\"2\" theme=\"dark\">
     <label>{}</label>
     <description>{}</description>
@@ -85,40 +121,24 @@ xml = '''<dashboard version=\"2\" theme=\"dark\">
 {}
     ]]></definition>
 </dashboard>'''.format(title, desc, json_str)
-xml_path = '<filepath>'.replace('.json', '.xml')
-with open(xml_path, 'w') as f:
+with open(OUT_XML, 'w') as f:
     f.write(xml)
-print('XML rebuilt')
+print(f'Wrote {OUT_JSON} and {OUT_XML}')
 "
 ```
 
+After this step, both the source b{SRC_SEQ} and the new b{NEW_SEQ} files coexist on disk.
+
 ### Step 5: Validate
 
-Run the validator to confirm the fix didn't introduce new issues:
+Run the validator against the **b{NEW_SEQ} output JSON** to confirm the fix didn't introduce new issues:
 ```bash
-python3 scripts/validate-dashboard.py <filepath>
+python3 scripts/validate-dashboard.py <output_b{NEW_SEQ}_json_path>
 ```
 
-If validation fails, fix the new errors and re-validate until clean.
+If validation fails, edit the b{NEW_SEQ} file (NOT the source) and re-validate until clean.
 
-### Step 6: Redeploy
-
-If the dashboard was previously deployed (check if the XML exists in `/opt/splunk/etc/apps/<app>/local/data/ui/views/`), redeploy it:
-
-```bash
-sudo cp <xml_filepath> /opt/splunk/etc/apps/<app>/local/data/ui/views/<dashboard_name>.xml
-sudo chmod g+r /opt/splunk/etc/apps/<app>/local/data/ui/views/<dashboard_name>.xml
-```
-
-Then reload views (no restart needed — dashboard changes are reloadable):
-```bash
-curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
-  https://localhost:8089/servicesNS/nobody/<app>/data/ui/views/_reload -X POST
-```
-
-Only use a full restart (`sudo /opt/splunk/bin/splunk restart`) if the reload doesn't pick up the changes, or if the fix involved non-reloadable configs (see "Configuration Reload vs Restart" in CLAUDE.md).
-
-### Step 7: Document the Lesson
+### Step 6: Document the Lesson
 
 This is the most important step. Every fix is a lesson for the Dashboard Builder agent.
 
@@ -141,11 +161,13 @@ This is the most important step. Every fix is a lesson for the Dashboard Builder
 
 **If the pattern is already documented**, note that it was encountered again — this means the builder agent isn't following the guidance and the documentation may need to be made more prominent (e.g., moved to a "CRITICAL" callout or added to the checklist).
 
-### Step 8: Present Results
+### Step 7: Present Results
 
 Show the user:
 - **Root cause**: What was wrong and why
 - **Fix applied**: What was changed (be specific — show the before/after SPL or JSON diff)
+- **Output files**: New b{NEW_SEQ} JSON and XML paths
 - **Validation**: Pass/fail result
-- **Redeployed**: Yes/no, with URL if applicable
 - **Lesson captured**: What was added to the documentation to prevent recurrence
+
+Deployment is a separate manual step — do not attempt to copy files into `/opt/splunk/etc/apps/...` or call any Splunk reload/restart endpoint from this command.

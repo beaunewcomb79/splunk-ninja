@@ -65,3 +65,6 @@ projects/*
 
 # Codex CLI local marker
 .codex
+agent-gateway/.venv/
+screenshots/
+agent-gateway/src/ninja_ml.egg-info/

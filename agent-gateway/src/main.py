@@ -23,6 +23,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
 from src.ui.router import ui_router
+from src.ui.screenshots import screenshots_router
 from src.ui.session import WorkflowSessionManager
 from src.ui.introspect import load_commands, load_agents
 from src.agents.data_quality import create_data_quality_agent
@@ -44,6 +45,16 @@ logger = logging.getLogger("ninja.main")
 # Application lifespan (startup / shutdown)
 # ------------------------------------------------------------------
 
+class _HealthLogFilter(logging.Filter):
+    """Suppress noisy /ui/health and /health access log lines."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        if "/ui/health" in msg or "GET /health" in msg:
+            return False
+        return True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialise shared resources on startup; tear down on shutdown."""
@@ -54,6 +65,9 @@ async def lifespan(app: FastAPI):
         level=getattr(logging, settings.gateway.log_level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+
+    # Suppress health-check spam from uvicorn access log
+    logging.getLogger("uvicorn.access").addFilter(_HealthLogFilter())
 
     # Add HEC logging handler — gateway ops go to Splunk alongside stdout
     hec_handler = HECLoggingHandler(settings.splunk)
@@ -228,6 +242,7 @@ app.add_middleware(
 )
 app.add_middleware(PayloadSizeLimitMiddleware)
 app.include_router(ui_router)
+app.include_router(screenshots_router)
 
 
 # ------------------------------------------------------------------

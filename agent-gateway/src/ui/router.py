@@ -199,6 +199,15 @@ class CreateProjectRequest(BaseModel):
     name: str
 
 
+class MaterializeRequest(BaseModel):
+    """Body for POST /ui/builds/materialize — write JSON/XML to disk."""
+
+    project: str       # ninja project under projects/
+    view_stem: str     # filename stem, e.g. "my-dash--imported--b1--abc12345"
+    json: str = ""     # JSON definition (pretty or compact); written as <stem>.json
+    xml: str = ""      # full XML envelope; written as <stem>.xml
+
+
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 @ui_router.get("/health")
@@ -631,3 +640,45 @@ async def interview(body: InterviewRequest) -> InterviewResponse:
     cap of 4 questions (INT-03).
     """
     return await run_interview_call(body)
+
+
+@ui_router.post("/builds/materialize", dependencies=[Depends(_verify_ui_token)])
+async def materialize_build(body: MaterializeRequest, request: Request) -> dict:
+    """Write a build's JSON and/or XML to ``projects/<project>/dashboards/``.
+
+    Used by client-side flows that create a deployed Splunk view but don't
+    have a way to persist the source files on the gateway disk (fork,
+    raw import). Path-traversal-safe: project name is regex-validated and
+    the resolved target must live under <project_root>/projects/.
+    """
+    import pathlib
+    import re as _re
+
+    if not _re.fullmatch(r"^[a-z][a-z0-9-]{0,99}$", body.project):
+        raise HTTPException(status_code=400, detail=f"invalid project name: {body.project!r}")
+    if not _re.fullmatch(r"^[a-zA-Z0-9_.-]{1,200}$", body.view_stem):
+        raise HTTPException(status_code=400, detail=f"invalid view_stem: {body.view_stem!r}")
+    if not body.json and not body.xml:
+        raise HTTPException(status_code=400, detail="provide at least one of json or xml")
+
+    manager: WorkflowSessionManager = request.app.state.session_manager
+    project_root = pathlib.Path(manager._project_root).resolve()
+    projects_root = (project_root / "projects").resolve()
+    target_dir = (projects_root / body.project / "dashboards").resolve()
+
+    if not target_dir.is_relative_to(projects_root):
+        raise HTTPException(status_code=400, detail="path escapes projects root")
+
+    target_dir.mkdir(parents=True, exist_ok=True, mode=0o775)
+
+    written: list[str] = []
+    if body.json:
+        json_path = target_dir / f"{body.view_stem}.json"
+        json_path.write_text(body.json, encoding="utf-8")
+        written.append(str(json_path.relative_to(project_root)))
+    if body.xml:
+        xml_path = target_dir / f"{body.view_stem}.xml"
+        xml_path.write_text(body.xml, encoding="utf-8")
+        written.append(str(xml_path.relative_to(project_root)))
+
+    return {"status": "ok", "written": written}

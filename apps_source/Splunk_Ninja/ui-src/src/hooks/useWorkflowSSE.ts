@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useSSEStream, type SSEEvent } from '@/hooks/useSSEStream'
 import { saveRunHistory, saveBuildRecordWithGuard, parseDashboardPath, deployDashboardXML } from '@/lib/splunk'
@@ -127,7 +127,16 @@ export function useWorkflowSSE(
     completeSession,
     failSession,
     bumpBuildListVersion,
+    setCompletionScreenshot,
   } = useWorkflowStore()
+
+  // Capture file_path from build_output events as fallback for the complete
+  // handler. The agent's ResultMessage.result text may not always contain the
+  // .json path that the complete handler needs to save a build record.
+  const lastBuildOutputPathRef = useRef<string | null>(null)
+
+  // Clear stale path when a new session starts
+  useEffect(() => { lastBuildOutputPathRef.current = null }, [sessionId])
 
   const handleSSEEvent = useCallback(
     (event: SSEEvent) => {
@@ -272,6 +281,11 @@ export function useWorkflowSSE(
           const viewNameFromEvent = buildEvent.view_name as string | undefined
           const appFromEvent = (buildEvent.app as string) || 'Splunk_Ninja'
 
+          // Capture file_path for fallback in complete handler (BLD-08)
+          if (buildEvent.file_path) {
+            lastBuildOutputPathRef.current = buildEvent.file_path as string
+          }
+
           if (xmlContent && viewNameFromEvent) {
             const time = new Date().toLocaleTimeString('en-US', { hour12: false })
             appendLogLine(`[${time}] [Deploy] Deploying ${viewNameFromEvent} to Splunk...`)
@@ -306,11 +320,15 @@ export function useWorkflowSSE(
 
           const usage = (event as unknown as Record<string, unknown>).usage as UsageStats | undefined
           const outputFiles = event.output_files ?? []
+          // BLD-08: Fall back to deriving .json from .xml, or from build_output event
           const jsonFile = outputFiles.find((f) => f.endsWith('.json'))
+            ?? outputFiles.find((f) => f.endsWith('.xml'))?.replace(/\.xml$/, '.json')
+            ?? lastBuildOutputPathRef.current?.replace(/\.xml$/, '.json')
+            ?? null
+
           const deployUrl = jsonFile
             ? `/en-US/app/Splunk_Ninja/${parseDashboardPath(jsonFile).viewName}`
             : null
-          completeSession(outputFiles, usage ?? null, argumentInput, deployUrl)
           if (event.step) updateStep(event.step, 'complete')
           saveRunHistory({
             session_id: storeSessionId ?? '',
@@ -321,38 +339,83 @@ export function useWorkflowSSE(
             duration_ms: sessionStartedAt ? Date.now() - sessionStartedAt : null,
             output_files: outputFiles,
           }).catch(() => {})
-          // BLD-06: Auto-save build metadata to KV Store directly
-          // LIFE-01/LIFE-02: saveBuildRecordWithGuard preserves created_at on rebuild
-          // and bumps updated_at on every write. Do NOT try to detect rebuild vs
-          // first-build here — the guard function is the single authority.
+          // BLD-06: Save build record to KV Store BEFORE completing the session.
+          // completeSession sets phase='complete' which triggers the grid transition
+          // and BuildsSection fetch — the record must exist in KV Store by then.
           {
+            const afterSave = () => {
+              completeSession(outputFiles, usage ?? null, argumentInput, deployUrl)
+              bumpBuildListVersion()
+              // Trigger the "Dashboard Complete" selfie modal. We always use
+              // Splunk_Ninja for ninja-built dashboards; deployUrl is the most
+              // accurate viewer URL when we have one, otherwise fall back to
+              // the conventional /en-US/app/Splunk_Ninja/<viewName>.
+              if (jsonFile) {
+                const parsed = parseDashboardPath(jsonFile)
+                const identityHash = parsed.hash || parsed.viewName.slice(0, 8)
+                const keyVersionPart = parsed.buildSeq != null ? `b${parsed.buildSeq}` : `v${parsed.version}`
+                const splunkUrl = deployUrl || `/en-US/app/Splunk_Ninja/${parsed.viewName}`
+                setCompletionScreenshot({
+                  hashId: `${identityHash}-${keyVersionPart}`,
+                  splunkUrl,
+                  dashboardName: parsed.dashboardName,
+                })
+              }
+            }
             if (jsonFile) {
               const parsed = parseDashboardPath(jsonFile)
               const nowIso = new Date().toISOString()
+              // Lineage v2 metadata. Prefer the `--b<seq>` parsed from the
+              // filename (the agent's source of truth); fall back to the
+              // `--build-seq` arg the popup sent. Same for parent_seq and
+              // display_label (passed as --parent-seq / --target-label).
+              const argMatch = (re: RegExp): string | null => {
+                const m = (argumentInput || '').match(re)
+                return m?.[1] ?? null
+              }
+              const buildSeq = parsed.buildSeq
+                ?? (argMatch(/--build-seq\s+(\d+)/) ? parseInt(argMatch(/--build-seq\s+(\d+)/)!, 10) : null)
+              const parentSeqRaw = argMatch(/--parent-seq\s+(\d+)/)
+              const parentSeq = parentSeqRaw == null ? null : parseInt(parentSeqRaw, 10)
+              const displayLabel =
+                argMatch(/--target-label\s+(\S+)/) ||
+                (buildSeq != null ? `v${buildSeq}` : `v${parsed.version}`)
+              const identityHash = parsed.hash || parsed.viewName.slice(0, 8)
+              // Per-version KV row: `_key = <hash>-b<seq>` when seq known,
+              // else legacy `<hash>-v<version>` for back-compat.
+              const keyVersionPart = buildSeq != null ? `b${buildSeq}` : `v${parsed.version}`
               saveBuildRecordWithGuard({
-                hash_id: parsed.hash || parsed.viewName.slice(0, 8),
+                hash_id: `${identityHash}-${keyVersionPart}`,
                 dashboard_name: parsed.dashboardName,
                 version: parsed.version,
+                build_seq: buildSeq ?? undefined,
+                parent_seq: parentSeq,
+                identity_hash: identityHash,
+                display_label: displayLabel,
                 theme: parsed.theme,
                 timestamp: nowIso,
-                created_at: nowIso,                       // LIFE-01 — guard preserves earliest on UPDATE
-                updated_at: nowIso,                       // LIFE-02 — guard bumps on every write
-                project: parsed.project,                  // Ninja project (e.g. "Ninja_Lab")
+                created_at: nowIso,
+                updated_at: nowIso,
+                project: parsed.project,
                 prompt_summary: argumentInput.slice(0, 200),
-                final_prompt: argumentInput,               // NEW UX-04: full prompt text
+                final_prompt: argumentInput,
                 file_path: jsonFile,
-                splunk_app_target: 'Splunk_Ninja',         // Splunk app deployment target (fixed)
+                splunk_app_target: parsed.project || 'Splunk_Ninja',
+                view_name: parsed.viewName,
                 input_tokens: (usage?.input_tokens as number) ?? undefined,
                 output_tokens: (usage?.output_tokens as number) ?? undefined,
                 cost_usd: (usage?.cost_usd as number) ?? undefined,
                 duration_ms: (usage?.duration_ms as number) ?? undefined,
                 model: (usage?.model as string) ?? undefined,
-              }).catch((err) => {
-                // D-11: Log hash collision errors but don't disrupt completion UX
-                if (err instanceof Error && err.message.includes('collision')) {
-                  console.error('Build record save: hash collision detected', err.message)
-                }
               })
+                .catch((err) => {
+                  if (err instanceof Error && err.message.includes('collision')) {
+                    console.error('Build record save: hash collision detected', err.message)
+                  }
+                })
+                .finally(afterSave)
+            } else {
+              afterSave()
             }
           }
           break

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, PlusCircle, Download } from 'lucide-react'
+import { ArrowLeft, PlusCircle, Download, Zap, Upload } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import { useInterviewStore } from '@/stores/interviewStore'
@@ -10,9 +10,11 @@ import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
 import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { ImportDashboardModal } from '@/components/dashboard/ImportDashboardModal'
+import { ImportSourceModal } from '@/components/dashboard/ImportSourceModal'
+import { DashboardCompleteModal } from '@/components/dashboard/DashboardCompleteModal'
 import { getCommandForm } from '@/components/dashboard/forms'
-// LogPanel moved to LogsView — agent log is on the Logs page now
-import { PipelineDAG } from '@/components/pipeline/PipelineDAG'
+import { LogPanel } from '@/components/dashboard/LogPanel'
+import { PipelineStages } from '@/components/pipeline/PipelineStages'
 import { QuestionForm } from '@/components/workflow/QuestionForm'
 import { AbortButton } from '@/components/workflow/AbortButton'
 import { AbortDialog } from '@/components/workflow/AbortDialog'
@@ -48,6 +50,8 @@ export function DashboardsView() {
 
   // Import Dashboard modal state (quick task 260423 — Import from Splunk App)
   const [showImportModal, setShowImportModal] = useState(false)
+  const [importSourceFormat, setImportSourceFormat] = useState<'json' | 'xml' | null>(null)
+  const [importMenuOpen, setImportMenuOpen] = useState(false)
 
   // AbortController ref for in-flight interview fetch (INT-10)
   const abortControllerRef = useRef<AbortController | null>(null)
@@ -190,7 +194,7 @@ export function DashboardsView() {
       const data = (await res.json()) as { session_id: string }
       startSession(data.session_id)
       // Immediately light up the first pipeline node for instant feedback
-      updateStep('Builder', 'running', undefined, 'Sending request to agent...')
+      updateStep('Builder', 'running', undefined, 'Sending prompt to Builder...')
       setPageState('running')
     } catch (err) {
       failSession(err instanceof Error ? err.message : 'Network error')
@@ -384,6 +388,52 @@ export function DashboardsView() {
                 <Download size={18} />
                 Import Dashboard from Splunk App
               </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setImportMenuOpen((o) => !o)}
+                  className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-border bg-transparent text-foreground text-[14px] font-semibold hover:bg-white/[0.06] transition-colors"
+                >
+                  <Upload size={18} />
+                  Import Source
+                </button>
+                {importMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setImportMenuOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute z-40 top-[calc(100%+4px)] left-0 min-w-[140px] rounded-md border border-border bg-[#0B1520] shadow-lg overflow-hidden">
+                      {(['json', 'xml'] as const).map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => { setImportMenuOpen(false); setImportSourceFormat(fmt) }}
+                          className="block w-full text-left px-[14px] py-[8px] text-[13px] text-foreground hover:bg-white/[0.08] transition-colors"
+                        >
+                          {fmt.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const createCmd = commands.find((c) => c.name === 'dash:studio:create')
+                  if (!createCmd) return
+                  const n = parseInt(localStorage.getItem('ninja_test_counter') || '0', 10) + 1
+                  localStorage.setItem('ninja_test_counter', String(n))
+                  setSelectedCommand(createCmd)
+                  handleRun('dash:studio:create', `A single value panel of the count of events in _internal using tstats for the last 1 min. No theme. No optimization. Just validate. --project test --name test${n} --skip-planning`)
+                }}
+                className="ml-auto inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-yellow-600/40 bg-yellow-900/20 text-yellow-400 text-[14px] font-semibold hover:bg-yellow-900/40 transition-colors"
+              >
+                <Zap size={18} />
+                Quick Test
+              </button>
             </div>
           </motion.div>
         )}
@@ -394,6 +444,16 @@ export function DashboardsView() {
             onClose={() => setShowImportModal(false)}
           />
         )}
+
+        {importSourceFormat && (
+          <ImportSourceModal
+            format={importSourceFormat}
+            projects={projectList}
+            onClose={() => setImportSourceFormat(null)}
+          />
+        )}
+
+        <DashboardCompleteModal />
 
         {(pageState === 'form' || pageState === 'interviewing' || pageState === 'running') && selectedCommand && (() => {
           const FormComponent = getCommandForm(selectedCommand.name)
@@ -479,8 +539,11 @@ export function DashboardsView() {
                       </button>
                     )}
 
-                    {/* Pipeline DAG */}
-                    <PipelineDAG />
+                    {/* Pipeline Stages */}
+                    <PipelineStages />
+
+                    {/* Agent Log — detailed per-agent activity under pipeline */}
+                    <LogPanel dimmed={phase === 'paused'} />
 
                     {/* Abort button */}
                     {(phase === 'running' || phase === 'paused') && (
@@ -562,6 +625,13 @@ export function DashboardsView() {
               setSelectedCommand(cmd)
               setArguments(dashboardPath)
               setPageState('form')
+            }
+          }}
+          onDirectRun={(commandName, args) => {
+            const cmd = commands.find((c) => c.name === commandName)
+            if (cmd) {
+              setSelectedCommand(cmd)
+              void handleRun(commandName, args)
             }
           }}
         />

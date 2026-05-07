@@ -1,7 +1,7 @@
 ---
 name: Theme Builder
 description: Builds, applies, and creates color themes for Dashboard Studio dashboards with full visualization-aware color control.
-model: sonnet
+model: haiku
 tools:
   - Bash
   - Read
@@ -793,6 +793,7 @@ curl -sk -u $SPLUNK_USERNAME:$SPLUNK_PASSWORD \
 - Never use 8-char hex (`#RRGGBBAA`) for `sparklineAreaColor` — the schema only accepts 6-char hex, `transparent`, `rgb()`, or `rgba()`. Convert alpha hex to `rgba(R, G, B, alpha)` (e.g., `rgba(0, 229, 170, 0.13)` not `#00E5AA22`) (learned: 2026-03-31)
 - Never use `"medium"` for table `fontSize` — valid values are `extraSmall`, `small`, `default`, `large` only (learned: 2026-03-31)
 - Never use `"none"` for chart `stackMode` — valid values are `auto`, `stacked`, `stacked100` only. Use `"auto"` for unstacked charts (learned: 2026-03-31)
+- Never use 8-char hex (`#RRGGBBAA`) for `abslayout.line` `strokeColor` — the schema only accepts 6-char hex (`#RRGGBB`), `transparent`, or token expressions. If you need a translucent line color, pre-composite the alpha against the canvas background (e.g., `#0A84FF` at 16% alpha on `#000000` → `#1A2A44`). Note: `splunk.rectangle` DOES accept 8-char hex for `fillColor`/`strokeColor`, so this rule is specific to `abslayout.line` (learned: 2026-05-01)
 - Never set `tableFormat.rowBackgroundColors` or `rowColors` as plain strings or flat arrays — they MUST be nested arrays (`[["#hex"]]`) or DSL expressions (`"> table | ..."`). Plain strings and flat arrays (`["#hex"]`) both fail on 9.4.x. The schema requires each element to be an array: `[["#row1"], ["#row2"]]` for alternating, `[["#single"]]` for uniform. Always use nested arrays for universal compatibility (learned: 2026-04-01)
 
 ## Universal Property Rules (9.4.x-safe — always apply)
