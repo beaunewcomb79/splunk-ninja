@@ -68,3 +68,4 @@ projects/*
 agent-gateway/.venv/
 screenshots/
 agent-gateway/src/ninja_ml.egg-info/
+.superpowers/
