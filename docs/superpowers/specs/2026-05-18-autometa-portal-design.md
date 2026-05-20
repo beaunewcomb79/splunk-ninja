@@ -129,6 +129,12 @@ The three pieces snap together into a SaaS without rewriting any of them.
 
 ## 4. Marketing Site Changes (www.autometa.tech)
 
+**Repo location confirmed:** `/opt/projects/www.autometa.tech` (Next.js 16, React 19, Tailwind v4, MDX, glass-morphism design system already in place).
+
+### Constraint — what stays untouched
+
+The existing site's color palette, typography, layout, hero animation, glass-morphism component library, and all current routes (`/`, `/about`, `/projects`, `/blog`, `/contact`, `/privacy`) are **not modified**. The only file edited in the existing UI surface is `src/components/nav/NavBar.tsx` (and its `HamburgerMenu.tsx` companion) to add two items. Everything else is purely additive: new routes under `/apps`, new MDX content under `src/content/apps/`, no changes to design tokens, no changes to Tailwind config, no changes to existing components or pages.
+
 ### Nav additions
 
 In `src/components/nav/NavBar.tsx`:
