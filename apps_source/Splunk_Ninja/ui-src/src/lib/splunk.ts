@@ -222,60 +222,6 @@ export function parseDashboardPath(filePath: string): {
   return { project, dashboardName, theme, version, buildSeq, hash, viewName }
 }
 
-/**
- * POST a BuildRecord to the gateway /ui/builds endpoint.
- * Fire-and-forget — errors are swallowed so callers don't need to handle failures.
- *
- * @param record     - The build metadata to persist
- * @param gatewayUrl - Base URL of the gateway API (e.g., "http://hostname:8443")
- * @param authToken  - Bearer token for gateway authentication
- */
-export async function saveBuildRecord(
-  record: BuildRecord,
-  gatewayUrl: string,
-  authToken: string,
-): Promise<void> {
-  try {
-    await fetch(`${gatewayUrl}/ui/builds`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-      },
-      body: JSON.stringify(record),
-    })
-  } catch { /* fire-and-forget — save failure is non-fatal */ }
-}
-
-/**
- * DELETE a build (soft-delete) via the gateway.
- *
- * Removes the Splunk view + project JSON/XML sources. KV Store record is
- * preserved with `deleted_at` set so historical cost/usage data survives
- * for stats aggregations. Rebuilding the same identity triple automatically
- * undeletes (save_build POSTs a record without `deleted_at`).
- *
- * @returns true if the gateway returned 200 (deleted or already_deleted);
- *          false on any failure.
- */
-export async function deleteBuildRecord(
-  hashId: string,
-  gatewayUrl: string,
-  authToken: string,
-): Promise<boolean> {
-  try {
-    const resp = await fetch(`${gatewayUrl}/ui/builds/${encodeURIComponent(hashId)}`, {
-      method: 'DELETE',
-      headers: {
-        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-      },
-    })
-    return resp.ok
-  } catch {
-    return false
-  }
-}
-
 // ── Direct Splunk REST Operations (Phase 53) ──
 
 /**
@@ -336,11 +282,16 @@ export async function deployDashboardXML(
 
 /**
  * Fetch ninja-owned build records from KV Store directly (D-08).
- * Replaces gateway GET /ui/builds. Returns only non-deleted records
- * sorted by created_at descending. Backfills created_at from timestamp
- * for legacy records (LIFE-01 in-memory backfill).
+ * Replaces gateway GET /ui/builds. Returns records sorted by created_at
+ * descending. Backfills created_at from timestamp for legacy records
+ * (LIFE-01 in-memory backfill).
+ *
+ * Soft-deleted records are left out unless `includeDeleted` is set. They stay
+ * in the collection so usage totals still count what deleted builds cost.
  */
-export async function getBuildRecords(): Promise<BuildRecord[]> {
+export async function getBuildRecords(
+  { includeDeleted = false }: { includeDeleted?: boolean } = {},
+): Promise<BuildRecord[]> {
   const url = `${KV_BASE}/ninja_dashboard_builds?output_mode=json&count=500`
   try {
     const resp = await fetch(url, { credentials: 'include' })
@@ -349,9 +300,9 @@ export async function getBuildRecords(): Promise<BuildRecord[]> {
     if (!text || text[0] !== '[') return []
     const records: BuildRecord[] = JSON.parse(text)
 
-    // Filter out soft-deleted rows and backfill legacy created_at
+    // Filter out soft-deleted rows (unless requested) and backfill legacy created_at
     return records
-      .filter((r) => !(r as unknown as Record<string, unknown>).deleted_at)
+      .filter((r) => includeDeleted || !(r as unknown as Record<string, unknown>).deleted_at)
       .map((r) => ({
         ...r,
         created_at: r.created_at || r.timestamp || '',
