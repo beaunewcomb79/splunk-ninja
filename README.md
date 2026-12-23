@@ -10,6 +10,22 @@ Splunk Ninja is a system of highly specialized agents trained on official Splunk
 
 ---
 
+## How It Works
+
+A request starts in a React app inside Splunk, goes to a FastAPI gateway, and is worked on by Claude agents that test every search against your own data. Progress streams back as it happens, and each build is saved with what it cost.
+
+**[Open the interactive version](https://www.autometa.tech/splunk-ninja)** to follow a request step by step, watch a dashboard move through the agents, and send a mistake through the learning loop.
+
+<p align="center">
+  <a href="https://www.autometa.tech/splunk-ninja"><img src="assets/how-it-works-architecture.png" alt="Architecture: the Splunk search head runs the React app, KV Store, MCP server and ninja index. It talks to the FastAPI agent gateway over REST, SSE, MCP and HEC. The gateway runs agents on Claude Opus, Haiku and Sonnet. Below, the builds list shows a dashboard that cost $5.21." width="900"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.autometa.tech/splunk-ninja"><img src="assets/how-it-works-agents.png" alt="The agent pipeline: Builder, Optimizer, Viz Tuner, Theme Builder and Validator, followed by the learning loop, where each fix becomes a written rule the next build reads." width="900"></a>
+</p>
+
+---
+
 ## ML Analytics Suite
 
 Your Splunk data is already telling you what's wrong. This suite makes sure you hear it.

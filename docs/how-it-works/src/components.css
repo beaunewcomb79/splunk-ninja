@@ -1,0 +1,60 @@
+/* autoMETA shared components. No raw colors here: everything reads a token. */
+html { color-scheme: dark; accent-color: var(--am-accent); background: var(--am-bg); -webkit-text-size-adjust: 100%; }
+body { background: var(--am-bg); color: var(--am-text); font-family: var(--am-font); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--am-accent); outline-offset: 3px; }
+
+.am-display { font-family: var(--am-font-display); font-weight: var(--am-display-weight); font-stretch: var(--am-display-stretch); letter-spacing: var(--am-display-tracking); line-height: 1.08; text-wrap: balance; }
+.am-wordmark { font-family: var(--am-font-display); font-weight: 700; font-stretch: var(--am-display-stretch); letter-spacing: -.03em; color: var(--am-text); text-decoration: none; }
+.am-dot { color: var(--am-accent); }
+
+/* surfaces */
+.am-surface { background: var(--am-fill); border: 0; border-radius: var(--am-r-lg); box-shadow: var(--am-raise); }
+.am-inset { background: var(--am-well); border: 0; border-radius: var(--am-r); box-shadow: var(--am-press); }
+.am-glass { background: var(--am-glass); border: 0; border-radius: var(--am-r-lg); box-shadow: var(--am-glass-edge); -webkit-backdrop-filter: blur(var(--am-blur)) saturate(1.3); backdrop-filter: blur(var(--am-blur)) saturate(1.3); }
+.am-sheet { background: var(--am-fill); border: 0; border-radius: var(--am-r-lg); box-shadow: var(--am-glass-edge); }
+
+/* buttons */
+.am-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 20px; border: 0; border-radius: var(--am-r-btn); font: 600 15px/1.2 var(--am-font); text-decoration: none; white-space: nowrap; cursor: pointer; color: var(--am-text); background: var(--am-fill); box-shadow: var(--am-raise-sm); transition: filter var(--am-speed), box-shadow var(--am-speed); }
+.am-btn:hover { filter: brightness(1.08); }
+.am-btn:active { box-shadow: var(--am-press); }
+.am-btn:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+.am-btn-primary { background: var(--am-btn); color: var(--am-on-accent); box-shadow: var(--am-btn-shadow); }
+.am-btn-danger { color: var(--am-danger); }
+.am-btn-lg { min-height: 56px; padding: 0 28px; font-size: 17px; }
+
+/* navigation */
+.am-nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 9px 9px 9px 22px; border-radius: calc(var(--am-r-btn) + 9px); }
+.am-link { display: inline-flex; align-items: center; padding: 9px 15px; border-radius: var(--am-r-btn); font-weight: 500; font-size: 15px; color: var(--am-muted); text-decoration: none; transition: color var(--am-speed); }
+.am-link:hover { color: var(--am-text); }
+.am-link[aria-current] { color: var(--am-text); background: var(--am-well); box-shadow: var(--am-press); }
+
+/* fields */
+.am-input { min-height: 46px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--am-edge); border-radius: var(--am-r-btn); background: var(--am-well); box-shadow: var(--am-press); color: var(--am-text); font-family: var(--am-font); }
+.am-input::placeholder { color: var(--am-muted); opacity: 1; }
+.am-input:focus { outline: 2px solid var(--am-accent); outline-offset: 2px; }
+
+/* segmented filter */
+.am-seg { display: flex; gap: 2px; padding: 4px; border-radius: calc(var(--am-r-btn) + 4px); background: var(--am-well); box-shadow: var(--am-press); }
+.am-seg > button { min-height: 38px; padding: 0 15px; border: 0; border-radius: var(--am-r-btn); background: none; color: var(--am-muted); font: 500 14px/1.2 var(--am-font); white-space: nowrap; cursor: pointer; }
+.am-seg > button:hover { color: var(--am-text); }
+.am-seg > button[aria-pressed="true"] { color: var(--am-text); background: var(--am-fill); box-shadow: var(--am-raise-sm); }
+
+/* status: set --am-c, or use a modifier */
+.am-chip { --am-c: var(--am-quiet); display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: min(var(--am-r-btn), 13px); font-size: 13px; font-weight: 550; color: var(--am-c); background: color-mix(in srgb, var(--am-c) 13%, transparent); }
+.am-chip-ok { --am-c: var(--am-ok); }
+.am-chip-attn { --am-c: var(--am-attn); }
+.am-chip-info { --am-c: var(--am-info); }
+.am-chip-danger { --am-c: var(--am-danger); }
+.am-chip-special { --am-c: var(--am-special); }
+
+/* data tables stay flat; only the panel around them is raised */
+.am-table { width: 100%; border-collapse: collapse; }
+.am-table th { padding: 14px 16px 12px; font-size: 13px; font-weight: 500; text-align: left; color: var(--am-muted); }
+.am-table td { padding: 0 16px; height: 54px; border-top: 1px solid var(--am-line); color: var(--am-muted); }
+
+.am-meter { height: 8px; overflow: hidden; border-radius: 9px; background: var(--am-well); box-shadow: var(--am-press); }
+.am-meter > * { display: block; height: 100%; border-radius: inherit; background: var(--am-accent); }
+
+@media (prefers-reduced-transparency: reduce) { .am-glass { background: var(--am-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { :root { --am-muted: #cdd6de; --am-line: rgba(200, 216, 232, .34); --am-edge: #a9b6c2; } }
+@media (prefers-reduced-motion: reduce) { :root { --am-speed: 0ms; } }

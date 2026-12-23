@@ -1,0 +1,60 @@
+/* autoMETA design tokens: Wet slate. THE source of truth for every autoMETA site.
+   Change a value here, run scripts/publish-design.sh, and all connected sites follow.
+   Rules: names are a public contract. Add freely, never rename or remove.
+   Keep every value a plain color where a name says color: sites use them in color-mix(). */
+:root {
+  /* type */
+  --am-font: "Mona Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --am-font-display: var(--am-font);
+  --am-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --am-display-weight: 640;
+  --am-display-stretch: 112%;
+  --am-display-tracking: -.032em;
+
+  /* ground and surfaces */
+  --am-bg: #1d2329;
+  --am-surface: #272e36;
+  --am-surface-hi: #2d353e;
+  --am-surface-lo: #232a31;
+  --am-well: #191e24;
+
+  /* ink */
+  --am-text: #e9edf0;
+  --am-muted: #a6b2bd;
+  --am-faint: #95a2ae;                   /* least important readable text: still 4.5:1 */
+  --am-line: rgba(170, 192, 214, .11);   /* dividers */
+  --am-edge: #75828e;                    /* control edges: 3:1 on bg, surface and well */
+
+  /* accent and meaning */
+  --am-accent: #e2aa55;
+  --am-accent-lo: #bf8733;
+  --am-on-accent: #1e1506;
+  --am-attn: #e2aa55;                    /* waiting on the person */
+  --am-info: #93b9d8;
+  --am-ok: #93c7a3;
+  --am-danger: #f2a597;
+  --am-special: #bdb0e0;
+  --am-quiet: #adb9c4;
+
+  /* shape */
+  --am-r-sm: 8px;
+  --am-r: 14px;
+  --am-r-lg: 22px;
+  --am-r-btn: 12px;
+
+  /* depth: light comes from the top left */
+  --am-raise: -5px -5px 14px rgba(150, 178, 205, .055), 8px 10px 24px rgba(5, 8, 12, .55), inset 1px 1px 0 rgba(190, 212, 232, .10), inset -1px -1px 0 rgba(0, 0, 0, .22);
+  --am-raise-sm: -2px -2px 6px rgba(150, 178, 205, .06), 3px 4px 9px rgba(5, 8, 12, .5), inset 1px 1px 0 rgba(190, 212, 232, .12), inset -1px -1px 0 rgba(0, 0, 0, .2);
+  --am-press: inset 3px 3px 8px rgba(4, 7, 10, .62), inset -2px -2px 5px rgba(150, 178, 205, .06);
+  --am-fill: linear-gradient(150deg, var(--am-surface-hi), var(--am-surface-lo));
+  --am-btn: linear-gradient(160deg, #efbd72, #d99c42 60%, #cb8d35);
+  --am-btn-shadow: -2px -2px 6px rgba(150, 178, 205, .06), 4px 6px 14px rgba(5, 8, 12, .55), inset 0 1px 0 rgba(255, 238, 205, .65), inset 0 -2px 3px rgba(96, 58, 6, .35);
+
+  /* glass: navigation, sheets and modals only */
+  --am-glass: rgba(45, 54, 64, .72);
+  --am-blur: 18px;
+  --am-glass-edge: inset 0 1px 0 rgba(205, 224, 240, .20), inset 0 0 0 1px rgba(205, 224, 240, .06), 0 14px 34px -10px rgba(4, 7, 10, .7);
+  --am-scrim: rgba(10, 13, 17, .62);
+
+  --am-speed: 150ms;
+}

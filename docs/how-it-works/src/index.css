@@ -1,0 +1,89 @@
+/* Same layer order as www.autometa.tech. tokens.css and components.css are copies of its design-system files. */
+@layer theme, base, am, components, utilities;
+@import "tailwindcss";
+@import "./tokens.css" layer(am);
+@import "./components.css" layer(am);
+
+@font-face { font-family: "Mona Sans"; src: url("/fonts/mona-sans.woff2") format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--am-bg);
+  --color-surface: var(--am-surface);
+  --color-well: var(--am-well);
+  --color-ink: var(--am-text);
+  --color-muted: var(--am-muted);
+  --color-faint: var(--am-faint);
+  --color-line: var(--am-line);
+  --color-edge: var(--am-edge);
+  --color-accent: var(--am-accent);
+  --color-ok: var(--am-ok);
+  --color-danger: var(--am-danger);
+  --font-sans: var(--am-font);
+  --font-mono: var(--am-font-mono);
+}
+
+@layer base {
+  html { scroll-padding-top: 90px; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  body { font-size: 17px; line-height: 1.6; overflow-x: clip; }
+  h1, h2, h3 { font-family: var(--am-font-display); font-weight: var(--am-display-weight); font-stretch: var(--am-display-stretch); letter-spacing: var(--am-display-tracking); line-height: 1.08; text-wrap: balance; }
+  h3 { letter-spacing: -0.015em; line-height: 1.25; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--am-accent); color: var(--am-on-accent); }
+}
+
+@layer components {
+  .wrap { width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: 32px; }
+  .t-1 { font-size: clamp(40px, 5.3vw, 76px); line-height: 1.02; }
+  .t-2 { font-size: clamp(30px, 3.5vw, 48px); }
+  .lede { font-size: clamp(18px, 1.5vw, 21px); line-height: 1.55; color: var(--am-muted); max-width: 34em; }
+  .nav-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; font-weight: 500; font-size: 15px; color: var(--am-muted); }
+  .nav-link:hover { color: var(--am-text); }
+  .text-link { color: var(--am-text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--am-accent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+  .text-link:hover { text-underline-offset: 3px; }
+
+  /* The brand line: full width, noise that goes calm. */
+  .rule { display: block; position: relative; left: 50%; width: 100vw; margin-left: -50vw; height: 84px; }
+
+  /* The map */
+  .map { position: relative; width: 1176px; height: 600px; }
+  .zone { position: absolute; top: 0; bottom: 0; border-radius: var(--am-r-lg); background: var(--am-well); }
+  .node { position: absolute; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-radius: var(--am-r); text-align: left; transition: background 250ms, opacity 250ms; }
+  .node b { display: block; font-size: 16px; font-weight: 640; line-height: 1.25; }
+  .node small { display: block; font-size: 13.5px; line-height: 1.35; color: var(--am-muted); }
+  .node img { width: 32px; height: 32px; object-fit: contain; flex: none; }
+  .node[data-on="true"] { background: var(--am-surface); }
+  .node[data-on="false"] { opacity: .62; }
+  .wire { fill: none; stroke: var(--am-edge); stroke-width: 1.5; opacity: .55; }
+  .wire[data-on="true"] { stroke: var(--am-accent); stroke-width: 2.5; opacity: 1; }
+  .wire-run { fill: none; stroke: var(--am-text); stroke-width: 2.5; stroke-dasharray: 10 90; stroke-linecap: round; animation: run 1.5s linear infinite; }
+
+  /* Stations on a line: used for the request, the agents and the lesson. */
+  .stations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .stations button { position: relative; width: 100%; padding: 0 12px 0 0; min-height: 76px; text-align: left; cursor: pointer; font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--am-muted); display: flex; flex-direction: column; justify-content: flex-start; gap: 16px; }
+  .stations button::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--am-edge); opacity: .55; }
+  .stations li:last-child button::before { right: 0; }
+  .stations i { position: relative; width: 16px; height: 16px; border-radius: 50%; background: var(--am-bg); border: 2px solid var(--am-edge); flex: none; transition: background 250ms, border-color 250ms; }
+  .stations [data-state="past"]::before { background: var(--am-accent); opacity: 1; }
+  .stations [data-state="past"] i, .stations [data-state="now"] i { background: var(--am-accent); border-color: var(--am-accent); }
+  .stations button:hover, .stations [data-state="now"] { color: var(--am-text); }
+
+  .shot { display: block; width: 100%; height: auto; border-radius: var(--am-r); }
+  .code { font-family: var(--am-font-mono); font-size: 14px; line-height: 1.65; background: var(--am-well); border-radius: var(--am-r); padding: 18px 20px; overflow-x: auto; color: var(--am-muted); }
+  .rows > li { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.9fr); gap: 20px 72px; padding-block: 40px; border-top: 1px solid var(--am-line); }
+  .rows { border-bottom: 1px solid var(--am-line); }
+
+  @media (max-width: 760px) {
+    .wrap { padding-inline: 20px; }
+    .rule { height: 64px; }
+    .rows > li { grid-template-columns: 1fr; padding-block: 30px; }
+    .stations { grid-auto-flow: row; grid-template-columns: 1fr; }
+    .stations button { flex-direction: row; align-items: center; min-height: 46px; width: 100%; }
+    .stations button::before { left: 7px; right: auto; top: 0; bottom: 0; width: 2px; height: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { .wire-run { animation: none; opacity: 0; } }
+}
+@keyframes run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
