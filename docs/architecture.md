@@ -83,6 +83,11 @@ flowchart LR
   class HEC,HWF,IDX,Dash splunk
 ```
 
+Findings go to the gateway's own Splunk (`SPLUNK_*`) unless the alert's connection names a HEC URL and token.
+In that case the alert runs on its own copy of the module with a `ConnectionHECWriter`, and everything the module
+writes over HEC goes to that connection. Gateway logs, audit events, and KV Store and search calls always use the
+gateway's own Splunk.
+
 **Sourcetype conventions** (from `apps_source/Splunk_Ninja/default/props.conf`):
 
 - `ninja:drift:finding` · `ninja:drift:baseline`

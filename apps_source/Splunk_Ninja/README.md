@@ -114,6 +114,16 @@ curl -k -u admin:changeme \
   -d name=default_hec -d realm=Splunk_Ninja -d password=YOUR_HEC_TOKEN
 ```
 
+Findings from this connection's alerts go to its `hec_url`, using its HEC token and `hec_index`:
+
+- `hec_url` must be a base URL the gateway can reach. `localhost` means the gateway's own host or container,
+  so use Splunk's hostname when they run apart.
+- Without a `hec_url` or a stored HEC token, findings go to the HEC set by the gateway's `SPLUNK_*` variables.
+- The gateway accepts its own Splunk HEC address, plus any host if it has a `GATEWAY_TOKEN`. Set
+  `GATEWAY_HEC_ALLOWED_HOSTS` on the gateway to limit or extend that. Refused alerts get a 403, which the
+  alert action logs in `index=_internal`.
+- The token must be allowed to write to `hec_index`, and to `risk` if you use the Enterprise Security module.
+
 ### Enable saved searches
 
 All saved searches ship disabled. Enable them from the UI (Settings > Searches, Reports, and Alerts) or via REST:

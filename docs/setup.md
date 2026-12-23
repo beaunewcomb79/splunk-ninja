@@ -96,6 +96,7 @@ The gateway needs these environment variables (set in `agent-gateway/.env` or `d
 | `ANTHROPIC_API_KEY` | Yes | Claude API key for agent reasoning |
 | `SPLUNK_HOST` | No | Splunk hostname (default: `splunk`) |
 | `GATEWAY_TOKEN` | No | Bearer token for gateway auth |
+| `GATEWAY_HEC_ALLOWED_HOSTS` | No | Comma-separated hosts (or `host:port`) that alert connections may send findings to. Empty allows any host when `GATEWAY_TOKEN` is set, otherwise only the gateway's own Splunk HEC |
 | `MAX_CONCURRENT_AGENTS` | No | Max parallel agents (default: 3) |
 
 **Create the HEC token in Splunk:**

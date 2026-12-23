@@ -14,6 +14,10 @@ timeout = <int>
 hec_url = <string>
     * URL of the Splunk HTTP Event Collector for the return path
     * The gateway uses this to write findings back to Splunk
+    * Must be a base URL (scheme, host and port only) that the gateway host can reach.
+      "localhost" means the gateway's own host or container.
+    * The gateway may refuse hosts it does not allow; see GATEWAY_HEC_ALLOWED_HOSTS
+    * If this or the token is missing, the gateway writes to its own configured HEC
     * Example: https://localhost:8088
     * Required for findings return path
 

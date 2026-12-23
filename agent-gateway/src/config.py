@@ -68,6 +68,12 @@ class GatewayConfig(BaseSettings):
         alias="GATEWAY_CORS_ORIGINS",
         description="Allowed CORS origins for Splunk Web cross-origin requests to the gateway",
     )
+    hec_allowed_hosts: str = Field(
+        default="",
+        description="Comma-separated hosts (or host:port) that alerts may name as their HEC "
+                    "return path. Empty allows any host when GATEWAY_TOKEN is set, and none "
+                    "when it is not. The gateway's own Splunk HEC address is always allowed.",
+    )
     hec_verbose: bool = Field(
         default=False,
         alias="HEC_VERBOSE",

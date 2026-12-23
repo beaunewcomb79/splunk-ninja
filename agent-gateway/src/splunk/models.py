@@ -3,16 +3,23 @@ Pydantic models for all Splunk data structures used by the ML Agent Gateway.
 
 These models represent:
 - AlertPayload: the incoming webhook from a Splunk alert action
+- HECReturnPath: where the alert's connection wants findings written
 - ModuleResult: standardized output produced by every agent module
 - Supporting types: AlertMetadata, Finding, Action
 """
 
 from __future__ import annotations
 
+import ipaddress
+import re
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+_HOSTNAME = re.compile(r"[a-z0-9._-]+")
+_DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
 class AlertMetadata(BaseModel):
@@ -28,6 +35,59 @@ class AlertMetadata(BaseModel):
         default=0,
         description="Size of the results payload in bytes, reported by the alert action for early rejection",
     )
+
+
+class HECReturnPath(BaseModel):
+    """
+    HEC endpoint of the Splunk connection that sent an alert.
+
+    These values come from the request.  The URL is limited to a bare
+    ``http(s)://host[:port]`` and stored in normalised form with an explicit
+    port.  The token is a :class:`~pydantic.SecretStr` so it is masked whenever
+    the payload is printed, logged or serialised.
+    """
+
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
+
+    url: str = Field(description="HEC base URL, e.g. https://splunk:8088")
+    token: SecretStr = Field(description="HEC token for this connection")
+    index: str = Field(default="", description="Index for findings; empty uses the gateway default")
+    verify_ssl: bool = Field(default=False, description="Verify the HEC TLS certificate")
+
+    @field_validator("url")
+    @classmethod
+    def _normalise_url(cls, value: str) -> str:
+        parts = urlsplit(value.strip())
+        host = parts.hostname or ""
+        if parts.scheme not in _DEFAULT_PORTS:
+            raise ValueError("HEC URL must start with http:// or https://")
+        if "@" in parts.netloc or parts.path not in ("", "/") or parts.query or parts.fragment:
+            raise ValueError("HEC URL must be a base URL such as https://splunk:8088")
+        if ":" in host:
+            host = f"[{ipaddress.IPv6Address(host)}]"
+        elif not _HOSTNAME.fullmatch(host):
+            raise ValueError("HEC URL has no valid host")
+        # ``port`` raises ValueError itself when it is not a valid port number.
+        return f"{parts.scheme}://{host}:{parts.port or _DEFAULT_PORTS[parts.scheme]}"
+
+    @field_validator("token")
+    @classmethod
+    def _printable_token(cls, value: SecretStr) -> SecretStr:
+        # An illegal header value would be quoted in the HTTP client's exception.
+        if not re.fullmatch(r"[\x21-\x7e]+", value.get_secret_value()):
+            raise ValueError("HEC token must be printable ASCII without spaces")
+        return value
+
+    @field_validator("verify_ssl", mode="before")
+    @classmethod
+    def _blank_is_false(cls, value: Any) -> Any:
+        # KV Store records can hold an empty string here.
+        return False if value in ("", None) else value
+
+    @property
+    def netloc(self) -> str:
+        """``host:port`` of the endpoint."""
+        return urlsplit(self.url).netloc
 
 
 class AlertPayload(BaseModel):
@@ -53,10 +113,21 @@ class AlertPayload(BaseModel):
     params: dict[str, Any] = Field(
         default_factory=dict, description="Alert action parameters (thresholds, flags, etc.)"
     )
-    hec_config: dict[str, Any] = Field(
-        default_factory=dict,
-        description="HEC return path config from the TA connection (url, token, index, verify_ssl)",
+    hec: HECReturnPath | None = Field(
+        default=None,
+        description="HEC return path of the connection; absent means the gateway's own HEC",
     )
+
+    @field_validator("hec", mode="before")
+    @classmethod
+    def _ignore_incomplete_hec(cls, value: Any) -> Any:
+        """Treat settings without a URL or token as absent.
+
+        Connections with no stored HEC token have always been sent this way.
+        """
+        if isinstance(value, dict) and not (value.get("url") and value.get("token")):
+            return None
+        return value
 
 
 class Finding(BaseModel):

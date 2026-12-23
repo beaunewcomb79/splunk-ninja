@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import abc
 import asyncio
+import copy
 import json
 import logging
 import time
@@ -36,8 +37,8 @@ import anthropic
 
 from src.config import Settings
 from src.splunk.client import SplunkClient
-from src.splunk.hec import HECWriter
-from src.splunk.models import Action, AlertPayload, Finding, ModuleResult
+from src.splunk.hec import ConnectionHECWriter, HECWriter
+from src.splunk.models import Action, AlertPayload, Finding, HECReturnPath, ModuleResult
 
 
 class BaseModule(abc.ABC):
@@ -50,6 +51,9 @@ class BaseModule(abc.ABC):
     name: str  # e.g. "drift", "data_quality"
     description: str  # Human-readable purpose
     system_prompt: str  # Claude system prompt for this module
+
+    return_path: HECReturnPath | None = None  # Set only on per-alert copies
+    _tools: list | None = None  # Cached tools; they close over ``self.hec``
 
     def __init__(
         self,
@@ -84,6 +88,26 @@ class BaseModule(abc.ABC):
         ...
 
     # ------------------------------------------------------------------
+    # Per-alert HEC return path
+    # ------------------------------------------------------------------
+
+    def for_payload(self, payload: AlertPayload) -> BaseModule:
+        """Return the module to run ``payload`` on.
+
+        Alerts without HEC settings use this shared instance and the global
+        writer.  Alerts with them get a shallow copy with its own writer and
+        tools, so alerts running at the same time cannot see each other's
+        settings.  Clients, model stores and caches stay shared.
+        """
+        if payload.hec is None:
+            return self
+        bound = copy.copy(self)
+        bound.return_path = payload.hec
+        bound.hec = ConnectionHECWriter(payload.hec)
+        bound._tools = None
+        return bound
+
+    # ------------------------------------------------------------------
     # Main entry point
     # ------------------------------------------------------------------
 
@@ -105,8 +129,9 @@ class BaseModule(abc.ABC):
         )
         start = time.monotonic()
 
-        context = await self.build_context(payload)
-        tools = self.get_tools()
+        module = self.for_payload(payload)
+        context = await module.build_context(payload)
+        tools = module.get_tools()
 
         if not tools:
             self.logger.warning("Module %s returned no tools — running without tool use", self.name)
@@ -115,7 +140,7 @@ class BaseModule(abc.ABC):
         # event loop.  The runner loops internally: Claude calls tools, the SDK
         # executes them, and it loops until Claude produces a final response.
         final_message = await asyncio.to_thread(
-            self._run_tool_loop, context, tools
+            module._run_tool_loop, context, tools
         )
 
         elapsed = time.monotonic() - start

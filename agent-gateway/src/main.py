@@ -18,6 +18,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
@@ -36,7 +37,7 @@ from src.router import HookRouter
 from src.splunk.client import SplunkClient
 from src.splunk.hec import HECWriter
 from src.splunk.hec_logging import HECLoggingHandler
-from src.splunk.models import AlertPayload
+from src.splunk.models import AlertPayload, HECReturnPath
 
 logger = logging.getLogger("ninja.main")
 
@@ -245,6 +246,16 @@ app.include_router(ui_router)
 app.include_router(screenshots_router)
 
 
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Report validation errors without FastAPI's echo of the submitted input.
+
+    Alert payloads carry a HEC token, and the alert action logs error bodies.
+    """
+    errors = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
 # ------------------------------------------------------------------
 # Authentication dependency
 # ------------------------------------------------------------------
@@ -269,6 +280,17 @@ async def verify_token(authorization: str | None = Header(None)) -> None:
     token = authorization.removeprefix("Bearer ")
     if token != settings.gateway.token:
         raise HTTPException(status_code=403, detail="Invalid bearer token")
+
+
+def _return_path_allowed(hec: HECReturnPath, settings: Settings) -> bool:
+    """Decide whether the gateway may write to a HEC endpoint named in a request."""
+    if hec.netloc == f"{settings.splunk.host}:{settings.splunk.hec_port}".lower():
+        return True
+    allowed = {h.strip().lower() for h in settings.gateway.hec_allowed_hosts.split(",")} - {""}
+    if allowed:
+        return hec.netloc in allowed or hec.netloc.rpartition(":")[0] in allowed
+    # Without an allowlist, only callers that proved who they are may choose.
+    return bool(settings.gateway.token)
 
 
 # ------------------------------------------------------------------
@@ -299,6 +321,18 @@ async def hooks_alert(payload: AlertPayload) -> dict[str, str]:
     Returns HTTP 202 with a ``task_id`` for subsequent polling via
     ``GET /tasks/{task_id}``.
     """
+    if payload.hec is not None and not _return_path_allowed(payload.hec, get_settings()):
+        logger.warning(
+            "Refused alert report_id=%s: HEC return path %s is not allowed",
+            payload.report_id,
+            payload.hec.netloc,
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=f"HEC return path {payload.hec.netloc} is not allowed. Add it to "
+            "GATEWAY_HEC_ALLOWED_HOSTS, or set GATEWAY_TOKEN if the gateway has none.",
+        )
+
     router: HookRouter = app.state.router
     try:
         task_id = await router.dispatch(payload)

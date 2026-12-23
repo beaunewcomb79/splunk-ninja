@@ -222,6 +222,7 @@ After your analysis, output a JSON summary fenced in ```json ... ``` with keys:
         """
         splunk = self.splunk
         hec = self.hec
+        return_path = self.return_path
         router = self._router
         module_name = self.name
 
@@ -501,6 +502,7 @@ empty, the model's existing training query is reused.
                     "triggered_by": "feedback_agent",
                     "triggered_at": _utcnow_iso(),
                 },
+                hec=return_path,
             )
 
             if new_training_query:
