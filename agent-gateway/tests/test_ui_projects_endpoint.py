@@ -5,26 +5,19 @@ Criterion 4, the 409 collision path, the auth-rejection path, and the
 success path including on-disk directory assertions.
 
 Runs offline: uses a tmp_path fixture as the project_root so no real
-``/opt/projects/...`` directory is touched. Stubs ``claude_agent_sdk`` with
-MagicMock before importing ``src.ui.router`` — same pattern as
-test_router_builds_source.py.
+``/opt/projects/...`` directory is touched.
 """
 
 from __future__ import annotations
 
-import sys
 from unittest.mock import MagicMock
 
 import pytest
 
-# ── Stub claude_agent_sdk so src.ui.session (pulled in by src.ui.router) loads ──
-# This MUST happen before ``from src.ui import router``. Runtime uses the real SDK.
-sys.modules.setdefault("claude_agent_sdk", MagicMock())
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from fastapi import FastAPI  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-
-from src.ui import router as ui_router_mod  # noqa: E402
+from src.ui import router as ui_router_mod
 
 
 # ── Fixture: FastAPI app wired with a tmp project_root ─────────────────────
