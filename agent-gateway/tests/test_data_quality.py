@@ -63,11 +63,11 @@ def tools(agent):
 
 
 def _tool_by_name(tools, name: str):
-    """Find a tool function by its __name__."""
+    """Find a tool by the name the model sees."""
     for t in tools:
-        if getattr(t, "__name__", "") == name:
+        if t.name == name:
             return t
-    raise KeyError(f"No tool named '{name}' in {[t.__name__ for t in tools]}")
+    raise KeyError(f"No tool named '{name}' in {[t.name for t in tools]}")
 
 
 def _sample_results() -> list[dict]:
@@ -108,7 +108,7 @@ class TestGetTools:
         assert len(tools) == 8
 
     def test_tool_names(self, tools):
-        names = {t.__name__ for t in tools}
+        names = {t.name for t in tools}
         expected = {
             "profile_schema",
             "get_schema_baseline",
