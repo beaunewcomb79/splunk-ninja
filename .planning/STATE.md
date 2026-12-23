@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-04-22)
 Phase: 999.1
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-04-24
+Last activity: 2026-12-23 - Completed quick task 261223-17s: Repair the stale agent-gateway test suite
 
 Progress: [░░░░░░░░░░] 0% (0/6 v3.4 phases)
 
@@ -89,6 +89,7 @@ Recent decisions affecting current work:
 | 260423-lev | Add data source name charset validation rule (letters, numbers, spaces, dashes, underscores, periods) | 2026-04-23 | a67620e | [260423-lev-add-data-source-name-validation-rule-let](./quick/260423-lev-add-data-source-name-validation-rule-let/) |
 | 260423-maw | Delete 18 filesystem-only orphans from Build List + reusable scripts/cleanup-build-orphans.py | 2026-04-23 | 057fedc | [260423-maw-delete-filesystem-only-orphans-from-buil](./quick/260423-maw-delete-filesystem-only-orphans-from-buil/) |
 | 260423-nsu | Fix soft-delete: multi-location file cleanup + fs scanner skips soft-deleted stems + correct splunk_app_target | 2026-04-23 | 255335c | [260423-nsu-fix-soft-delete-remove-orphan-files-on-d](./quick/260423-nsu-fix-soft-delete-remove-orphan-files-on-d/) |
+| 261223-17s | Repair the stale agent-gateway test suite | 2026-12-23 | 7aa50ce | [261223-17s-repair-stale-agent-gateway-test-suite](./quick/261223-17s-repair-stale-agent-gateway-test-suite/) |
 
 ## Session Continuity
 
