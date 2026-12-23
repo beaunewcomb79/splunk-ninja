@@ -122,6 +122,7 @@ def patched_app_with_token():
     gw.port = 8443
     gw.log_level = "INFO"
     gw.max_concurrent_agents = 3
+    gw.max_payload_mb = 10.0
 
     mock_settings = MagicMock(spec=Settings)
     mock_settings.gateway = gw
@@ -206,6 +207,7 @@ async def test_hooks_alert_accepted(patched_app):
     with patch("src.main.get_settings") as mock_gs:
         mock_settings = MagicMock()
         mock_settings.gateway.token = None
+        mock_settings.gateway.max_payload_mb = 10.0
         mock_gs.return_value = mock_settings
 
         async with AsyncClient(
@@ -234,6 +236,7 @@ async def test_hooks_alert_unknown_module(patched_app):
     with patch("src.main.get_settings") as mock_gs:
         mock_settings = MagicMock()
         mock_settings.gateway.token = None
+        mock_settings.gateway.max_payload_mb = 10.0
         mock_gs.return_value = mock_settings
 
         async with AsyncClient(
@@ -261,6 +264,7 @@ async def test_hooks_alert_invalid_payload(patched_app):
     with patch("src.main.get_settings") as mock_gs:
         mock_settings = MagicMock()
         mock_settings.gateway.token = None
+        mock_settings.gateway.max_payload_mb = 10.0
         mock_gs.return_value = mock_settings
 
         async with AsyncClient(
@@ -350,6 +354,7 @@ async def test_hooks_drift_endpoint(patched_app):
     with patch("src.main.get_settings") as mock_gs:
         mock_settings = MagicMock()
         mock_settings.gateway.token = None
+        mock_settings.gateway.max_payload_mb = 10.0
         mock_gs.return_value = mock_settings
 
         async with AsyncClient(
