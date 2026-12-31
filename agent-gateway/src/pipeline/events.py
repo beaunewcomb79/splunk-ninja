@@ -15,6 +15,8 @@ import time
 from collections.abc import AsyncIterator
 from typing import Any
 
+from src.splunk.redact import redact
+
 logger = logging.getLogger("ninja.pipeline.events")
 
 HEARTBEAT_S = 15.0
@@ -59,7 +61,8 @@ class RunLog:
             "run_id": self.run_id,
             "ts": round(time.time(), 3),
             "type": type_,
-            **fields,
+            # Agents repeat what they read, so everything is cleaned here, once.
+            **redact(fields),
         }
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
@@ -126,8 +129,9 @@ class RunLog:
             kind = event["type"]
             if kind == "stage_started":
                 stage = event["stage"]
-            elif kind == "stage_finished" and stage == event["stage"]:
-                stage = None
+            elif kind == "stage_finished":
+                waiting.clear()
+                stage = None if stage == event["stage"] else stage
             elif kind == "question":
                 waiting.add(event["question_id"])
             elif kind == "question_answered":

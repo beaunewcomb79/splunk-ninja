@@ -74,8 +74,8 @@ async def profile(splunk: SplunkClient, index: str, sourcetype: str | None) -> t
     return total, "\n".join(lines)
 
 
-async def discover(splunk: SplunkClient, request: str) -> tuple[list[str], str]:
-    """Facts about the data a request names, plus one line for the user.
+async def discover(splunk: SplunkClient, request: str) -> tuple[list[str], int, str]:
+    """Facts about the data a request names, how many events it has, and one line for the user.
 
     Never fails the build: without facts the Builder searches for itself.
     """
@@ -83,10 +83,11 @@ async def discover(splunk: SplunkClient, request: str) -> tuple[list[str], str]:
     try:
         if not sources:
             rows = await inventory(splunk)
-            return ["Available data (last 7 days):\n" + inventory_text(rows)], f"{len(rows)} kinds of data available"
+            return ["Available data (last 7 days):\n" + inventory_text(rows)], len(rows), f"{len(rows)} kinds of data to choose from"
         profiles = await asyncio.gather(*(profile(splunk, i, s) for i, s in sources))
     except (SearchError, ValueError, KeyError) as exc:
         logger.warning("Data discovery failed: %s", exc)
-        return [], ""
+        return [], 0, ""
     named = ", ".join(s or i for i, s in sources)
-    return [text for _, text in profiles], f"{sum(n for n, _ in profiles):,} events in {named}"
+    events = sum(n for n, _ in profiles)
+    return [text for _, text in profiles], events, f"{events:,} events in {named}"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pathlib
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -65,6 +66,11 @@ class Recipe:
         return any(s.key == "save" for s in self.stages)
 
     @property
+    def needs_shell(self) -> bool:
+        """Whole commands whose instructions rely on scripts. Changing a dashboard does not."""
+        return self.target is None and any(s.key == "command" for s in self.stages)
+
+    @property
     def theme_file(self) -> str | None:
         return f"themes/{self.target.theme}.json" if self.target and self.target.theme else None
 
@@ -88,7 +94,7 @@ def build_recipe(command: str, arguments: str, root: pathlib.Path) -> Recipe:
     if args.dashboard:
         if not (root / args.dashboard).is_file():
             raise BadRequest(f"There is no dashboard file at {args.dashboard}.")
-        source = Target.from_file(args.dashboard)
+        source = Target.adopt(args.dashboard)
 
     if command == "dash:studio:create":
         return _create(command, args, root)
@@ -108,11 +114,17 @@ def build_recipe(command: str, arguments: str, root: pathlib.Path) -> Recipe:
     label, description = _COMMAND_LABELS.get(command, (command.rsplit(":", 1)[-1].capitalize(), "Runs the command."))
     stage = Stage("command", label, description, COMMAND)
     title = _title(args.dashboard) if args.dashboard else (args.text[:60] or label)
-    if source and command in ("dash:studio:update", "dash:studio:fix"):
+    if command in ("dash:studio:update", "dash:studio:fix"):
+        if not source:
+            raise BadRequest("Choose the dashboard to change.")
         target = source.next_build(root, args.build_seq)
         return Recipe(command, args, title, (stage, SAVE), target, args.dashboard)
     if command == "dash:studio:pull":
-        return Recipe(command, args, title, (stage, SAVE), source=args.dashboard)
+        view = args.text.split()[-1] if args.text else ""
+        if not re.fullmatch(r"[\w.-]+", view):
+            raise BadRequest("Name the dashboard to pull.")
+        target = Target.adopt(f"projects/{args.project}/dashboards/{view}.json").next_build(root)
+        return Recipe(command, args, view, (replace(stage, limits=None), SAVE), target)
     return Recipe(command, args, title, (stage,), source=args.dashboard)
 
 
@@ -132,7 +144,8 @@ def _create(command: str, args: RunArgs, root: pathlib.Path) -> Recipe:
     if args.theme:
         _require_theme(args.theme, root)
     name = dashboards.slug(args.flags.get("name", "")) or dashboards.name_from_prompt(args.text)
-    target = Target.new(name, args.theme, args.project)
+    # Building the same dashboard again gives its next build and leaves the earlier ones alone.
+    target = Target.new(name, args.theme, args.project).next_build(root)
 
     optimize, tune, paint = OPTIMIZE, TUNE, PAINT
     if "quick" in args.switches:

@@ -20,6 +20,7 @@ _AGENT_FILES = {
     "optimizer": "dashboard-optimizer.md",
     "tuner": "dashboard-optimizer.md",
     "theme": "theme-builder.md",
+    "command": "dashboard-builder.md",
 }
 
 _COMMON = """
@@ -51,6 +52,13 @@ _REFINE = """
 - Do not write lookup files and do not benchmark.
 """
 
+_CHANGE = """
+- You change an existing dashboard. Its JSON is in the task, and a copy of it is already at the output path. Send all changes in ONE `mcp__splunk__update_dashboard` call where you can; its answer includes the validator's findings.
+- Change only what was asked for. Keep the rest, colours and positions included.
+- Test new or changed searches with `mcp__splunk__splunk_run_query`, several in one step.
+- Ask with AskUserQuestion only when you cannot tell what is wanted. Never ask to confirm a plan.
+"""
+
 _THEME = """
 - The current JSON and the theme are in the task. Send all changes in ONE `mcp__splunk__update_dashboard` call where you can; its answer includes the validator's findings.
 - Every #000000 is a placeholder. None may remain unless the theme itself uses that colour.
@@ -71,7 +79,7 @@ def agent_body(root: pathlib.Path, stage: str) -> str:
 
 
 def system_prompt(root: pathlib.Path, stage: str) -> str:
-    extra = {"builder": _BUILDER, "theme": _THEME}.get(stage, _REFINE)
+    extra = {"builder": _BUILDER, "theme": _THEME, "command": _CHANGE}.get(stage, _REFINE)
     return agent_body(root, stage) + _COMMON + extra
 
 
@@ -159,8 +167,8 @@ def fix_task(problems: list[str]) -> str:
     )
 
 
-def command_task(root: pathlib.Path, recipe: Recipe) -> str:
-    """A command file with its arguments filled in, plus the rules that differ here."""
+def _command_file(root: pathlib.Path, recipe: Recipe) -> str:
+    """A command file with its arguments filled in."""
     path = root / ".claude" / "commands" / (recipe.command.replace(":", "/") + ".md")
     body = re.sub(r"\A---\n.*?\n---\n", "", path.read_text(encoding="utf-8"), count=1, flags=re.S)
     args = recipe.args
@@ -170,18 +178,37 @@ def command_task(root: pathlib.Path, recipe: Recipe) -> str:
         *(f"--{s}" for s in sorted(args.switches)),
         args.text,
     ]))
-    output = (
-        f"- Write the result to exactly {recipe.target.json_path}. Leave the source file as it is.\n"
-        if recipe.target else ""
-    )
-    return f"""{body.replace("$ARGUMENTS", given)}
+    return body.replace("$ARGUMENTS", given)
+
+
+def change_task(root: pathlib.Path, recipe: Recipe, handoff: Handoff) -> str:
+    """Update and fix: the command's own guidance, with the dashboard at hand."""
+    return f"""{_command_file(root, recipe)}
+
+---
+
+# This run
+
+The build number and file name are settled, and the dashboard is loaded. Skip the steps for that, for planning, for helper agents and for deploying. Do the change itself.
+
+{handoff.brief()}
+
+## The dashboard ({recipe.target.json_path})
+```json
+{_current(root, recipe)}
+```"""
+
+
+def command_task(root: pathlib.Path, recipe: Recipe) -> str:
+    """Any other command, run whole from its own file."""
+    return f"""{_command_file(root, recipe)}
 
 ---
 
 # Rules for this run (they win over anything above)
 
-You run unattended behind a web page.
-{output}- The pipeline writes the XML file, validates, saves to Splunk and records the build after you finish. Do not deploy, and do not reload or restart Splunk.
+You run unattended behind a web page, in a sandbox.
+- You may write only under projects/ and themes/, and reach only this machine over the network.
 - Never edit instructions, CLAUDE.md, references or templates. Name anything worth fixing in your final message under "Lessons".
 - Use AskUserQuestion when you truly need an answer. The user sees it in the page. Do not ask for confirmation of a plan.
 - Splunk searches go through the `mcp__splunk__` tools and are read-only."""

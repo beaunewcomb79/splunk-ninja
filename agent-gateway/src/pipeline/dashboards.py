@@ -14,7 +14,7 @@ import json
 import pathlib
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from functools import lru_cache
 from types import ModuleType
 from typing import Any
@@ -113,19 +113,28 @@ class Target:
         return cls(p.parts[1], m["name"], theme, int(m["seq"]),
                    m["hash"] or identity_hash(m["name"], theme or "none", p.parts[1]))
 
+    @classmethod
+    def adopt(cls, path: str) -> Target:
+        """A target for any dashboard file; one without a standard name gets one."""
+        p = pathlib.PurePosixPath(path)
+        return cls.from_file(path) or cls.new(slug(p.stem) or "dashboard", "", p.parts[1])
+
     def next_build(self, root: pathlib.Path, seq: int | None = None, theme: str | None = None) -> Target:
-        """The build after this one. The source file is never written to."""
+        """The next free build of this dashboard, so no existing file is ever written to.
+
+        ``seq`` is used only when it is free: the app counts saved builds, and there
+        may be files of builds that were never saved.
+        """
         base = self
         if theme is not None and theme != self.theme:
             base = Target.new(self.dashboard_name, theme, self.project)
         folder = root / "projects" / self.project / "dashboards"
-        used = [
+        newest = max((
             t.build_seq for f in folder.glob("*.json")
             if (t := Target.from_file(f"projects/{self.project}/dashboards/{f.name}"))
             and t.hash == base.hash
-        ]
-        return Target(base.project, base.dashboard_name, base.theme,
-                      seq or max(used, default=0) + 1, base.hash)
+        ), default=0)
+        return Target(base.project, base.dashboard_name, base.theme, max(seq or 0, newest + 1), base.hash)
 
 
 # ── Files ────────────────────────────────────────────────────────────────
@@ -142,6 +151,12 @@ def save(path: pathlib.Path, dashboard: dict[str, Any]) -> None:
 
 def write_xml(json_path: pathlib.Path) -> pathlib.Path:
     return pathlib.Path(_script("studio_xml").write_xml(json_path))
+
+
+def unwrap(xml: str) -> dict[str, Any] | None:
+    """The definition inside an XML envelope; ``None`` for a classic dashboard."""
+    m = re.search(r"<definition>\s*<!\[CDATA\[(.*?)\]\]>\s*</definition>", xml, re.S)
+    return json.loads(m[1]) if m else None
 
 
 def describe(dashboard: dict[str, Any]) -> dict[str, int]:
@@ -161,14 +176,18 @@ def placeholders(dashboard: Any) -> int:
     return json.dumps(dashboard).count(f'"{PLACEHOLDER}"')
 
 
-def drop_placeholders(node: Any) -> Any:
-    """Remove placeholder colours, so Splunk's own defaults apply when there is no theme."""
-    if isinstance(node, dict):
-        out = {k: drop_placeholders(v) for k, v in node.items() if v != PLACEHOLDER}
-        return {k: v for k, v in out.items() if not (v in ([], {}) and node[k] not in ([], {}))}
-    if isinstance(node, list):
-        return [drop_placeholders(v) for v in node if v != PLACEHOLDER]
-    return node
+def drop_placeholders(dashboard: dict[str, Any]) -> dict[str, Any]:
+    """Remove placeholder colour options, so Splunk's own defaults apply when there is no theme."""
+    out = copy.deepcopy(dashboard)
+    holders = [*out.get("visualizations", {}).values(), *out.get("layout", {}).get("layoutDefinitions", {}).values()]
+    for holder in holders:
+        options = holder.get("options") or {}
+        for name in [n for n, v in options.items() if v == PLACEHOLDER]:
+            del options[name]
+        colours = options.get("seriesColors")
+        if isinstance(colours, list) and set(colours) == {PLACEHOLDER}:
+            del options["seriesColors"]
+    return out
 
 
 # ── Validation ───────────────────────────────────────────────────────────
@@ -210,14 +229,19 @@ def rule_name(error: str) -> str:
 class SearchCheck:
     source: str
     query: str
-    rows: int
-    run_ms: int
+    rows: int = 0
+    run_ms: int = 0
     error: str | None = None
-    panels: tuple[str, ...] = ()
+    skipped: str | None = None  # why it could not be run; then rows means nothing
+    panels: tuple[str, ...] = ()  # titles, for people
+    users: tuple[str, ...] = ()  # ids of the panels and inputs
+
+    @property
+    def has_data(self) -> bool:
+        return bool(self.rows) and not self.error and not self.skipped
 
     def to_dict(self) -> dict[str, Any]:
-        return {"source": self.source, "query": self.query, "rows": self.rows,
-                "run_ms": self.run_ms, "error": self.error, "panels": list(self.panels)}
+        return {**asdict(self), "panels": list(self.panels), "users": list(self.users)}
 
 
 def _token_defaults(dashboard: dict[str, Any]) -> dict[str, str]:
@@ -239,14 +263,17 @@ def _token_defaults(dashboard: dict[str, Any]) -> dict[str, str]:
     return tokens
 
 
+_TOKEN = re.compile(r"\$([A-Za-z_][\w.:-]*(?:\|\w)?)\$")
+
+
 def _fill(text: str, tokens: dict[str, str]) -> str:
     def value(m: re.Match) -> str:
         name, _, filter_ = m.group(1).partition("|")
         if name not in tokens:
             return m.group(0)
-        return json.dumps(tokens[name]) if filter_ == "s" else tokens[name]
+        return json.dumps(tokens[name], ensure_ascii=False) if filter_ == "s" else tokens[name]
 
-    return re.sub(r"\$([A-Za-z_][\w.]*(?:\|\w)?)\$", value, text)
+    return _TOKEN.sub(value, text)
 
 
 def _full_query(sources: dict[str, Any], source_id: str) -> tuple[str, dict[str, Any]] | None:
@@ -268,42 +295,50 @@ def _full_query(sources: dict[str, Any], source_id: str) -> tuple[str, dict[str,
 
 
 async def check_searches(splunk: SplunkClient, dashboard: dict[str, Any]) -> list[SearchCheck]:
-    """Run every search a panel or input uses, with the dashboard's default inputs."""
+    """Run every search a panel or input uses, with the dashboard's default inputs.
+
+    A search that waits for a click or a choice, and a saved search, cannot be run
+    here. It is returned as skipped, never as good or bad.
+    """
     sources = dashboard.get("dataSources", {})
-    users: dict[str, list[str]] = {}
+    titles: dict[str, list[str]] = {}
+    ids: dict[str, list[str]] = {}
     for section in ("visualizations", "inputs"):
         for item_id, item in dashboard.get(section, {}).items():
             for source_id in (item.get("dataSources") or {}).values():
-                users.setdefault(source_id, []).append(item.get("title") or item_id)
+                titles.setdefault(source_id, []).append(item.get("title") or item_id)
+                ids.setdefault(source_id, []).append(item_id)
 
     tokens = _token_defaults(dashboard)
     shared = (dashboard.get("defaults", {}).get("dataSources", {}).get("ds.search", {})
               .get("options", {}).get("queryParameters", {}))
     gate = asyncio.Semaphore(4)
 
-    async def check(source_id: str) -> SearchCheck | None:
+    async def check(source_id: str) -> SearchCheck:
+        result = SearchCheck(source_id, "", panels=tuple(titles[source_id]), users=tuple(ids[source_id]))
         joined = _full_query(sources, source_id)
         if joined is None:
-            return None
+            result.skipped = "it uses a saved search"
+            return result
         query, options = joined
         window = {**shared, **options.get("queryParameters", {})}
-        query = _fill(query, tokens)
-        result = SearchCheck(source_id, query, 0, 0, panels=tuple(users[source_id]))
+        result.query = query = _fill(query, tokens)
+        earliest = _fill(str(window.get("earliest", "-24h")), tokens)
+        latest = _fill(str(window.get("latest", "now")), tokens)
+        waiting = _TOKEN.search(f"{query} {earliest} {latest}")
+        if waiting:
+            result.skipped = f"it waits for a value of ${waiting[1].partition('|')[0]}$"
+            return result
         async with gate:
             try:
                 await check_read_only(splunk, query)
-                found = await splunk.search(
-                    query,
-                    earliest=_fill(str(window.get("earliest", "-24h")), tokens),
-                    latest=_fill(str(window.get("latest", "now")), tokens),
-                    max_rows=1000,
-                )
+                found = await splunk.search(query, earliest=earliest, latest=latest, max_rows=1000)
                 result.rows, result.run_ms = len(found.rows), found.run_ms
             except (SearchError, NotAllowed) as exc:
                 result.error = str(exc)
         return result
 
-    return [c for c in await asyncio.gather(*(check(s) for s in users)) if c]
+    return list(await asyncio.gather(*(check(s) for s in titles)))
 
 
 # ── Edits ────────────────────────────────────────────────────────────────

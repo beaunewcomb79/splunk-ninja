@@ -70,6 +70,7 @@ class AgentSession:
         self._events = events
         self._seen = Usage()
         self._paused_s = 0.0
+        self._waiting_since: float | None = None
         self.usable = True
         self._client = make_client(ClaudeAgentOptions(
             model=limits.model,
@@ -112,7 +113,9 @@ class AgentSession:
                 while True:
                     done, _ = await asyncio.wait({pending}, timeout=1.0)
                     if not done:
-                        used = time.monotonic() - started - self._paused_s
+                        now = time.monotonic()
+                        waiting = now - self._waiting_since if self._waiting_since else 0
+                        used = now - started - self._paused_s - waiting
                         if used > deadline_s and not timed_out:
                             timed_out = True
                             await self.interrupt()
@@ -171,11 +174,12 @@ class AgentSession:
         if tool != "AskUserQuestion":
             return PermissionResultDeny(message=f"{tool} is not available in this stage.")
         questions = tool_input.get("questions", [])
-        waiting_since = time.monotonic()
+        self._waiting_since = time.monotonic()
         try:
             answers = await self._events.ask_user(context.tool_use_id or "", questions)
         finally:
-            self._paused_s += time.monotonic() - waiting_since
+            self._paused_s += time.monotonic() - self._waiting_since
+            self._waiting_since = None
         if answers is None:
             return PermissionResultDeny(message="The user stopped the build.", interrupt=True)
         return PermissionResultAllow(updated_input={"questions": questions, "answers": answers})

@@ -23,8 +23,8 @@ ever inferred from message text.
 
 | type | fields |
 |---|---|
-| `run_started` | `command`, `title`, `prompt`, `arguments`, `user`, `stages[]`, `target` or null, `resumed_from` or null, `prior` (totals carried from the resumed run) or null, `app_version`, `sdk_version` |
-| `stage_started` | `stage`, `model` (alias, null for system stages), `effort`, `attempt` (1 = first) |
+| `run_started` | `command`, `title`, `prompt`, `arguments`, `user`, `stages[]`, `target` or null, `resumed_from` or null, `prior` or null, `app_version`, `sdk_version`, `claude_code_version` |
+| `stage_started` | `stage`, `model` (alias, null for system stages), `effort`, `attempt` |
 | `activity` | `stage`, `activity_id`, `kind`: `text` \| `tool`, `status`: `running` \| `ok` \| `error` \| `denied`, `tool`, `message`, `detail`, `duration_ms`, `rows` |
 | `milestone` | `stage`, `key`, `label`, `state`: `ok` \| `warn` \| `error`, `detail` |
 | `question` | `stage`, `question_id`, `questions[]` |
@@ -39,7 +39,10 @@ Repeats are meaningful:
 - The same `activity_id` arriving again **updates** that activity (tool started → tool ended).
 - The same (`stage`, `key`) milestone arriving again **replaces** the earlier one
   ("Tested 3 searches" → "Tested 6 searches").
-- `stage_started` for a stage that already finished means a retry (`attempt` > 1).
+- A stage starts once. When Python sends a stage's result back to be fixed, the `validation`
+  milestone turns to `warn` and is replaced when the fix has passed.
+- `reason` on a `complete` stage says what was not as planned, for example that it ran out of time
+  but left a good result. It is also in `run_finished.warnings`.
 
 ### Shapes
 
@@ -75,6 +78,10 @@ interface Usage {
 interface Question { question: string; header: string; multiSelect: boolean
                      options: { label: string; description?: string }[] }
 
+interface Prior {                // what the resumed runs before this one add up to
+  usage: Usage | null; duration_ms: number; warnings: string[]
+}
+
 interface Validation { ok: boolean; errors: string[]; warnings: string[] }
 ```
 
@@ -106,7 +113,8 @@ The **browser** saves the dashboard, as the signed-in Splunk user. It claims the
 save so that two open tabs do not both write, saves the view and the KV Store
 build record, checks both, and reports the result. A failed save keeps the run in
 status `saving`, so the user can retry. If nothing is confirmed for 10 minutes
-the run finishes as `not_saved`; that never discards the files.
+the run finishes as `not_saved`. The run folder keeps its own copy of the
+dashboard, so it can still be saved later.
 
 ## Endpoints
 

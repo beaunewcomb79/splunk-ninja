@@ -11,6 +11,7 @@ import contextlib
 import logging
 import pathlib
 import re
+import shutil
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -24,15 +25,15 @@ from src.pipeline.activity import SEARCH_TOOL, describe_tool, tool_detail
 from src.pipeline.agent import AgentSession, SessionEvents
 from src.pipeline.dashboards import Target, Validation
 from src.pipeline.events import RunLog
-from src.pipeline.guard import READ_TOOLS, WRITE_TOOLS, command_guard, pipeline_guard
+from src.pipeline.guard import READ_TOOLS, WRITE_TOOLS, command_guard, pipeline_guard, shell_sandbox
 from src.pipeline.handoff import REPORT_SCHEMA, Handoff
 from src.pipeline.models import StageLimits, sdk_env
 from src.pipeline.recipes import Recipe, Stage
-from src.pipeline.records import add_usage, run_record
+from src.pipeline.records import add_usage, run_record, run_warnings
 from src.pipeline.tools import SEARCH_TOOLS, UPDATE_TOOL, splunk_server
 from src.pipeline.usage import Usage
 from src.readiness import versions
-from src.splunk.client import SplunkClient
+from src.splunk.client import SearchError, SplunkClient
 from src.splunk.redact import redact
 
 logger = logging.getLogger("ninja.pipeline.runner")
@@ -112,20 +113,18 @@ class PipelineRun(SessionEvents):
         self._make_client = make_client
         self._session: AgentSession | None = None
         self._state: _StageState | None = None
-        self._warnings: list[str] = []
         self._usage: list[Usage] = []
         self._started = time.monotonic()
-        self._started_at = time.time()
         self._tools: dict[str, tuple[float, str, dict[str, Any]]] = {}
         self._texts = 0
         self._questions: dict[str, asyncio.Future] = {}
         self._save_over = asyncio.Event()
         self._save_ok = False
+        self._report: dict[str, Any] | None = None
         self._checked_sources: dict[str, Any] | None = None
         self._result_text = ""
         project = recipe.target.project if recipe.target else recipe.args.project
-        self._whole_command = any(s.key == "command" for s in recipe.stages)
-        self._guard = command_guard(root) if self._whole_command else pipeline_guard(root, project)
+        self._guard = command_guard(root) if recipe.needs_shell else pipeline_guard(root, project)
         self.handoff = resume.handoff.model_copy(update={"run_id": log.run_id}) if resume else Handoff(
             run_id=log.run_id,
             request=recipe.args.text,
@@ -152,7 +151,7 @@ class PipelineRun(SessionEvents):
         try:
             await self._stages()
             if not self.recipe.saves:
-                self._finish("success_with_warnings" if self._warnings else "success")
+                self._finish(self._success())
         except Cancelled:
             self._finish("cancelled", "You stopped the build.")
         except StageFailed as exc:
@@ -166,6 +165,9 @@ class PipelineRun(SessionEvents):
             self._finish("failed", f"The gateway hit an internal error: {type(exc).__name__}: {exc}")
         finally:
             await self._close_session()
+
+    def _success(self) -> str:
+        return "success_with_warnings" if run_warnings(self.log) else "success"
 
     async def _stages(self) -> None:
         todo = [s for s in self.recipe.stages if not s.skip_reason and not s.carried]
@@ -184,23 +186,26 @@ class PipelineRun(SessionEvents):
         self._begin(stage)
         path = self._path()
         if stage.key == "builder":
-            facts, line = await discovery.discover(self._splunk, self.recipe.args.text)
+            facts, events, line = await discovery.discover(self._splunk, self.recipe.args.text)
+            self._check_cancelled()
             self.handoff.data = facts
             if line:
-                self._milestone("data", "Found the data", detail=line)
+                self._milestone("data", "Found the data" if events else "No events in the named data",
+                                "ok" if events else "warn", line)
             path.parent.mkdir(parents=True, exist_ok=True, mode=0o775)
-            # A leftover from an earlier build of the same name must not pass for this one's result.
+            # Only a resumed run finds a file here: what its first attempt left.
             path.unlink(missing_ok=True)
-            path.with_suffix(".xml").unlink(missing_ok=True)
             task = prompts.build_task(self._root, self.recipe, self.handoff)
         else:
             if not path.exists():
-                self._take_source(path)
+                await self._take_source(path)
             if stage.key == "optimizer":
                 task = prompts.optimize_task(self._root, self.recipe, self.handoff)
             elif stage.key == "tuner":
                 same = self._session is not None and self._session.usable
                 task = prompts.tune_task(self._root, self.recipe, self.handoff, same_session=same)
+            elif stage.key == "command":
+                task = prompts.change_task(self._root, self.recipe, self.handoff)
             else:
                 task = prompts.theme_task(self._root, self.recipe, self.handoff)
         await self._work(stage, task)
@@ -208,91 +213,111 @@ class PipelineRun(SessionEvents):
         if stage.key != "optimizer":
             await self._close_session()
 
-    def _take_source(self, path: pathlib.Path) -> None:
-        """Start from the source dashboard, which itself is never written to."""
+    async def _take_source(self, path: pathlib.Path) -> None:
+        """Start from a copy of the source dashboard, and note which of its searches work."""
         if not self.recipe.source:
             raise StageFailed("The dashboard file from the earlier stages is gone.")
-        dashboards.save(path, dashboards.load(self._root / self.recipe.source))
+        try:
+            source = dashboards.load(self._root / self.recipe.source)
+        except (OSError, ValueError) as exc:
+            raise StageFailed(f"The dashboard to start from cannot be read: {exc}") from exc
+        dashboards.save(path, source)
+        checks = await dashboards.check_searches(self._splunk, source)
+        self.handoff.searches = [c.to_dict() for c in checks]
 
     async def _work(self, stage: Stage, task: str) -> None:
-        """Ask, check, let the agent fix what the check found, and keep the last valid version."""
+        """Ask, check, let the agent fix what the check found, and keep the last valid version.
+
+        However this ends, the file on disk is a version that passed the checks, or, for
+        a first stage, whatever its failed attempt left.
+        """
         path = self._path()
-        first = stage.key in ("builder", "command")
-        before = None if first else dashboards.load(path)
+        before = None if stage.key == "builder" else dashboards.load(path)
         if before is not None:
             dashboards.save(self.log.dir / f"before-{stage.key}.json", before)
+        self._report = None
+        try:
+            problem, inspection = await self._attempts(stage, task, before)
+        except BaseException:
+            if before is not None:
+                dashboards.save(path, before)
+            raise
+        if problem is None:
+            return
+        if before is not None:
+            dashboards.save(path, before)
+            self._checked_sources = None
+        # Later stages only improve a dashboard that already works; the first ones have to succeed.
+        if stage.key in ("builder", "command"):
+            self._end(stage, "failed", problem, inspection)
+            raise StageFailed(f"{stage.label} did not produce a working dashboard: {problem}")
+        self._end(stage, "failed", problem, inspection, kept_previous=True)
+        await self._close_session()
+
+    async def _attempts(
+        self, stage: Stage, task: str, before: dict[str, Any] | None
+    ) -> tuple[str | None, _Inspection | None]:
+        """Returns (None, …) when the stage is complete, else (what went wrong, last check)."""
         state = self._state
-        problem = ""
+        must_change = stage.key in ("builder", "command")
         asked_about_empty = False
+        problem = ""
         inspection: _Inspection | None = None
 
         for attempt in range(1, MAX_FIXES + 2):
             state.attempt = attempt
-            reply = await (await self._open_session(stage)).ask(task)
+            session = await self._open_session(stage)
+            self._check_cancelled()
+            reply = await session.ask(task)
             state.usage.append(reply.usage)
             state.terminal_reason = reply.terminal_reason
             self._check_cancelled()
-            if reply.report:
-                self._report = reply.report
-            self._result_text = reply.text
+            self._report = reply.report or self._report
             inspection = await self._inspect(stage, before)
             self._check_cancelled()
+            errors = inspection.validation.errors
+            unchanged = inspection.ok and before is not None and dashboards.load(self._path()) == before
             if reply.error:
                 # A stage that ran out of time may still have left a good result.
-                problem = reply.error
-                changed = path.exists() and (before is None or dashboards.load(path) != before)
-                if inspection.ok and changed:
-                    self._warnings.append(f"{stage.label}: {reply.error}. Its result passed every check and was kept.")
-                    self._complete(stage, before, inspection)
-                    return
-                break
-            if inspection.ok and (asked_about_empty or not inspection.empty_panels or not first):
+                if inspection.ok and not unchanged:
+                    self._complete(stage, before, inspection,
+                                   f"{reply.error}. Its result passed every check and was kept.")
+                    return None, inspection
+                return reply.error, inspection
+            if unchanged and must_change:
+                errors.append("The dashboard is unchanged; the request was not carried out")
+            if inspection.ok and (asked_about_empty or not inspection.empty_panels or not must_change):
                 self._complete(stage, before, inspection)
-                return
-            problem = "; ".join(inspection.validation.errors[:3])
-            state.errors_seen += inspection.validation.errors
-            notes = list(inspection.validation.errors)
+                return None, inspection
+            problem = "; ".join(errors[:3])
+            state.errors_seen += errors
+            notes = list(errors)
             if inspection.empty_panels:
                 asked_about_empty = True
                 notes += [f"{p} shows no data. Correct its search, unless that really is the right answer."
                           for p in inspection.empty_panels]
-            if attempt <= MAX_FIXES:
-                task = prompts.fix_task(notes)
-            elif inspection.ok:
+            if attempt > MAX_FIXES and inspection.ok:
                 self._complete(stage, before, inspection)
-                return
+                return None, inspection
+            task = prompts.fix_task(notes)
+        return problem, inspection
 
-        if before is None:
-            self._end(stage, "failed", problem, inspection)
-            raise StageFailed(f"{stage.label} did not produce a working dashboard: {problem}")
-        dashboards.save(path, before)
-        self._checked_sources = None
-        self._warnings.append(f"{stage.label} did not succeed ({problem}). The dashboard from the stage before it was kept.")
-        self._end(stage, "failed", problem, inspection, kept_previous=True)
-        await self._close_session()
-
-    _report: dict[str, Any] | None = None
-
-    def _complete(self, stage: Stage, before: dict[str, Any] | None, inspection: _Inspection) -> None:
-        after = dashboards.load(self._path())
-        if stage.key == "builder" and self._skips("theme"):
-            after = dashboards.drop_placeholders(after)
-            dashboards.save(self._path(), after)
-        self._describe_change(stage, before, after)
+    def _complete(self, stage: Stage, before: dict[str, Any] | None, inspection: _Inspection,
+                  note: str | None = None) -> None:
+        self._describe_change(stage, before, dashboards.load(self._path()))
         self.handoff.add_report(stage.key, self._report or {})
-        self._report = None
         self.handoff.validation = inspection.validation.to_dict()
         self._save_handoff()
-        self._end(stage, "complete", None, inspection)
+        self._end(stage, "complete", note, inspection)
 
     def _describe_change(self, stage: Stage, before: dict | None, after: dict) -> None:
         now = dashboards.describe(after)
         if stage.key == "optimizer" and before:
             was = dashboards.describe(before)
             if was["searches"] != now["searches"]:
-                self._milestone("merged", f"Merged {was['searches']} searches into {now['searches']}")
+                self._milestone("merged", f"Base searches: {was['searches']} before, {now['searches']} now")
             else:
-                self._milestone("merged", f"Searches were already merged ({now['searches']})")
+                self._milestone("merged", f"Base searches unchanged ({now['searches']})")
         elif stage.key in ("tuner", "theme") and before:
             changed = sum(
                 1 for k, v in after["visualizations"].items()
@@ -310,10 +335,16 @@ class PipelineRun(SessionEvents):
         inspection = _Inspection(found)
         if found.ok:
             dashboard = dashboards.load(path)
+            if stage.key == "builder" and self._skips("theme"):
+                # No later stage would replace them.
+                dashboard = dashboards.drop_placeholders(dashboard)
+                dashboards.save(path, dashboard)
             if stage.key == "theme":
                 left = dashboards.placeholders(dashboard)
                 if left and not self._theme_uses_placeholder():
                     found.errors.append(f"{left} colours are still the {dashboards.PLACEHOLDER} placeholder")
+                elif left:
+                    self._milestone("placeholders", f"{left} colors are black, which this theme uses")
                 else:
                     self._milestone("placeholders", "No placeholder colors left")
             await self._check_searches(dashboard, inspection)
@@ -331,27 +362,41 @@ class PipelineRun(SessionEvents):
         relevant = {k: dashboard.get(k) for k in ("dataSources", "defaults", "inputs")}
         if relevant == self._checked_sources:
             return
-        earlier = {p: s["rows"] for s in self.handoff.searches for p in s["panels"]}
+        # Compare by id, and by title for a panel whose id was changed.
+        had_data = {u for s in self.handoff.searches if s["rows"] for u in s["users"]}
+        ids_before = {u for s in self.handoff.searches for u in s["users"]}
+        titles_had = {p for s in self.handoff.searches if s["rows"] for p in s["panels"]}
         checks = await dashboards.check_searches(self._splunk, dashboard)
         for check in checks:
+            if check.skipped:
+                continue
             if check.error:
                 inspection.validation.errors.append(f"Search {check.source} fails: {check.error}")
             elif not check.rows:
-                if any(earlier.get(p) for p in check.panels):
+                lost = [p for u, p in zip(check.users, check.panels)
+                        if u in had_data or (u not in ids_before and p in titles_had)]
+                if lost:
                     inspection.validation.errors.append(
-                        f"Search {check.source} returned data before this stage and returns none now")
+                        f"{', '.join(lost)} showed data before this stage and shows none now ({check.source})")
                 else:
                     inspection.empty_panels += check.panels
         if inspection.ok:
             self._checked_sources = relevant
             self.handoff.searches = [c.to_dict() for c in checks]
-        good = sum(1 for c in checks if c.rows and not c.error)
-        self._milestone(
-            "data_check",
-            f"All {good} searches return data" if good == len(checks) else f"{good} of {len(checks)} searches return data",
-            "ok" if good == len(checks) else "warn",
-            f"slowest {max((c.run_ms for c in checks), default=0) / 1000:.1f} s",
-        )
+        self._data_milestone(checks)
+
+    def _data_milestone(self, checks: list[dashboards.SearchCheck]) -> None:
+        ran = [c for c in checks if not c.skipped]
+        good = sum(c.has_data for c in ran)
+        notes = [f"slowest {max(c.run_ms for c in ran) / 1000:.1f} s"] if ran else []
+        notes += [f"{c.source} not checked: {c.skipped}" for c in checks if c.skipped]
+        if not ran:
+            label = "No search could be checked" if checks else "The dashboard has no searches"
+        elif good == len(ran):
+            label = f"All {good} searches return data" if good > 1 else "The search returns data"
+        else:
+            label = f"{good} of {len(ran)} searches return data"
+        self._milestone("data_check", label, "ok" if ran and good == len(ran) else "warn", ". ".join(notes) or None)
 
     def _theme_uses_placeholder(self) -> bool:
         return dashboards.PLACEHOLDER in (self._root / self.recipe.theme_file).read_text(encoding="utf-8")
@@ -364,45 +409,57 @@ class PipelineRun(SessionEvents):
         if found.ok:
             await self._check_searches(dashboards.load(path), inspection)
         n = len(found.errors)
-        self._milestone("validation", "Validation passed" if found.ok else f"Validation found {n} problems",
+        problems = f"{n} {'problem' if n == 1 else 'problems'}"
+        self._milestone("validation", "Validation passed" if found.ok else f"Validation found {problems}",
                         "ok" if found.ok else "error")
         lines = [f"Error: {e}" for e in found.errors] + [f"Warning: {w}" for w in found.warnings]
         lines += [f"No data: {p}" for p in inspection.empty_panels]
         self._result_text = "\n".join(lines) or "No problems found."
-        self._end(stage, "complete" if found.ok else "failed", None if found.ok else f"{n} problems", inspection)
+        self._end(stage, "complete" if found.ok else "failed", None if found.ok else problems, inspection)
+        if not found.ok:
+            raise StageFailed(f"The dashboard has {problems}.")
 
     # ── Whole commands ───────────────────────────────────────────────────
 
     async def _command(self, stage: Stage) -> None:
-        self._begin(stage)
-        task = prompts.command_task(self._root, self.recipe)
-        if self.target:
-            await self._work(stage, task)
-            await self._close_session()
+        if self.recipe.command == "dash:studio:pull":
+            await self._pull(stage)
             return
-        reply = await (await self._open_session(stage)).ask(task)
+        if self.target:
+            await self._agent_stage(stage)
+            return
+        self._begin(stage)
+        session = await self._open_session(stage)
+        self._check_cancelled()
+        reply = await session.ask(prompts.command_task(self._root, self.recipe))
         self._state.usage.append(reply.usage)
         self._state.terminal_reason = reply.terminal_reason
         await self._close_session()
         self._check_cancelled()
         self._result_text = reply.text
+        self._end(stage, "failed" if reply.error else "complete", reply.error)
         if reply.error:
-            self._end(stage, "failed", reply.error)
             raise StageFailed(f"{stage.label} failed: {reply.error}")
-        if self.recipe.saves:
-            self.target = self._newest_output()
-            if self.target is None:
-                self._end(stage, "failed", "No dashboard file was written")
-                raise StageFailed(f"{stage.label} wrote no dashboard file.")
-        self._end(stage, "complete")
 
-    def _newest_output(self) -> Target | None:
-        files = [p for p in self._root.glob("projects/*/dashboards/*.json") if p.stat().st_mtime >= self._started_at]
-        for path in sorted(files, key=lambda p: -p.stat().st_mtime):
-            target = Target.from_file(path.relative_to(self._root).as_posix())
-            if target:
-                return target
-        return None
+    async def _pull(self, stage: Stage) -> None:
+        """Copy a dashboard out of Splunk. No agent needed."""
+        self._begin(stage)
+        view = self.recipe.title
+        try:
+            found = [v for v in await self._splunk.get_views(view) if dashboards.unwrap(v["xml"])]
+        except SearchError as exc:
+            raise StageFailed(f"Splunk did not answer: {exc}") from exc
+        named = [v for v in found if v["app"] in self.recipe.args.text.split()[:-1]] or found
+        if len(named) != 1:
+            apps = ", ".join(sorted(v["app"] for v in named))
+            raise StageFailed(f"{view} exists in several apps ({apps}). Write the app before the name." if named
+                              else f"Splunk has no Dashboard Studio dashboard named {view}.")
+        dashboards.save(self._path(), dashboards.unwrap(named[0]["xml"]))
+        self._milestone("written", f"Copied from the app {named[0]['app']}")
+        inspection = await self._inspect(stage, None)
+        problems = inspection.validation.errors
+        # A deployed dashboard is copied as it is; its problems are worth knowing, not a reason to refuse it.
+        self._end(stage, "complete", f"It has problems: {'; '.join(problems[:3])}" if problems else None, inspection)
 
     # ── Saving ───────────────────────────────────────────────────────────
 
@@ -412,6 +469,9 @@ class PipelineRun(SessionEvents):
         xml = dashboards.write_xml(path)
         self._write_plan()
         counts = dashboards.describe(dashboards.load(path))
+        # The run keeps its own copy, so saving never depends on what later runs do.
+        for file in (path, xml):
+            shutil.copyfile(file, self.log.dir / f"artifact{file.suffix}")
         self.log.append(
             "artifact", view_name=self.target.view_name, app="Splunk_Ninja",
             json_path=path.relative_to(self._root).as_posix(), xml_path=xml.relative_to(self._root).as_posix(),
@@ -430,7 +490,7 @@ class PipelineRun(SessionEvents):
             return
         self._milestone("saved", "Splunk has the dashboard and its build record")
         self._end(stage, "complete")
-        self._finish("success_with_warnings" if self._warnings else "success")
+        self._finish(self._success())
 
     def _not_saved(self, stage: Stage) -> None:
         self._end(stage, "failed", "No save was confirmed")
@@ -474,37 +534,43 @@ class PipelineRun(SessionEvents):
 
     def _options(self, stage: Stage, limits: StageLimits) -> dict[str, Any]:
         common = {"cwd": str(self._root), "setting_sources": [], "env": sdk_env()}
-        if stage.key == "command":
-            cfg = self._splunk_config
+        if self.recipe.needs_shell:
             return {
                 **common,
                 "system_prompt": {"type": "preset", "preset": "claude_code"},
                 "permission_mode": "bypassPermissions",
                 "mcp_servers": {"splunk": splunk_server(self._splunk)},
                 "agents": _helper_agents(self._root),
-                # The project's own scripts read their sign-in from the environment.
-                "env": {**sdk_env(), "SPLUNK_HOST": cfg.host,
-                        "SPLUNK_USERNAME": cfg.username, "SPLUNK_PASSWORD": cfg.password,
-                        "SPLUNK_USER": cfg.username, "SPLUNK_PASS": cfg.password},
+                "sandbox": shell_sandbox(self._root),
+                "env": {**sdk_env(), **self._splunk_sign_in()},
             }
         built_in = sorted(READ_TOOLS | {"Write", "Edit"})
         builder = stage.key == "builder"
+        may_ask = ["AskUserQuestion"] if stage.key in ("builder", "command") else []
         server = splunk_server(self._splunk, None if builder else self._path)
         return {
             **common,
             "system_prompt": prompts.system_prompt(self._root, stage.key),
             "permission_mode": "default",
-            "tools": [*built_in, *(["AskUserQuestion"] if builder else [])],
+            "tools": [*built_in, *may_ask],
             "allowed_tools": [*built_in, *SEARCH_TOOLS, *([] if builder else [UPDATE_TOOL])],
             "mcp_servers": {"splunk": server},
             "output_format": {"type": "json_schema", "schema": REPORT_SCHEMA},
         }
 
+    def _splunk_sign_in(self) -> dict[str, str]:
+        """Only the commands that sign in to Splunk from a script get to see the password."""
+        if not self.recipe.command.startswith(("dash:studio:review", "dash:studio:deploy")):
+            return {}
+        cfg = self._splunk_config
+        return {"SPLUNK_HOST": cfg.host, "SPLUNK_USERNAME": cfg.username, "SPLUNK_PASSWORD": cfg.password,
+                "SPLUNK_USER": cfg.username, "SPLUNK_PASS": cfg.password}
+
     # ── What the session tells us ────────────────────────────────────────
 
     def text(self, text: str) -> None:
         self._texts += 1
-        self._activity(f"text-{self._texts}", "text", "ok", message=text[:500])
+        self._activity(f"text-{self._texts}", "text", "ok", message=redact(text)[:500])
 
     def refusal(self, tool: str, tool_input: dict[str, Any]) -> str | None:
         return self._guard.refusal(tool, tool_input)
@@ -512,7 +578,7 @@ class PipelineRun(SessionEvents):
     def tool_started(self, tool_id: str, tool: str, tool_input: dict[str, Any]) -> None:
         self._tools[tool_id] = (time.monotonic(), tool, tool_input)
         self._activity(tool_id, "tool", "running", tool=tool, message=describe_tool(tool, tool_input),
-                       detail=redact(tool_detail(tool, tool_input)))
+                       detail=tool_detail(tool, redact(tool_input)))
 
     def tool_denied(self, tool_id: str, tool: str, tool_input: dict[str, Any], reason: str) -> None:
         self._activity(tool_id, "tool", "denied", tool=tool, message=describe_tool(tool, tool_input), detail=reason)
@@ -527,10 +593,10 @@ class PipelineRun(SessionEvents):
         rows = run_ms = None
         if tool == SEARCH_TOOL and (m := re.match(r"rows=(\d+) run_ms=(\d+)", text)):
             rows, run_ms = int(m[1]), int(m[2])
-        error = None if ok else redact(text[:500])
+        error = None if ok else redact(text)[:500]
         self._activity(tool_id, "tool", "ok" if ok else "error", tool=tool,
                        message=describe_tool(tool, tool_input),
-                       detail=error or redact(tool_detail(tool, tool_input)), duration_ms=took, rows=rows)
+                       detail=error or tool_detail(tool, redact(tool_input)), duration_ms=took, rows=rows)
         self._tool_record(tool_id, tool, tool_input, "ok" if ok else "error", took, rows, run_ms, error)
         if not ok or not self._state:
             return
@@ -619,7 +685,7 @@ class PipelineRun(SessionEvents):
         self._save_handoff()
         resume = self.next_stage() if outcome in ("failed", "cancelled", "interrupted") else None
         self.log.append(
-            "run_finished", outcome=outcome, reason=reason, warnings=self._warnings,
+            "run_finished", outcome=outcome, reason=reason, warnings=run_warnings(self.log),
             duration_ms=int((time.monotonic() - self._started) * 1000),
             usage=Usage.total(self._usage).to_dict(), can_resume=resume is not None, resume_stage=resume,
             result=self._result_text if not self.recipe.saves else None,
@@ -713,5 +779,6 @@ def prior_totals(log: RunLog) -> dict[str, Any]:
     return {
         "usage": add_usage(earlier.get("usage"), end.get("usage")),
         "duration_ms": (earlier.get("duration_ms") or 0) + (end.get("duration_ms") or 0),
+        "warnings": run_warnings(log),
     }
 

@@ -10,6 +10,7 @@ import asyncio
 import logging
 import pathlib
 import re
+import shutil
 import time
 import uuid
 from dataclasses import replace
@@ -22,7 +23,7 @@ from src.pipeline.dashboards import Target
 from src.pipeline.events import RunLog
 from src.pipeline.handoff import Handoff
 from src.pipeline.recipes import BadRequest, build_recipe
-from src.pipeline.records import finished_usage, run_record
+from src.pipeline.records import finished_usage, run_record, run_warnings
 from src.pipeline.runner import Emit, PipelineRun, ResumeFrom, next_stage, prior_totals
 from src.splunk.client import SplunkClient
 
@@ -111,7 +112,14 @@ class RunManager:
             except BadRequest as exc:
                 raise HTTPException(409, f"This run cannot be resumed. {exc}") from exc
             # Keep writing to the same file, also when newer builds exist by now.
-            recipe = replace(recipe, target=Target.from_dict(start["target"]))
+            target = Target.from_dict(start["target"])
+            if any(run.target == target and not run.log.finished for run, _ in self._live.values()):
+                raise HTTPException(409, "This run is already being continued.")
+            recipe = replace(recipe, target=target)
+            # A crash can leave the stopped stage's half-made file. Go back to what it started from.
+            good = old.dir / f"before-{stage}.json"
+            if good.is_file():
+                shutil.copyfile(good, self.project_root / target.json_path)
             handoff = Handoff.load(old.dir / "handoff.json")
             resume = ResumeFrom(run_id, handoff, prior_totals(old))
             return self._launch(recipe.resumed_at(stage), start["arguments"], start.get("user", ""), resume)
@@ -168,7 +176,7 @@ class RunManager:
         if not event:
             raise HTTPException(404, "This run has no dashboard to save.")
         try:
-            xml, text = ((self.project_root / event[k]).read_text(encoding="utf-8") for k in ("xml_path", "json_path"))
+            xml, text = ((log.dir / f"artifact.{kind}").read_text(encoding="utf-8") for kind in ("xml", "json"))
         except OSError as exc:
             raise HTTPException(410, "The dashboard files are gone.") from exc
         return {
@@ -210,7 +218,7 @@ class RunManager:
         log.append("save_result", **result)
         corrected = {k: v for k, v in end.items() if k not in ("v", "seq", "run_id", "ts", "type")}
         if result["ok"]:
-            corrected.update(outcome="success_with_warnings" if end.get("warnings") else "success", reason=None)
+            corrected.update(outcome=_saved_outcome(log), reason=None)
         log.append("run_finished", **corrected)
         self._emit("ninja:run", run_record(log))
 
@@ -227,12 +235,15 @@ class RunManager:
             stage = None if built else next_stage(log)
             if stage and not (log.dir / "handoff.json").is_file():
                 stage = None
+            if log.summary()["saved"]:
+                outcome, reason = _saved_outcome(log), None
+            elif built:
+                outcome, reason = "not_saved", "The dashboard was built, but Splunk has not confirmed saving it."
+            else:
+                outcome, reason = "interrupted", "The gateway stopped during this run."
             log.append(
-                "run_finished",
-                outcome="not_saved" if built else "interrupted",
-                reason="The dashboard was built, but Splunk has not confirmed saving it." if built
-                else "The gateway stopped during this run.",
-                warnings=[], usage=finished_usage(log), can_resume=stage is not None, resume_stage=stage,
+                "run_finished", outcome=outcome, reason=reason, warnings=run_warnings(log),
+                usage=finished_usage(log), can_resume=stage is not None, resume_stage=stage,
                 duration_ms=int((log.events[-1]["ts"] - log.events[0]["ts"]) * 1000), result=None,
             )
             self._emit("ninja:run", run_record(log))
@@ -246,6 +257,10 @@ class RunManager:
             task.cancel()
         if tasks:
             await asyncio.wait(tasks, timeout=10)
+
+
+def _saved_outcome(log: RunLog) -> str:
+    return "success_with_warnings" if run_warnings(log) else "success"
 
 
 def manager_of(request: Any) -> RunManager:

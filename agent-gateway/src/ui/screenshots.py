@@ -15,6 +15,7 @@ import logging
 import pathlib
 import re
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -73,6 +74,12 @@ class SelfieUpload(BaseModel):
     png_b64: str           # base64-encoded PNG bytes (no data: prefix)
 
 
+def _is_splunk_web(url: str) -> bool:
+    """The capture types the Splunk password into the page, so only Splunk Web may be opened."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}" in get_settings().gateway.cors_origins
+
+
 # ── Playwright capture ──────────────────────────────────────────────────────
 
 async def _playwright_capture(url: str, out_path: pathlib.Path, wait_ms: int) -> None:
@@ -102,10 +109,14 @@ async def _playwright_capture(url: str, out_path: pathlib.Path, wait_ms: int) ->
             # If login form is visible, fill it.
             try:
                 await page.wait_for_selector("input[name='username']", timeout=3000)
+                if not _is_splunk_web(page.url):  # it may have been redirected
+                    raise HTTPException(status_code=400, detail="The page left Splunk Web")
                 await page.fill("input[name='username']", user)
                 await page.fill("input[name='password']", pw)
                 await page.click("input[type='submit'], button[type='submit']")
                 await page.wait_for_load_state("domcontentloaded", timeout=30000)
+            except HTTPException:
+                raise
             except Exception:
                 pass  # already logged in (cookie reused) — fine
 
@@ -131,6 +142,8 @@ async def capture_playwright(body: PlaywrightRequest, request: Request) -> dict:
 
     Blocks until the screenshot is written (typically 10-20s).
     """
+    if not _is_splunk_web(body.url):
+        raise HTTPException(status_code=400, detail="Only pages of the configured Splunk Web can be captured")
     hash_id = _safe_hash(body.hash_id)
     out_dir = _screenshots_dir(request)
     out_path = _path_for(out_dir, hash_id, "playwright")

@@ -24,6 +24,25 @@ def add_usage(a: dict[str, Any] | None, b: dict[str, Any] | None) -> dict[str, A
     return out
 
 
+def run_warnings(log: RunLog) -> list[str]:
+    """What the user must know about stages that did not go as planned.
+
+    Derived from the log, so it survives a restart and a resume.
+    """
+    start = log.last("run_started") or {}
+    labels = {s["key"]: s["label"] for s in start.get("stages", [])}
+    out = list((start.get("prior") or {}).get("warnings", []))
+    for event in log.events:
+        if event["type"] != "stage_finished" or not event.get("reason"):
+            continue
+        label = labels.get(event["stage"], event["stage"])
+        if event.get("kept_previous"):
+            out.append(f"{label} did not succeed ({event['reason']}). The dashboard from the stage before it was kept.")
+        elif event["status"] == "complete":
+            out.append(f"{label}: {event['reason']}")
+    return out
+
+
 def finished_usage(log: RunLog) -> dict[str, Any] | None:
     """Usage added up from the finished stages, for a run that has no end of its own."""
     total = None

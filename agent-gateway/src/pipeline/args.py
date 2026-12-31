@@ -7,7 +7,8 @@ from dataclasses import dataclass
 
 _VALUE_FLAGS = "name|theme|project|layout|hash|build-seq|parent-seq|target-label"
 _SWITCHES = "skip-planning|quick|in-place|dark|light"
-_VALUE = re.compile(rf"(?:^|\s)--({_VALUE_FLAGS})[ =]+(\"[^\"]*\"|\S+)")
+# The form sends --name unquoted and it may hold spaces, so a name runs to the next flag.
+_VALUE = re.compile(rf"(?:^|\s)--({_VALUE_FLAGS})[ =]+(\"[^\"]*\"|(?<=--name )[^\"]+?(?=\s--\w|\s*$)|\S+)")
 _SWITCH = re.compile(rf"(?:^|\s)--({_SWITCHES})(?=\s|$)")
 _DASHBOARD = re.compile(r"(?:^|\s)(projects/[^\s/]+/dashboards/[^\s/]+\.json)(?=\s|$)")
 

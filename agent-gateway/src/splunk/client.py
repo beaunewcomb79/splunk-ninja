@@ -182,17 +182,37 @@ class SplunkClient:
         Raises :class:`SearchError` with Splunk's text when the SPL is invalid. The
         export endpoint cannot be used for that: it answers 200 with an empty body.
         """
-        response = await self._client.post(
-            "/services/search/v2/parser",
-            data={
-                "q": query if query.lstrip().startswith(("search ", "|")) else f"search {query}",
-                "output_mode": "json",
-                "parse_only": "false",
-            },
-        )
+        try:
+            response = await self._client.post(
+                "/services/search/v2/parser",
+                data={
+                    "q": query if query.lstrip().startswith(("search ", "|")) else f"search {query}",
+                    "output_mode": "json",
+                    # Without this Splunk RUNS every subsearch while parsing.
+                    "parse_only": "true",
+                },
+                timeout=15,
+            )
+        except httpx.HTTPError as exc:
+            raise SearchError(f"Splunk is not reachable ({type(exc).__name__})") from exc
         if response.status_code != 200:
             raise SearchError(_message_text(response.content))
         return response.json().get("commands", [])
+
+    async def get_views(self, name: str) -> list[dict[str, str]]:
+        """Every dashboard with this exact name, as ``{"app", "xml"}``."""
+        try:
+            response = await self._client.get(
+                "/servicesNS/-/-/data/ui/views",
+                params={"output_mode": "json", "count": 0, "search": f'name="{name}"'},
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise SearchError(f"Splunk is not reachable ({type(exc).__name__})") from exc
+        return [
+            {"app": e["acl"]["app"], "xml": e["content"].get("eai:data", "")}
+            for e in response.json().get("entry", []) if e["name"] == name
+        ]
 
     # ------------------------------------------------------------------
     # KV Store

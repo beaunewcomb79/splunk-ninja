@@ -10,6 +10,8 @@ from fastapi import HTTPException
 
 from src.pipeline import agent as agent_mod
 from src.pipeline.events import RunLog
+from src.splunk.client import SearchError
+from src.splunk.redact import register_secret
 from tests.pipeline_fakes import (
     ARGS, SAVED, FakeSplunk, dashboard, make_manager, nothing, project, target, until, writes,
 )
@@ -149,12 +151,14 @@ async def test_the_build_fails_after_two_fixes(root):
     assert not of(log, "artifact")
 
 
-async def test_an_old_file_of_the_same_name_does_not_pass_for_a_new_build(root):
+async def test_building_the_same_dashboard_again_leaves_the_earlier_build_alone(root):
     path = target(root)
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(dashboard()))
     _, _, _, log = await build(root, [nothing, nothing, nothing])
     assert log.events[-1]["outcome"] == "failed"
+    assert log.events[0]["target"]["build_seq"] == 2
+    assert json.loads(path.read_text()) == dashboard()
 
 
 async def test_a_failed_later_stage_keeps_the_last_valid_version(root):
@@ -184,7 +188,7 @@ async def test_a_search_that_lost_its_data_is_an_error(root):
     splunk.rows["index=other"] = 0
     lost = writes(root, dashboard(query="index=other | stats count"))
     _, claude, _, log = await build(root, [writes(root, dashboard()), lost, lost, lost, *good_script(root)[2:]], splunk)
-    assert "returned data before this stage" in claude.prompts[2]
+    assert "showed data before this stage" in claude.prompts[2]
     assert of(log, "stage_finished", stage="optimizer")[0]["kept_previous"]
 
 
@@ -266,13 +270,15 @@ async def test_waiting_for_an_answer_does_not_use_up_the_time_limit(root, monkey
         await session.ask([QUESTION])
         await writes(root, dashboard())(session)
 
-    manager, _, _ = make_manager(root, [asks, *good_script(root)[1:]])
+    manager, claude, _ = make_manager(root, [asks, *good_script(root)[1:]])
     log = await manager.start("dash:studio:create", ARGS)
     await until(lambda: of(log, "question"))
     await asyncio.sleep(2.2)
+    assert not claude.sessions[0].interrupted.is_set() and log.summary()["status"] == "paused"
     manager.answer(log.run_id, "q-1", {"Which color?": "Blue"})
     await until(lambda: of(log, "stage_finished", stage="builder"))
-    assert of(log, "stage_finished", stage="builder")[0]["status"] == "complete"
+    [stage] = of(log, "stage_finished", stage="builder")
+    assert stage["status"] == "complete" and not stage["reason"]
     await manager.cancel(log.run_id)
 
 
@@ -449,26 +455,263 @@ async def test_shutdown_closes_the_run(root):
     assert len(of(log, "run_finished")) == 1
 
 
+# ── Damage control ───────────────────────────────────────────────────────
+
+
+def corrupts(root, **outcome):
+    async def step(session):
+        target(root).write_text('{"half": ')
+        return outcome or None
+    return step
+
+
+TURNS = {"subtype": "error_max_turns", "terminal_reason": "max_turns", "is_error": True}
+
+
+async def test_a_stage_that_dies_leaving_half_a_file_falls_back(root):
+    script = [writes(root, dashboard()), corrupts(root, **TURNS), nothing, writes(root, dashboard(colour="#112233"))]
+    _, _, _, log = await build(root, script)
+    assert log.events[-1]["outcome"] == "success_with_warnings"
+    assert "more steps than allowed" in log.events[-1]["warnings"][0]
+    assert json.loads(target(root).read_text()) == dashboard(colour="#112233")
+
+
+async def test_cancelling_in_mid_write_leaves_the_last_valid_version(root):
+    async def half(session):
+        target(root).write_text('{"half": ')
+        await session.interrupted.wait()
+
+    manager, claude, _ = make_manager(root, [*good_script(root)[:3], half])
+    log = await manager.start("dash:studio:create", ARGS)
+    await until(lambda: len(claude.prompts) == 4)
+    await manager.cancel(log.run_id)
+    assert json.loads(target(root).read_text()) == dashboard(majorFontSize=48)
+
+
+async def test_a_crash_in_mid_write_resumes_from_the_last_valid_version(root):
+    async def half(session):
+        target(root).write_text('{"half": ')
+        await session.interrupted.wait()
+
+    manager, claude, _ = make_manager(root, [*good_script(root)[:3], half])
+    log = await manager.start("dash:studio:create", ARGS)
+    await until(lambda: len(claude.prompts) == 4)
+    crashed = log.path.read_bytes()
+    await manager.cancel(log.run_id)
+    log.path.write_bytes(crashed)
+    target(root).write_text('{"half": ')
+
+    manager, _, _ = make_manager(root, [nothing, nothing, nothing])
+    manager.recover()
+    new = await manager.resume(log.run_id)
+    await until(lambda: of(new, "artifact"))
+    assert of(new, "stage_finished", stage="theme")[0]["kept_previous"]
+    assert json.loads(manager.artifact(new.run_id)["json"]) == dashboard(majorFontSize=48)
+    with pytest.raises(HTTPException):
+        await manager.resume(log.run_id)  # already being continued
+    await manager.cancel(new.run_id)
+
+
+async def test_warnings_survive_a_resume_and_a_restart(root):
+    broken = writes(root, {"not": "a dashboard"})
+
+    async def slow(session):
+        await session.interrupted.wait()
+
+    manager, claude, _ = make_manager(root, [writes(root, dashboard()), broken, broken, broken, slow])
+    log = await manager.start("dash:studio:create", ARGS)
+    await until(lambda: len(claude.prompts) == 5)
+    await manager.cancel(log.run_id)
+    claude.script = [nothing, writes(root, dashboard(colour="#112233"))]
+    new = await manager.resume(log.run_id)
+    await until(lambda: of(new, "stage_started", stage="save"))
+    # The gateway restarts while the dashboard waits to be saved.
+    waiting = new.path.read_bytes()
+    await manager.shutdown()
+    new.path.write_bytes(waiting)
+    manager, _, _ = make_manager(root, [])
+    manager.recover()
+    manager.save_result(new.run_id, SAVED)
+    end = manager.log(new.run_id).events[-1]
+    assert end["outcome"] == "success_with_warnings" and "Optimize did not succeed" in end["warnings"][0]
+
+
+async def test_a_save_confirmed_just_before_a_crash_counts(root):
+    _, _, _, log = await build(root, good_script(root))
+    lines = log.path.read_text().splitlines(keepends=True)
+    cut = next(i for i, line in enumerate(lines) if '"save_result"' in line) + 1
+    log.path.write_text("".join(lines[:cut]))
+    manager, _, _ = make_manager(root, [])
+    manager.recover()
+    assert manager.log(log.run_id).events[-1]["outcome"] == "success"
+
+
+async def test_a_waiting_build_keeps_its_own_copy(root):
+    manager, claude, _, first = await build(root, good_script(root), save=None)
+    before = manager.artifact(first.run_id)
+    target(root).write_text("{}")
+    target(root).with_suffix(".xml").unlink()
+    assert manager.artifact(first.run_id) == before
+    await manager.cancel(first.run_id)
+
+
+async def test_cancel_before_claude_starts(root):
+    splunk, gate = FakeSplunk(), asyncio.Event()
+    original = splunk.search
+
+    async def slow_search(*args, **kwargs):
+        await gate.wait()
+        return await original(*args, **kwargs)
+
+    splunk.search = slow_search
+    manager, claude, _ = make_manager(root, [nothing], splunk)
+    log = await manager.start("dash:studio:create", ARGS)
+    await until(lambda: of(log, "stage_started"))
+    stopping = asyncio.create_task(manager.cancel(log.run_id))
+    await asyncio.sleep(0.05)
+    gate.set()
+    assert (await stopping)["outcome"] == "cancelled"
+    assert not claude.prompts
+
+
+async def test_a_splunk_hiccup_during_the_check_does_not_end_the_run(root):
+    splunk = FakeSplunk()
+    calls = 0
+    original = splunk.parse_commands
+
+    async def flaky(query):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise SearchError("Splunk is not reachable (ReadTimeout)")
+        return await original(query)
+
+    splunk.parse_commands = flaky
+    _, claude, _, log = await build(root, [writes(root, dashboard()), *good_script(root)], splunk)
+    assert "not reachable" in claude.prompts[1] and log.events[-1]["outcome"] == "success"
+
+
+async def test_two_panels_with_one_title_are_told_apart(root):
+    both = dashboard()
+    both["dataSources"]["ds_none"] = {"type": "ds.search", "name": "None", "options": {"query": "index=none | stats count"}}
+    both["visualizations"]["viz_none"] = {**both["visualizations"]["viz_total"], "dataSources": {"primary": "ds_none"}}
+    both["layout"]["layoutDefinitions"]["layout_1"]["structure"].append(
+        {"item": "viz_none", "type": "block", "position": {"x": 0, "y": 200, "w": 300, "h": 200}})
+    painted = json.loads(json.dumps(both).replace("#000000", "#112233"))
+    splunk = FakeSplunk()
+    splunk.rows["index=none"] = 0
+    tuned = json.loads(json.dumps(both))
+    tuned["defaults"]["extra"] = 1  # makes the check run its searches again
+    _, _, _, log = await build(root, [writes(root, both), nothing, writes(root, both), writes(root, tuned), writes(root, painted)], splunk)
+    assert log.events[-1]["outcome"] == "success", log.events[-1]
+
+
+async def test_secrets_never_reach_the_event_log(root):
+    register_secret("hunter2-canary")
+
+    async def leaks(session):
+        await session.tool("Grep", {"pattern": "hunter2-canary", "path": "themes"})
+        return {"result": "it is hunter2-canary", "structured_output": None}
+
+    manager, _, _ = make_manager(root, [leaks])
+    log = await manager.start("dash:studio:review", "the look of it")
+    await until(lambda: log.finished)
+    assert "hunter2" not in log.path.read_text()
+
+
 # ── Other commands ───────────────────────────────────────────────────────
 
 
-async def test_update_writes_a_new_build_and_leaves_the_source_alone(root):
-    source = target(root)
-    source.parent.mkdir(parents=True)
-    source.write_text(json.dumps(dashboard(colour="#112233")))
-    rel = source.relative_to(root).as_posix()
+def source_file(root, content=None, name=None):
+    path = target(root) if name is None else target(root).parent / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(content or dashboard(colour="#112233")))
+    return path, path.relative_to(root).as_posix()
+
+
+async def run_to_save(manager, command, args):
+    log = await manager.start(command, args)
+    await until(lambda: log.finished or of(log, "stage_started", stage="save"))
+    return log
+
+
+@pytest.mark.parametrize("name", [None, "kri-dashboard-v3.json"])
+async def test_update_writes_a_new_build_and_leaves_the_source_alone(root, name):
+    source, rel = source_file(root, name=name)
 
     async def update(session):
         assert "Do the update" in session.owner.prompts[0] and "make it blue" in session.owner.prompts[0]
-        new = root / rel.replace("--b1--", "--b2--")
+        assert "Bash" not in session.options.tools
+        new = max(source.parent.glob("*--b*.json"), key=lambda p: p.stat().st_mtime_ns)
+        assert new != source
         new.write_text(json.dumps(dashboard(colour="#0000FF")))
 
-    manager, claude, _ = make_manager(root, [update])
-    log = await manager.start("dash:studio:update", f"{rel} --build-seq 2 make it blue")
-    await until(lambda: of(log, "stage_started", stage="save"))
-    assert log.last("artifact")["view_name"].endswith(source.stem.replace("--b1--", "--b2--"))
+    manager, _, _ = make_manager(root, [update])
+    log = await run_to_save(manager, "dash:studio:update", f"{rel} --build-seq 1 make it blue")
+    assert not log.finished, log.events[-1]
     assert json.loads(source.read_text()) == dashboard(colour="#112233")
+    assert json.loads(manager.artifact(log.run_id)["json"]) == dashboard(colour="#0000FF")
     await manager.cancel(log.run_id)
+
+
+async def test_an_update_that_changes_nothing_fails(root):
+    _, rel = source_file(root)
+    manager, claude, _ = make_manager(root, [nothing, nothing, nothing])
+    log = await run_to_save(manager, "dash:studio:update", f"{rel} make it blue")
+    assert log.events[-1]["outcome"] == "failed" and "unchanged" in log.events[-1]["reason"]
+
+
+async def test_optimize_notices_a_search_it_broke(root):
+    _, rel = source_file(root)
+    splunk = FakeSplunk()
+    splunk.rows["index=other"] = 0
+    folder = target(root).parent
+
+    async def breaks(session):
+        (folder / target(root).name.replace("--b1--", "--b2--")).write_text(json.dumps(dashboard("index=other | stats count")))
+
+    manager, _, _ = make_manager(root, [breaks] * 3 + [nothing], splunk)
+    log = await run_to_save(manager, "dash:studio:optimize", rel)
+    assert of(log, "stage_finished", stage="optimizer")[0]["kept_previous"]
+    await manager.cancel(log.run_id)
+
+
+async def test_validate_tells_a_bad_dashboard_from_a_good_one(root):
+    _, good = source_file(root)
+    _, bad = source_file(root, {"title": "x"}, "bad.json")
+    manager, claude, _ = make_manager(root, [])
+    log = await run_to_save(manager, "dash:studio:validate", good)
+    assert log.events[-1]["outcome"] == "success"
+    log = await run_to_save(manager, "dash:studio:validate", bad)
+    end = log.events[-1]
+    assert end["outcome"] == "failed" and "problem" in end["reason"] and "Missing required" in end["result"]
+    assert not claude.prompts
+
+
+async def test_pull_copies_from_splunk_without_an_agent(root):
+    from src.pipeline.dashboards import _script
+    splunk = FakeSplunk()
+    xml = _script("studio_xml").wrap(dashboard(colour="#112233"))
+    splunk.views["splunk_usage"] = [{"app": "search", "xml": xml}, {"app": "classic", "xml": "<form/>"}]
+    manager, claude, _ = make_manager(root, [], splunk)
+    log = await run_to_save(manager, "dash:studio:pull", "splunk_usage --project demo")
+    assert json.loads(manager.artifact(log.run_id)["json"]) == dashboard(colour="#112233")
+    assert not claude.prompts
+    await manager.cancel(log.run_id)
+    log = await run_to_save(manager, "dash:studio:pull", "nothing_here --project demo")
+    assert log.events[-1]["outcome"] == "failed"
+
+
+async def test_commands_with_a_shell_run_in_a_sandbox(root):
+    async def review(session):
+        return {"result": "Fine.", "structured_output": None}
+
+    manager, claude, _ = make_manager(root, [review])
+    log = await manager.start("dash:studio:review", "the look of it")
+    await until(lambda: log.finished)
+    sandbox = claude.sessions[0].options.sandbox
+    assert sandbox["enabled"] and not sandbox["allowUnsandboxedCommands"]
+    assert str(root.resolve() / "agent-gateway") in sandbox["filesystem"]["denyRead"]
 
 
 async def test_a_command_without_a_dashboard_reports_its_text(root):

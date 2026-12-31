@@ -30,9 +30,11 @@ class FileGuard:
             if not writing and self.root in allowed:
                 return None
             return f"Give a path. Allowed: {self._names(allowed)}."
-        path = (self.root / pathlib.Path(raw).expanduser()).resolve()
-        if any(part.lower().startswith(".env") for part in path.parts):
+        path = _true_path(self.root / pathlib.Path(raw).expanduser())
+        if any(part.lower().startswith((".env", ".mcp.json", ".git")) for part in path.parts):
             return "Settings files hold secrets and may not be opened."
+        if path.is_relative_to(self.root / "agent-gateway"):
+            return "The gateway's own files may not be opened."
         # Glob patterns may themselves climb out of the folder they start in.
         if tool == "Glob" and (".." in tool_input.get("pattern", "") or tool_input.get("pattern", "").startswith("/")):
             return "Glob patterns must be relative and may not contain '..'."
@@ -47,6 +49,22 @@ class FileGuard:
         ) or "nothing"
 
 
+def _true_path(path: pathlib.Path) -> pathlib.Path:
+    """Resolve links and ``..``, and spell existing folders the way the disk does.
+
+    macOS ignores case, so ``Agent-Gateway`` opens ``agent-gateway``.
+    """
+    path = path.resolve()
+    known = pathlib.Path(path.anchor)
+    for part in path.parts[1:]:
+        try:
+            names = {p.name.lower(): p.name for p in known.iterdir()} if known.is_dir() else {}
+        except OSError:
+            names = {}
+        known /= names.get(part.lower(), part) if (known / part).exists() else part
+    return known
+
+
 def pipeline_guard(root: pathlib.Path, project: str) -> FileGuard:
     """Build, optimize and theme stages: write only to their own project."""
     root = root.resolve()
@@ -59,3 +77,20 @@ def command_guard(root: pathlib.Path) -> FileGuard:
     """Whole commands: dashboards and themes may change, instructions and code may not."""
     root = root.resolve()
     return FileGuard(root, (root / "projects", root / "themes"), (root,))
+
+
+def shell_sandbox(root: pathlib.Path) -> dict[str, Any]:
+    """The same limits for shell commands, enforced by the operating system."""
+    root = root.resolve()
+    home = pathlib.Path.home()
+    secrets = (".ssh", ".aws", ".gnupg", ".claude", ".claude.json", ".config", ".pm2", ".lpass", "Library/Keychains")
+    return {
+        "enabled": True,
+        "autoAllowBashIfSandboxed": True,
+        "allowUnsandboxedCommands": False,
+        "filesystem": {
+            "denyRead": [str(root / "agent-gateway"), str(root / ".mcp.json"), *(str(home / s) for s in secrets)],
+            "allowWrite": [str(root / "projects"), str(root / "themes")],
+        },
+        "network": {"allowedDomains": ["localhost", "127.0.0.1"], "strictAllowlist": True},
+    }

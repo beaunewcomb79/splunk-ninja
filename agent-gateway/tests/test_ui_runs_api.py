@@ -116,3 +116,21 @@ async def test_no_build_starts_while_a_required_check_fails(api):
 async def test_unknown_runs_and_paths_are_404(api):
     for run_id in ("nope", "..", "0" * 36):
         assert (await api.get(f"/ui/runs/{run_id}", headers=AUTH)).status_code == 404
+
+
+async def test_the_screenshot_browser_only_opens_splunk_web(api, monkeypatch):
+    from src.ui import screenshots
+    api.app.include_router(screenshots.screenshots_router)
+    monkeypatch.setattr(router_mod.get_settings().gateway, "cors_origins", ["http://splunk.test:8000"])
+    opened = []
+
+    async def capture(url, out_path, wait_ms):
+        opened.append(url)
+        out_path.write_bytes(b"png")
+
+    monkeypatch.setattr(screenshots, "_playwright_capture", capture)
+    for url in ("http://evil.test/login", "http://splunk.test:8000@evil.test/", "file:///etc/hosts"):
+        res = await api.post("/ui/screenshots/playwright", headers=AUTH, json={"hash_id": "a", "url": url})
+        assert res.status_code == 400, url
+    res = await api.post("/ui/screenshots/playwright", headers=AUTH, json={"hash_id": "a", "url": "http://splunk.test:8000/en-US/app/x"})
+    assert res.status_code == 200 and opened == ["http://splunk.test:8000/en-US/app/x"]

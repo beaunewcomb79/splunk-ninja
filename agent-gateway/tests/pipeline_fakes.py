@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import pathlib
+import re
 from types import SimpleNamespace
 
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
@@ -12,6 +13,7 @@ from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
 from src.config import SplunkConfig
 from src.pipeline import discovery
 from src.pipeline.handoff import REPORT_SCHEMA
+from src.pipeline.spl import READ_COMMANDS
 from src.splunk.client import SearchError, SearchResult
 from src.ui.session import RunManager
 
@@ -70,6 +72,7 @@ class FakeSplunk:
         self.rows: dict[str, int] = {}
         self.errors: dict[str, str] = {}
         self.ran: list[str] = []
+        self.views: dict[str, list[dict]] = {}
 
     async def search(self, query, earliest="-24h", latest="now", max_rows=100, timeout_s=60):
         self.ran.append(query)
@@ -86,7 +89,14 @@ class FakeSplunk:
         return SearchResult([{"count": str(i)} for i in range(n)], 5)
 
     async def parse_commands(self, query):
-        return [{"command": "search", "rawargs": query}]
+        # Like Splunk: the top-level commands, each with its arguments.
+        parts = re.split(r"\|(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)(?![^\[]*\])", query)
+        words = [p.strip().partition(" ") for p in parts if p.strip()]
+        known = [(c.lower(), a) if c.lower() in READ_COMMANDS or i else ("search", f"{c} {a}") for i, (c, _, a) in enumerate(words)]
+        return [{"command": c, "rawargs": a} for c, a in known]
+
+    async def get_views(self, name):
+        return self.views.get(name, [])
 
 
 REPORT = dict.fromkeys(REPORT_SCHEMA["required"], []) | {"summary": "Done."}
