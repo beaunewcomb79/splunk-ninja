@@ -23,6 +23,32 @@ function splunkMutateHeaders(): Record<string, string> {
   }
 }
 
+/**
+ * Send a write (POST/DELETE) to Splunk Web's __raw proxy.
+ *
+ * Uses XMLHttpRequest on purpose. Since Splunk 10.6 the Splunk nav bar replaces
+ * window.fetch and overwrites X-Splunk-Form-Key on every same-origin write. On this
+ * page its value is null, so Splunk answers 401 "CSRF validation failed" and nothing
+ * is saved. XMLHttpRequest is left alone, so our own key gets through.
+ */
+function splunkWrite(
+  url: string,
+  init: { method: 'POST' | 'DELETE'; headers: Record<string, string>; body?: string | URLSearchParams },
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open(init.method, url)
+    xhr.withCredentials = true
+    for (const [name, value] of Object.entries(init.headers)) xhr.setRequestHeader(name, value)
+    xhr.onload = () => {
+      const bodyless = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
+      resolve(new Response(bodyless ? null : xhr.responseText, { status: xhr.status, statusText: xhr.statusText }))
+    }
+    xhr.onerror = () => reject(new TypeError('Splunk request failed'))
+    xhr.send(init.body)
+  })
+}
+
 // ── localStorage (primary — instant, synchronous, always works) ──
 
 function getLocalConfig(): GatewayConfig | null {
@@ -78,9 +104,8 @@ export async function saveGatewayConfig(config: GatewayConfig): Promise<void> {
     const url = existing?._key
       ? `${KV_BASE}/ninja_gateway_connections/${existing._key}`
       : `${KV_BASE}/ninja_gateway_connections`
-    await fetch(url, {
+    await splunkWrite(url, {
       method: 'POST',
-      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
       body: JSON.stringify({
         ...config,
@@ -123,9 +148,8 @@ export async function getRunHistory(): Promise<RunHistoryRecord[]> {
 }
 
 export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
-  await fetch(`${KV_BASE}/ninja_workflow_runs`, {
+  await splunkWrite(`${KV_BASE}/ninja_workflow_runs`, {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
     body: JSON.stringify(record),
   })
@@ -299,23 +323,21 @@ export async function deployDashboardXML(
     // Upsert: try update first (POST to named resource)
     const updateUrl = `${base}/${encodeURIComponent(viewName)}`
     const csrfHeaders = { ...splunkMutateHeaders() }
-    let resp = await fetch(updateUrl, {
+    let resp = await splunkWrite(updateUrl, {
       method: 'POST',
-      credentials: 'include',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...csrfHeaders },
       body: new URLSearchParams({ 'eai:data': xmlContent }),
     })
 
     if (resp.ok) {
-      await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include', headers: csrfHeaders }).catch(() => {})
+      await splunkWrite(`${base}/_reload`, { method: 'POST', headers: csrfHeaders }).catch(() => {})
       return true
     }
 
     // Fallback: create on 404
     if (resp.status === 404) {
-      resp = await fetch(base, {
+      resp = await splunkWrite(base, {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...csrfHeaders },
         body: new URLSearchParams({
           name: viewName,
@@ -323,7 +345,7 @@ export async function deployDashboardXML(
         }),
       })
       if (resp.ok) {
-        await fetch(`${base}/_reload`, { method: 'POST', credentials: 'include', headers: csrfHeaders }).catch(() => {})
+        await splunkWrite(`${base}/_reload`, { method: 'POST', headers: csrfHeaders }).catch(() => {})
         return true
       }
     }
@@ -424,9 +446,8 @@ export async function saveBuildRecordWithGuard(record: BuildRecord): Promise<voi
   }
 
   const writeUrl = pathHint === 'update' ? recordUrl : base
-  const resp = await fetch(writeUrl, {
+  const resp = await splunkWrite(writeUrl, {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
     body: JSON.stringify(merged),
   })
@@ -463,22 +484,21 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
     if (viewName) {
       try {
         const csrfHeaders = { ...splunkMutateHeaders() }
-        await fetch(
+        await splunkWrite(
           `${VIEWS_BASE}/${splunkApp}/data/ui/views/${encodeURIComponent(viewName)}`,
-          { method: 'DELETE', credentials: 'include', headers: csrfHeaders },
+          { method: 'DELETE', headers: csrfHeaders },
         )
-        await fetch(
+        await splunkWrite(
           `${VIEWS_BASE}/${splunkApp}/data/ui/views/_reload`,
-          { method: 'POST', credentials: 'include', headers: csrfHeaders },
+          { method: 'POST', headers: csrfHeaders },
         ).catch(() => {})
       } catch { /* best-effort — view may already be gone */ }
     }
 
     // Step 3: Mark KV record as soft-deleted
     const merged = { ...existing, deleted_at: new Date().toISOString() }
-    const writeResp = await fetch(recordUrl, {
+    const writeResp = await splunkWrite(recordUrl, {
       method: 'POST',
-      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
       body: JSON.stringify(merged),
     })
