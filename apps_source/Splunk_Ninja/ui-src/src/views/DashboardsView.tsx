@@ -383,17 +383,17 @@ export function DashboardsView() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.2 }}
-                  className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto"
+                  className="fixed inset-0 z-50 flex justify-center overflow-y-auto py-[24px]"
                 >
                   {/* Backdrop */}
-                  <div className="absolute inset-0 bg-black/60" />
+                  <div className="fixed inset-0 bg-black/60" />
 
-                  {/* Interview panel */}
+                  {/* Auto margins center it, and keep its top reachable when it is taller than the page */}
                   <motion.div
                     initial={{ opacity: 0, y: 30, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.3, ease: 'easeOut' as const }}
-                    className="relative z-10 w-full max-w-[620px] mx-[24px] my-[24px] glass-modal rounded-xl p-[24px]"
+                    className="relative z-10 w-full max-w-[620px] mx-[24px] my-auto glass-modal rounded-xl p-[24px]"
                   >
                     <NinjaInterviewOverlay
                       onBuild={handleBuildFromInterview}
