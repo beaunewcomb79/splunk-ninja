@@ -411,10 +411,22 @@ def validate_dashboard(filepath):
         unplaced_viz = viz_ids - placed_items
         unplaced_inputs = input_ids - all_placed
 
+        # Orphan visualizations and inputs are an ERROR, not a warning — Splunk Dashboard
+        # Studio's editor rejects them with "Visualization '<id>' is not present in any
+        # Layout Structure" and the dashboard fails to render cleanly. If a viz/input is
+        # no longer needed, delete its definition; don't leave it dangling.
         if unplaced_viz:
-            warnings.append(f"Visualizations not placed in any layout: {', '.join(sorted(unplaced_viz))}")
+            errors.append(
+                f"Visualization(s) not present in any Layout Structure: {', '.join(sorted(unplaced_viz))} "
+                f"— every viz in 'visualizations' must be referenced by at least one "
+                f"layout.layoutDefinitions[*].structure[*].item (or remove the viz definition)"
+            )
         if unplaced_inputs:
-            warnings.append(f"Inputs not in any layout or globalInputs: {', '.join(sorted(unplaced_inputs))}")
+            errors.append(
+                f"Input(s) not in any layout or globalInputs: {', '.join(sorted(unplaced_inputs))} "
+                f"— every input must be referenced in a layout structure or layout.globalInputs "
+                f"(or remove the input definition)"
+            )
 
     # ── Defaults ──
     defaults = data.get("defaults", {})

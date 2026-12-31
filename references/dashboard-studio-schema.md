@@ -120,6 +120,29 @@ index=main
 
 **Never use `encoding` blocks on inputs** — use the `context` DSL pattern for dynamic dropdowns (see Input Types section).
 
+**Every visualization defined in `visualizations` MUST appear in at least one `layout.layoutDefinitions[*].structure[*]` entry.** Same rule for inputs — every input must be in a layout's `structure` or in `layout.globalInputs`. Splunk Dashboard Studio's editor reports `Error: Visualization "<viz_id>" is not present in any Layout Structure` for any orphan, and refuses to render the dashboard cleanly. If a panel is no longer needed (leftover from a refactor, deleted KPI, removed card background), DELETE its `visualizations`/`inputs` entry — do not leave dangling definitions:
+
+```json
+// WRONG — viz_orphan exists but is never placed in the layout
+"visualizations": {
+    "viz_kpi": { "type": "splunk.singlevalue", "dataSources": { "primary": "ds_x" } },
+    "viz_orphan": { "type": "splunk.rectangle", "options": { "fillColor": "#1a1c20" } }
+},
+"layout": {
+    "layoutDefinitions": {
+        "layout_1": {
+            "type": "grid",
+            "structure": [
+                { "item": "viz_kpi", "type": "block", "position": { "x": 0, "y": 0, "w": 360, "h": 200 } }
+                // viz_orphan is missing → editor error
+            ]
+        }
+    }
+}
+
+// CORRECT — either reference viz_orphan in structure OR remove its definition
+```
+
 ---
 
 ## Data Sources
@@ -500,6 +523,41 @@ Parallel coordinates visualization.
 }
 ```
 
+**Trend-driven status indicator pattern** — when a rectangle is positioned next to a `splunk.singlevalue` to act as a "trend traffic light" (red if the metric is worsening, green if flat or improving), drive its color from the **same series and the same `delta(-2)` formula** the singlevalue uses for its own `trendValue`, NOT from a different chained data source's last value:
+
+```json
+"viz_trendIndicator": {
+    "type": "splunk.rectangle",
+    "dataSources": { "primary": "ds_metricSeries" },          // SAME ds as the paired singlevalue
+    "context": {
+        "fillDataValue": "> primary | seriesByName('Incident Count') | delta(-2)",
+        "fillColorEditorConfig": [
+            { "to": 1, "value": "#118832" },                   // delta < 1 (flat or down) → green
+            { "from": 1, "value": "#D41F1F" }                  // delta >= 1 (up = worsening) → red
+        ]
+    },
+    "options": {
+        "fillColor": "> fillDataValue | rangeValue(fillColorEditorConfig)"
+    }
+}
+```
+
+INCORRECT — colors by raw magnitude of the last point, which has no relationship to whether the singlevalue trended up or down:
+
+```json
+"context": {
+    "fillDataValue": "> primary | seriesByType(\"number\") | lastPoint()",
+    "fillColorEditorConfig": [
+        { "to": 1, "value": "#088F44" },
+        { "from": 1, "to": 2, "value": "#C3CC33" },
+        { "from": 2, "to": 3, "value": "#FFA857" },
+        { "from": 3, "value": "#FE3A3A" }
+    ]
+}
+```
+
+For "good direction = up" metrics (uptime, MFA-enabled %, patch coverage), invert: `{to: 0, green: red}, {from: 0, value: green}`.
+
 ### splunk.ellipse
 
 Same options as rectangle (minus rx/ry).
@@ -717,6 +775,32 @@ This is a silent failure mode — the dashboard renders without errors but every
 
 When in doubt, test the rendered SPL via MCP — if you see `field=""value""` (double-double quotes) in any panel's resolved query, drop the `|s$`.
 
+### Field-Name Quoting in `eval`, `where`, and Other Expression Contexts
+
+When a field name contains spaces, hyphens, parentheses, or any non-identifier character (e.g., `'Team A - Critical - Open'`, `'Date (d/m/yyyy)'`), it MUST be referenced with **single quotes** inside any eval-expression context.
+
+**Inside an eval expression, double quotes denote a STRING LITERAL — never a field reference.** Splunk silently accepts the syntax but compares/coalesces against the literal name string instead of the field's value, which produces wrong-but-not-erroring behavior.
+
+| Context | Correct (field reference) | Wrong (literal string) | What you actually get |
+|---|---|---|---|
+| `eval` RHS | `coalesce('X', 0)` | `coalesce("X", 0)` | Returns the literal `"X"` (always non-null, never the field's value) |
+| `where isnull(...)` | `where NOT (isnull('X') AND isnull('Y'))` | `where NOT (isnull("X") AND isnull("Y"))` | `isnull(string_literal)` is always FALSE → `NOT (FALSE AND FALSE)` = TRUE for every row → filter is a no-op |
+| `if`/`case` predicate | `if('Status'="open", ...)` | `if("Status"="open", ...)` | Compares two string literals, always FALSE |
+| `stats`/`streamstats`/`eventstats` function arg | `latest('X')` or `latest("X")` — both work | — | Aggregation positions accept either; the parser disambiguates |
+
+```spl
+# WRONG — silent no-op filter; trailing all-null lookup row leaks through, panels show 0
+| where NOT (isnull("Team A - Critical - Open") AND isnull("Team B - Critical - Total"))
+
+# CORRECT — single quotes are field references; trailing null/empty rows are filtered out
+| where NOT (
+    (isnull('Team A - Critical - Open') OR 'Team A - Critical - Open'="") AND
+    (isnull('Team B - Critical - Total') OR 'Team B - Critical - Total'="")
+)
+```
+
+**Defensive numeric coercion order:** `tonumber(coalesce('X', 0))` returns `null` when `'X'` is the empty string (because `coalesce("", 0)` = `""` since empty is non-null, then `tonumber("")` = null). Prefer `coalesce(tonumber('X'), 0)` so empty/whitespace/non-numeric inputs reliably land at 0.
+
 ### Token Filtering with "All" Option
 
 When a dropdown includes an "All" (`*`) option, prefer a `| search` filter — it treats `*` as a wildcard natively:
@@ -840,6 +924,7 @@ Grid layout rules:
 - Use `type: "block"` for visualizations, `type: "input"` for inputs within the layout
 - Panels snap to grid and resize to fill empty space
 - `position`: `x` (left offset), `y` (top offset), `w` (width), `h` (height)
+- **Every visualization in the `visualizations` map must be referenced by at least one `structure[*].item` (across any tab's layout). Every input must be in some `structure` or in `layout.globalInputs`. Orphan viz/inputs trigger the editor error `Visualization "<id>" is not present in any Layout Structure`. When removing a panel, delete its `visualizations`/`inputs` entry — do not leave dangling definitions.**
 
 ### Layout Sizing Guidelines
 

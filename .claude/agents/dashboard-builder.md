@@ -183,6 +183,23 @@ Options: `count`, `showRowNumbers`, `drilldown` (row/cell/none), `columnFormat`,
 "options": { "fillColor": "#1a1c20", "strokeColor": "#333", "strokeWidth": 1, "rx": 8, "ry": 8 }
 ```
 
+**Trend-driven rectangle (status traffic light next to a singlevalue)** — when a rectangle's color must reflect whether the *paired* singlevalue's metric trended up or down (NOT the raw magnitude), wire it to the **same data source and same series** the singlevalue uses, and compute `delta(-2)` so the color expresses direction:
+```json
+"viz_trendDot": {
+    "type": "splunk.rectangle",
+    "dataSources": { "primary": "ds_metricSeries" },
+    "context": {
+        "fillDataValue": "> primary | seriesByName('Incident Count') | delta(-2)",
+        "fillColorEditorConfig": [
+            { "to": 1, "value": "#118832" },   // flat or improving → green
+            { "from": 1, "value": "#D41F1F" }  // worsening → red
+        ]
+    },
+    "options": { "fillColor": "> fillDataValue | rangeValue(fillColorEditorConfig)" }
+}
+```
+Anti-pattern: `fillDataValue: "> primary | seriesByType(\"number\") | lastPoint()"` with magnitude-bucket thresholds — that colors by raw count, not by whether the trend went up or down, so the indicator is decoupled from the singlevalue and almost always reads green when the paired chain returns 0. Always re-use the singlevalue's data source and `delta(-2)` formula. For "up = good" metrics (coverage %, uptime), invert the green/red bands.
+
 **splunk.ellipse** — Same as rectangle minus rx/ry.
 
 **splunk.icon** — Icon. Options: `icon`, `color`, `size`.
@@ -266,6 +283,25 @@ When the dropdown value is `*` (All), `| search` treats it as a wildcard and mat
 **How to verify**: after building, paste the rendered SPL (with token values substituted) into Splunk's search bar. If you see `field=""value""` anywhere, drop the `|s$`.
 
 **Never use `|s$` inside `| where` clauses** — `|s$` adds quotes that break `where` evaluation. Use `| where` only for complex boolean logic or calculated expressions with plain `$tok$` tokens.
+
+### Field Reference Quoting in `eval` and `where` (CRITICAL)
+
+When a field name contains spaces, hyphens, parentheses, or any non-identifier character (e.g., `'Team A - Critical - Open'`, `'Date (d/m/yyyy)'`), it MUST be wrapped in **single quotes** when referenced inside an `eval` expression, a `where` clause, or anywhere a function takes an eval-expression argument.
+
+**Double quotes around the same name are a STRING LITERAL — never a field reference.** This is the silent killer that turns row filters into no-ops and turns conditional evals into nonsense.
+
+| Context | Correct (field reference) | Wrong (string literal) | What goes wrong |
+|---|---|---|---|
+| `eval` LHS | `'Team A - Critical - Open' = ...` (or unquoted if simple) | `"Team A - Critical - Open" = ...` | Splunk happens to accept the LHS, but the symmetry is misleading — see RHS rule |
+| `eval` RHS / `where` arg | `coalesce('Team A - Critical - Open', 0)` | `coalesce("Team A - Critical - Open", 0)` | Returns the literal string, not the field value. `tonumber` on a non-numeric string then yields null → 0 |
+| `where isnull(...)` | `where NOT (isnull('FieldA') AND isnull('FieldB'))` | `where NOT (isnull("FieldA") AND isnull("FieldB"))` | `isnull(string_literal)` is **always FALSE**, so `NOT (FALSE AND ... )` = TRUE for every row → the filter is a no-op, padding rows leak through |
+| `if(...)` predicate | `if('Status'="open", ...)` | `if("Status"="open", ...)` | Compares `"Status"="open"` — two string literals, always FALSE |
+
+**Rule of thumb:** Inside `stats`, `streamstats`, `eventstats`, `chart`, and `timechart` aggregation functions (`latest("X")`, `first("X")`, `avg("X")` etc.), Splunk's parser is permissive and accepts both `"X"` and `'X'` as field references because the position is unambiguous. Inside `eval`, `where`, `if`, `case`, `coalesce`, and any expression context, `"X"` is a string literal and **only `'X'` is a field reference**. Be safe: always use **single quotes** for field-name-with-spaces references in any expression context.
+
+**Symptom that gives this away** (this exact bug, learned 2026-05-07): a dashboard panel reads `seriesByName('Some Metric') | lastPoint()` and shows `0` even though the underlying lookup CSV has real numbers. Trace upstream to a `where NOT (isnull("Some Metric") AND ...)` clause — the literal-string `isnull` always evaluates to FALSE, the filter never trips, a trailing all-null row passes through, `tail 1` keeps it, and `tonumber(coalesce(...))` coerces the nulls to 0. Fix by replacing every `isnull("FIELD")` with `(isnull('FIELD') OR 'FIELD'="")` so both true-null and CSV-empty-string padding rows are filtered.
+
+**Defensive numeric coercion order matters too:** `tonumber(coalesce('X', 0))` returns `null` when `'X'` is the empty string `""` (because `coalesce("", 0) = ""` since empty is non-null, then `tonumber("") = null`). Prefer `coalesce(tonumber('X'), 0)` so empty/whitespace/non-numeric values land at `0` instead of leaking nulls into downstream `seriesByName` references.
 
 ### Event Handlers / Drilldown
 
@@ -797,6 +833,11 @@ Build sections in this order:
    ```
 5. **layout** — Tabs in `layout.tabs`, definitions in `layout.layoutDefinitions`, global inputs in `layout.globalInputs`. Never use `viz.tab`. **Input order**: Time range picker FIRST, then filter dropdowns (e.g., `["input_time", "input_user", "input_app"]`). Users expect to set the time window before narrowing with filters.
 
+   **CRITICAL — every visualization in `visualizations` MUST appear in at least one layout structure.** Splunk Dashboard Studio's editor flags any viz that is defined in the `visualizations` map but never referenced in `layout.layoutDefinitions[*].structure[*].item` as `Error: Visualization is not present in layout structure` and refuses to render the dashboard cleanly. Same rule for inputs — every input must be in either a layout's `structure` or `layout.globalInputs`. Before saving, walk the `visualizations` and `inputs` maps and verify every key is reachable from the layout. If a viz/input is no longer needed (leftover from a refactor, deleted KPI, etc.), DELETE it from the map — do NOT leave it dangling. Common sources of this bug:
+   - Editing the JSON manually and forgetting to either remove the viz definition or add the layout entry after deleting/relocating a panel.
+   - Importing a dashboard from an older revision where viz IDs were renamed but the layout wasn't updated.
+   - Using a "card background rectangle + KPI" pattern, then later removing the KPI but forgetting to delete its sibling rectangle.
+
    **Absolute layout — container rectangle pattern (REQUIRED):**
 
    For every logical group of panels in an absolute layout tab (KPI row, chart section, table section), place a `splunk.rectangle` *behind* the panels in the z-order (i.e., earlier in the `structure` array). This creates the card-style visual container with rounded corners that the panels sit on top of.
@@ -963,9 +1004,12 @@ Before presenting as complete:
 - [ ] `defaults` includes `global_time` token binding
 - [ ] All IDs follow convention: `ds_`, `viz_`, `input_` prefixes
 - [ ] All cross-references valid (viz->ds, input->ds, layout->viz/input)
+- [ ] Every visualization in `visualizations` is referenced by at least one `layout.layoutDefinitions[*].structure[*].item` — no orphaned panels. Every input is either in a layout structure or in `layout.globalInputs`. Splunk Dashboard Studio editor errors with "Visualization is not present in layout structure" otherwise. If a viz/input is no longer needed, DELETE its definition; do not leave it dangling. (learned: 2026-05-07)
 - [ ] All data source `name` fields match `[A-Za-z0-9 _.-]+` — Studio editor rejects other characters with a modal error
 - [ ] No `viz.tab`, no `encoding` blocks, no custom token handlers
 - [ ] No `$tok|s$` inside `| where` clauses — use plain `$tok$` in `where`, reserve `|s$` for `search` commands
+- [ ] Field-name references in `eval`/`where`/`if`/`case` use SINGLE quotes (`'Field With Spaces'`), never double quotes. Inside an eval-expression context, `"X"` is a string literal — `isnull("X")` is always false, `coalesce("X", 0)` returns the literal `"X"` — silently turning row filters into no-ops and breaking numeric coercions. Use single quotes for any field name with spaces, hyphens, or parens. (learned: 2026-05-07)
+- [ ] Numeric coercion of CSV/lookup fields uses `coalesce(tonumber('X'), 0)` — NOT `tonumber(coalesce('X', 0))`. The latter returns null when the cell is an empty string (`coalesce("", 0)` = `""` because empty is non-null; `tonumber("")` = null), letting nulls leak into downstream `seriesByName` references that then display 0 or "no data"
 - [ ] No literal quotes wrapping `|s$` tokens — `|s$` already adds quotes. Write `field=$tok|s$` NOT `field="$tok|s$"`. Wrapped quotes produce `field=""value""` (double-double quotes) which silently returns zero results, breaking dashboards out-of-the-box
 - [ ] No `|s$` on tokens from DSL-driven dropdowns (those using the `context.value` `>primary | seriesByName(...) | renameSeries("value")` pipeline) — DSL dropdowns deliver pre-quoted values, so `|s$` produces `field=""foo""` (same silent zero-result failure). Use plain `$tok$` for these. `|s$` is only safe for tokens from `input.text`, static dropdown `items`, or drilldown `setToken`.
 - [ ] Tab-local inputs have `h: 80` minimum (not 60) — input row container `h: 100` minimum — subsequent items start at `y: 130`
@@ -975,6 +1019,7 @@ Before presenting as complete:
 - [ ] No `stackMode: "none"` — use `"auto"` instead
 - [ ] No `fontSize: "medium"` — use `"default"` instead
 - [ ] No 8-char hex colors — use `rgba()` for alpha transparency
+- [ ] Trend-driven rectangle indicators (status "traffic lights" sitting next to a singlevalue) re-use the singlevalue's `dataSources.primary` and compute `> primary | seriesByName('<series>') | delta(-2)` in `fillDataValue` — NOT `seriesByType("number") | lastPoint()` against an unrelated chain. `fillColorEditorConfig` uses direction bands (`{to:1, green}, {from:1, red}` for "down/flat = good"; invert for "up = good") rather than magnitude buckets
 - [ ] Validation passes with no errors
 - [ ] JSON is valid (no trailing commas, proper quoting)
 - [ ] XML envelope saved alongside JSON
