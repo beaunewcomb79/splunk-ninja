@@ -69,7 +69,7 @@ def tools(agent):
 
 def _tool_by_name(tools, name: str):
     for t in tools:
-        if getattr(t, "__name__", "") == name:
+        if t.name == name:
             return t
     raise KeyError(f"No tool named '{name}'")
 
@@ -135,7 +135,7 @@ class TestGetTools:
         assert len(tools) == 9
 
     def test_tool_names(self, tools):
-        names = {t.__name__ for t in tools}
+        names = {t.name for t in tools}
         expected = {
             "build_entity_baseline",
             "score_entity",

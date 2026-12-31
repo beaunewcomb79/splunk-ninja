@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from claude_agent_sdk import AssistantMessage, TextBlock
 from fastapi import HTTPException
 
+from src.ui import interview
 from src.ui.interview import (
+    INTERVIEW_MODEL,
     INTERVIEW_SYSTEM_PROMPT,
     InterviewQuestion,
     InterviewRequest,
@@ -121,49 +123,46 @@ _VALID_RESPONSE_DICT = {
 }
 
 
-@pytest.mark.asyncio
-async def test_run_interview_call_success():
-    """Mocked AsyncAnthropic returns valid JSON; run_interview_call returns InterviewResponse."""
-    mock_client = AsyncMock()
-    mock_message = MagicMock()
-    mock_message.content = [MagicMock(text=json.dumps(_VALID_RESPONSE_DICT))]
-    mock_client.messages.create = AsyncMock(return_value=mock_message)
+@pytest.fixture
+def sdk_query(monkeypatch):
+    """Replace the SDK's ``query`` with one that replies with ``reply["text"]``.
 
-    result = await run_interview_call(mock_client, InterviewRequest(prompt="test"))
+    Returns the dict used to set the reply and to read back the call's arguments.
+    """
+    reply: dict = {"text": json.dumps(_VALID_RESPONSE_DICT)}
+
+    async def _query(*, prompt, options):
+        reply.update(prompt=prompt, options=options)
+        yield AssistantMessage(content=[TextBlock(text=reply["text"])], model="claude-test")
+
+    monkeypatch.setattr(interview, "query", _query)
+    return reply
+
+
+async def test_run_interview_call_success(sdk_query):
+    """Valid JSON from the SDK is returned as an InterviewResponse."""
+    result = await run_interview_call(InterviewRequest(prompt="test"))
 
     assert isinstance(result, InterviewResponse)
     assert result.understanding.data_sources == ["index=main"]
     assert len(result.questions) == 1
-
-    # Verify the correct model was used
-    call_kwargs = mock_client.messages.create.call_args.kwargs
-    assert call_kwargs.get("model") == "claude-haiku-4-5-20251001"
+    assert sdk_query["options"].model == INTERVIEW_MODEL
+    assert sdk_query["options"].system_prompt == INTERVIEW_SYSTEM_PROMPT
 
 
-@pytest.mark.asyncio
-async def test_run_interview_call_malformed_json():
-    """Mocked AsyncAnthropic returns garbage; run_interview_call raises HTTPException 502."""
-    mock_client = AsyncMock()
-    mock_message = MagicMock()
-    mock_message.content = [MagicMock(text="not json at all")]
-    mock_client.messages.create = AsyncMock(return_value=mock_message)
+async def test_run_interview_call_malformed_json(sdk_query):
+    """Text that holds no JSON raises HTTPException 502."""
+    sdk_query["text"] = "not json at all"
 
     with pytest.raises(HTTPException) as exc_info:
-        await run_interview_call(mock_client, InterviewRequest(prompt="test"))
+        await run_interview_call(InterviewRequest(prompt="test"))
 
     assert exc_info.value.status_code == 502
 
 
-@pytest.mark.asyncio
-async def test_run_interview_call_includes_context():
-    """User message includes app, theme, and layout context when provided."""
-    mock_client = AsyncMock()
-    mock_message = MagicMock()
-    mock_message.content = [MagicMock(text=json.dumps(_VALID_RESPONSE_DICT))]
-    mock_client.messages.create = AsyncMock(return_value=mock_message)
-
+async def test_run_interview_call_includes_context(sdk_query):
+    """The prompt includes app, theme, and layout context when provided."""
     await run_interview_call(
-        mock_client,
         InterviewRequest(
             prompt="Show error rates",
             app="MyApp",
@@ -172,10 +171,5 @@ async def test_run_interview_call_includes_context():
         ),
     )
 
-    call_kwargs = mock_client.messages.create.call_args.kwargs
-    messages = call_kwargs.get("messages", [])
-    assert len(messages) == 1
-    user_content = messages[0]["content"]
-    assert "MyApp" in user_content
-    assert "neon-pulse" in user_content
-    assert "grid" in user_content
+    for expected in ("Show error rates", "MyApp", "neon-pulse", "grid"):
+        assert expected in sdk_query["prompt"]

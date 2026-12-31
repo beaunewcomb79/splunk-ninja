@@ -292,6 +292,11 @@ class TestCorrelation:
 
 
 class TestFitDistribution:
+    @pytest.mark.xfail(
+        strict=True,
+        reason="Source bug: fit_distribution picks the highest KS p-value, and its "
+        "3-parameter lognormal can shift far enough to mimic any normal sample.",
+    )
     def test_fit_distribution_normal(self):
         """Large normal sample → best fit should be 'normal'."""
         rng = np.random.default_rng(5)

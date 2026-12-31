@@ -14,192 +14,38 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import json
-import sys
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from types import ModuleType
-from typing import Any, Dict, List, Literal, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Mock claude_agent_sdk before importing session module
-# ---------------------------------------------------------------------------
-
-_sdk_mock = sys.modules.get("claude_agent_sdk")
-if _sdk_mock is None:
-    _sdk_mock = ModuleType("claude_agent_sdk")
-    sys.modules["claude_agent_sdk"] = _sdk_mock
-
-# Basic SDK types that don't need isinstance checks -- MagicMock is fine
-for _name in [
-    "ClaudeAgentOptions", "ClaudeSDKClient",
-    "StreamEvent",
-    "PermissionResultAllow", "PermissionResultDeny",
-    "ToolPermissionContext",
-]:
-    if not hasattr(_sdk_mock, _name):
-        setattr(_sdk_mock, _name, MagicMock)
-
-# HookMatcher needs to be instantiable
-if not hasattr(_sdk_mock, "HookMatcher") or not callable(getattr(_sdk_mock, "HookMatcher", None)):
-    class _MockHookMatcher:
-        def __init__(self, matcher=None, hooks=None):
-            self.matcher = matcher
-            self.hooks = hooks or []
-    _sdk_mock.HookMatcher = _MockHookMatcher
-
-
-# ── Real mock dataclasses for isinstance checks ────────────────────────────
-
-@dataclass
-class _MockTextBlock:
-    text: str = ""
-
-
-@dataclass
-class _MockToolUseBlock:
-    name: str = ""
-    id: str = ""
-    input: Any = None
-
-
-@dataclass
-class _MockThinkingBlock:
-    thinking: str = ""
-    signature: str = ""
-
-
-@dataclass
-class _MockToolResultBlock:
-    tool_use_id: str = ""
-    content: Optional[str] = None
-    is_error: Optional[bool] = None
-
-
-@dataclass
-class _MockSystemMessage:
-    subtype: str = ""
-    data: dict = field(default_factory=dict)
-
-
-@dataclass
-class _MockTaskStartedMessage(_MockSystemMessage):
-    task_id: str = ""
-    description: str = ""
-    uuid: str = ""
-    session_id: str = ""
-    tool_use_id: Optional[str] = None
-    task_type: Optional[str] = None
-
-
-@dataclass
-class _MockTaskProgressMessage(_MockSystemMessage):
-    task_id: str = ""
-    description: str = ""
-    usage: Optional[Dict] = None  # TaskUsage as dict for simplicity
-    uuid: str = ""
-    session_id: str = ""
-    tool_use_id: Optional[str] = None
-    last_tool_name: Optional[str] = None
-
-
-@dataclass
-class _MockTaskNotificationMessage(_MockSystemMessage):
-    task_id: str = ""
-    status: str = "completed"
-    output_file: str = ""
-    summary: str = ""
-    uuid: str = ""
-    session_id: str = ""
-    tool_use_id: Optional[str] = None
-    usage: Optional[Dict] = None
-
-
-@dataclass
-class _MockRateLimitInfo:
-    status: str = "allowed"
-    resets_at: Optional[int] = None
-    rate_limit_type: Optional[str] = None
-    utilization: Optional[float] = None
-    overage_status: Optional[str] = None
-
-
-@dataclass
-class _MockRateLimitEvent:
-    rate_limit_info: _MockRateLimitInfo = field(default_factory=_MockRateLimitInfo)
-    uuid: str = ""
-    session_id: str = ""
-
-
-@dataclass
-class _MockResultMessage:
-    subtype: str = "result"
-    duration_ms: int = 5000
-    duration_api_ms: int = 3000
-    is_error: bool = False
-    num_turns: int = 5
-    session_id: str = ""
-    stop_reason: Optional[str] = "end_turn"
-    total_cost_usd: Optional[float] = 0.45
-    usage: Optional[Dict] = field(default_factory=lambda: {"input_tokens": 1000, "output_tokens": 200})
-    result: Optional[str] = "Build complete"
-    model_usage: Optional[Dict] = field(default_factory=lambda: {"claude-sonnet-4-20250514": {"input_tokens": 1000}})
-    permission_denials: Optional[List] = None
-    errors: Optional[List] = None
-    uuid: Optional[str] = None
-    content: List = field(default_factory=list)
-
-
-# Assign real dataclass types to the SDK mock module so isinstance() works
-_sdk_mock.TextBlock = _MockTextBlock
-_sdk_mock.ToolUseBlock = _MockToolUseBlock
-_sdk_mock.ThinkingBlock = _MockThinkingBlock
-_sdk_mock.ToolResultBlock = _MockToolResultBlock
-_sdk_mock.ResultMessage = _MockResultMessage
-_sdk_mock.SystemMessage = _MockSystemMessage
-_sdk_mock.TaskStartedMessage = _MockTaskStartedMessage
-_sdk_mock.TaskProgressMessage = _MockTaskProgressMessage
-_sdk_mock.TaskNotificationMessage = _MockTaskNotificationMessage
-_sdk_mock.RateLimitEvent = _MockRateLimitEvent
-
-# AssistantMessage and UserMessage need to be real classes for isinstance checks
-@dataclass
-class _MockAssistantMessage:
-    content: list = field(default_factory=list)
-
-@dataclass
-class _MockUserMessage:
-    content: list = field(default_factory=list)
-
-_sdk_mock.AssistantMessage = _MockAssistantMessage
-_sdk_mock.UserMessage = _MockUserMessage
-
-# Now safe to import the session module
-import src.ui.session as session_module  # noqa: E402
-from src.ui.session import (  # noqa: E402
+import src.ui.session as session_module
+from claude_agent_sdk import (
+    AssistantMessage,
+    RateLimitEvent,
+    RateLimitInfo,
+    ResultMessage,
+    TaskNotificationMessage,
+    TaskProgressMessage,
+    TaskStartedMessage,
+    ThinkingBlock,
+    ToolResultBlock,
+    UserMessage,
+)
+from src.ui.session import (
     SessionInfo,
-    WorkflowStatus,
     _hec_write_message,
     _route_sdk_message,
 )
 
-# Patch session module's type references so isinstance() works even when
-# test_hook_callbacks.py loaded first and injected MagicMock stubs.
-session_module.AssistantMessage = _MockAssistantMessage
-session_module.UserMessage = _MockUserMessage
-session_module.ResultMessage = _MockResultMessage
-session_module.TextBlock = _MockTextBlock
-session_module.ToolUseBlock = _MockToolUseBlock
-session_module.ThinkingBlock = _MockThinkingBlock
-session_module.ToolResultBlock = _MockToolResultBlock
-session_module.SystemMessage = _MockSystemMessage
-session_module.TaskStartedMessage = _MockTaskStartedMessage
-session_module.TaskProgressMessage = _MockTaskProgressMessage
-session_module.TaskNotificationMessage = _MockTaskNotificationMessage
-session_module.RateLimitEvent = _MockRateLimitEvent
+# Fields the SDK requires on every task message but the router ignores.
+_TASK_ENVELOPE = {"subtype": "task", "data": {}, "uuid": "u-1", "session_id": "s-1"}
+
+
+def _thinking(text: str) -> AssistantMessage:
+    return AssistantMessage(
+        content=[ThinkingBlock(thinking=text, signature="")], model="claude-test"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -301,7 +147,7 @@ class TestMSG01Thinking:
     @pytest.mark.asyncio
     async def test_thinking_block_produces_hec_event(self, mock_session, mock_hec_writer):
         """ThinkingBlock with short thinking produces HEC event."""
-        msg = _MockAssistantMessage(content=[_MockThinkingBlock(thinking="reasoning text")])
+        msg = _thinking("reasoning text")
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
         mock_hec_writer.send_event.assert_called()
@@ -314,7 +160,7 @@ class TestMSG01Thinking:
     async def test_thinking_block_truncates_at_500(self, mock_session, mock_hec_writer):
         """ThinkingBlock with thinking longer than 500 chars truncates preview."""
         long_text = "A" * 800
-        msg = _MockAssistantMessage(content=[_MockThinkingBlock(thinking=long_text)])
+        msg = _thinking(long_text)
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
         event = mock_hec_writer.send_event.call_args.args[0]
@@ -324,7 +170,7 @@ class TestMSG01Thinking:
     @pytest.mark.asyncio
     async def test_thinking_block_no_sse(self, mock_session, mock_hec_writer, capture_enqueue):
         """ThinkingBlock does NOT produce any SSE event."""
-        msg = _MockAssistantMessage(content=[_MockThinkingBlock(thinking="reasoning")])
+        msg = _thinking("reasoning")
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
         # No SSE events should be captured for ThinkingBlock
@@ -341,8 +187,8 @@ class TestMSG02ToolResult:
     @pytest.mark.asyncio
     async def test_tool_result_string_content(self, mock_session, mock_hec_writer):
         """ToolResultBlock with string content produces correct HEC event."""
-        msg = _MockUserMessage(content=[
-            _MockToolResultBlock(tool_use_id="tu_1", content="result output text", is_error=False)
+        msg = UserMessage(content=[
+            ToolResultBlock(tool_use_id="tu_1", content="result output text", is_error=False)
         ])
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
@@ -356,8 +202,8 @@ class TestMSG02ToolResult:
     @pytest.mark.asyncio
     async def test_tool_result_is_error_true(self, mock_session, mock_hec_writer):
         """ToolResultBlock with is_error=True produces event with is_error=True."""
-        msg = _MockUserMessage(content=[
-            _MockToolResultBlock(tool_use_id="tu_2", content="error msg", is_error=True)
+        msg = UserMessage(content=[
+            ToolResultBlock(tool_use_id="tu_2", content="error msg", is_error=True)
         ])
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
@@ -367,8 +213,8 @@ class TestMSG02ToolResult:
     @pytest.mark.asyncio
     async def test_tool_result_content_none(self, mock_session, mock_hec_writer):
         """ToolResultBlock with content=None produces result_preview='' and result_size=0."""
-        msg = _MockUserMessage(content=[
-            _MockToolResultBlock(tool_use_id="tu_3", content=None, is_error=False)
+        msg = UserMessage(content=[
+            ToolResultBlock(tool_use_id="tu_3", content=None, is_error=False)
         ])
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
@@ -387,7 +233,8 @@ class TestMSG03TaskMessages:
     @pytest.mark.asyncio
     async def test_task_started_fields(self, mock_session, mock_hec_writer):
         """TaskStartedMessage produces HEC event with task_id, description, task_type."""
-        msg = _MockTaskStartedMessage(
+        msg = TaskStartedMessage(
+            **_TASK_ENVELOPE,
             task_id="task-abc",
             description="Building dashboard",
             task_type="agent",
@@ -406,7 +253,8 @@ class TestMSG03TaskMessages:
     @pytest.mark.asyncio
     async def test_task_progress_fields(self, mock_session, mock_hec_writer):
         """TaskProgressMessage produces HEC event with task_id, description, usage fields."""
-        msg = _MockTaskProgressMessage(
+        msg = TaskProgressMessage(
+            **_TASK_ENVELOPE,
             task_id="task-abc",
             description="Analyzing sources",
             last_tool_name="Read",
@@ -426,7 +274,8 @@ class TestMSG03TaskMessages:
     @pytest.mark.asyncio
     async def test_task_progress_emits_sse(self, mock_session, mock_hec_writer, capture_enqueue):
         """TaskProgressMessage also enqueues SSE 'subagent_progress' event."""
-        msg = _MockTaskProgressMessage(
+        msg = TaskProgressMessage(
+            **_TASK_ENVELOPE,
             task_id="task-abc",
             description="Testing SPL",
             last_tool_name="Bash",
@@ -445,7 +294,8 @@ class TestMSG03TaskMessages:
     @pytest.mark.asyncio
     async def test_task_notification_fields(self, mock_session, mock_hec_writer):
         """TaskNotificationMessage produces HEC event with task_status, task_summary."""
-        msg = _MockTaskNotificationMessage(
+        msg = TaskNotificationMessage(
+            **_TASK_ENVELOPE,
             task_id="task-abc",
             status="completed",
             summary="Built 12 panels",
@@ -463,7 +313,8 @@ class TestMSG03TaskMessages:
     @pytest.mark.asyncio
     async def test_task_notification_with_usage(self, mock_session, mock_hec_writer):
         """TaskNotificationMessage with usage dict includes token counts."""
-        msg = _MockTaskNotificationMessage(
+        msg = TaskNotificationMessage(
+            **_TASK_ENVELOPE,
             task_id="task-abc",
             status="completed",
             summary="Done",
@@ -487,8 +338,8 @@ class TestMSG04RateLimit:
     @pytest.mark.asyncio
     async def test_rate_limit_basic(self, mock_session, mock_hec_writer):
         """RateLimitEvent produces HEC event with message_type='rate_limit'."""
-        info = _MockRateLimitInfo(status="allowed_warning", utilization=0.85)
-        msg = _MockRateLimitEvent(rate_limit_info=info)
+        info = RateLimitInfo(status="allowed_warning", utilization=0.85)
+        msg = RateLimitEvent(rate_limit_info=info, uuid="u-1", session_id="s-1")
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
         mock_hec_writer.send_event.assert_called()
@@ -500,14 +351,14 @@ class TestMSG04RateLimit:
     @pytest.mark.asyncio
     async def test_rate_limit_all_fields(self, mock_session, mock_hec_writer):
         """RateLimitEvent includes all fields from RateLimitInfo."""
-        info = _MockRateLimitInfo(
+        info = RateLimitInfo(
             status="rejected",
             utilization=1.0,
             resets_at=1700000000,
             rate_limit_type="token",
             overage_status="exceeded",
         )
-        msg = _MockRateLimitEvent(rate_limit_info=info)
+        msg = RateLimitEvent(rate_limit_info=info, uuid="u-1", session_id="s-1")
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)
         event = mock_hec_writer.send_event.call_args.args[0]
@@ -528,7 +379,9 @@ class TestMSG05ResultEnhanced:
     @pytest.mark.asyncio
     async def test_result_enhanced_fields(self, mock_session, mock_hec_writer):
         """ResultMessage HEC write includes all enhanced fields."""
-        msg = _MockResultMessage(
+        msg = ResultMessage(
+            subtype="result",
+            session_id="s-1",
             is_error=False,
             num_turns=12,
             stop_reason="end_turn",
@@ -536,7 +389,7 @@ class TestMSG05ResultEnhanced:
             duration_ms=180000,
             duration_api_ms=120000,
             usage={"input_tokens": 50000, "output_tokens": 8000},
-            model_usage={"claude-sonnet-4-20250514": {"input_tokens": 50000}},
+            model_usage={"claude-sonnet-4-20250514": {"inputTokens": 50000}},
             result="Build complete",
         )
         await _route_sdk_message(msg, mock_session)
@@ -557,7 +410,9 @@ class TestMSG05ResultEnhanced:
     @pytest.mark.asyncio
     async def test_result_error_case_unchanged(self, mock_session, mock_hec_writer, capture_enqueue):
         """ResultMessage error case still produces error SSE event."""
-        msg = _MockResultMessage(
+        msg = ResultMessage(
+            subtype="result",
+            session_id="s-1",
             is_error=True,
             result="Something broke",
             num_turns=3,
@@ -566,7 +421,7 @@ class TestMSG05ResultEnhanced:
             duration_ms=5000,
             duration_api_ms=3000,
             usage={"input_tokens": 1000, "output_tokens": 200},
-            model_usage={"claude-sonnet-4-20250514": {"input_tokens": 1000}},
+            model_usage={"claude-sonnet-4-20250514": {"inputTokens": 1000}},
         )
         await _route_sdk_message(msg, mock_session)
         await asyncio.sleep(0.05)

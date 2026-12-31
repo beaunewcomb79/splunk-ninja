@@ -14,42 +14,6 @@ imported, verifies logger.name attribute directly.
 from __future__ import annotations
 
 import pathlib
-import sys
-from types import ModuleType
-from unittest.mock import MagicMock
-
-import pytest
-
-# ---------------------------------------------------------------------------
-# Mock claude_agent_sdk before importing session module
-# (follows pattern from test_hook_callbacks.py)
-# ---------------------------------------------------------------------------
-
-_sdk_mock = ModuleType("claude_agent_sdk")
-
-for _name in [
-    "ClaudeAgentOptions", "ClaudeSDKClient",
-    "AssistantMessage", "UserMessage", "ResultMessage", "StreamEvent",
-    "TextBlock", "ToolUseBlock", "ToolResultBlock", "ThinkingBlock",
-    "PermissionResultAllow", "PermissionResultDeny",
-    "ToolPermissionContext",
-    "SystemMessage", "TaskStartedMessage", "TaskProgressMessage",
-    "TaskNotificationMessage", "RateLimitEvent",
-]:
-    setattr(_sdk_mock, _name, MagicMock)
-
-
-class _MockHookMatcher:
-    def __init__(self, matcher=None, hooks=None):
-        self.matcher = matcher
-        self.hooks = hooks or []
-
-
-_sdk_mock.HookMatcher = _MockHookMatcher
-
-if "claude_agent_sdk" not in sys.modules:
-    sys.modules["claude_agent_sdk"] = _sdk_mock
-
 
 # ---------------------------------------------------------------------------
 # Helpers

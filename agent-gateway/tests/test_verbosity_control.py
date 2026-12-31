@@ -12,53 +12,22 @@ Covers:
 from __future__ import annotations
 
 import asyncio
-import sys
 import time
 from datetime import datetime, timezone
-from types import ModuleType
 from typing import Any, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Mock claude_agent_sdk before importing session module
-# ---------------------------------------------------------------------------
-
-_sdk_mock = sys.modules.get("claude_agent_sdk")
-if _sdk_mock is None:
-    _sdk_mock = ModuleType("claude_agent_sdk")
-    sys.modules["claude_agent_sdk"] = _sdk_mock
-
-for _name in [
-    "ClaudeAgentOptions", "ClaudeSDKClient",
-    "AssistantMessage", "UserMessage", "ResultMessage", "StreamEvent",
-    "TextBlock", "ToolUseBlock", "ToolResultBlock", "ThinkingBlock",
-    "PermissionResultAllow", "PermissionResultDeny",
-    "ToolPermissionContext",
-    "SystemMessage", "TaskStartedMessage", "TaskProgressMessage",
-    "TaskNotificationMessage", "RateLimitEvent",
-]:
-    if not hasattr(_sdk_mock, _name):
-        setattr(_sdk_mock, _name, MagicMock)
-
-if not hasattr(_sdk_mock, "HookMatcher") or not callable(getattr(_sdk_mock, "HookMatcher", None)):
-    class _MockHookMatcher:
-        def __init__(self, matcher=None, hooks=None):
-            self.matcher = matcher
-            self.hooks = hooks or []
-    _sdk_mock.HookMatcher = _MockHookMatcher
-
-# Now safe to import
-import src.ui.session as session_module  # noqa: E402
-from src.ui.session import (  # noqa: E402
+import src.ui.session as session_module
+from src.ui.session import (
     SessionInfo,
     WorkflowStatus,
     _enqueue_event,
     _hec_write_hook,
     _hec_write_message,
 )
-from src.config import GatewayConfig  # noqa: E402
+from src.config import GatewayConfig
 
 
 # ---------------------------------------------------------------------------

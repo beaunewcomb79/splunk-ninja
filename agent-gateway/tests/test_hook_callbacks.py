@@ -11,46 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import sys
 import time
 from datetime import datetime, timezone
-from types import ModuleType
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Mock claude_agent_sdk before importing session module
-# ---------------------------------------------------------------------------
-
-_sdk_mock = ModuleType("claude_agent_sdk")
-
-# Create mock classes that the session module imports
-for _name in [
-    "ClaudeAgentOptions", "ClaudeSDKClient",
-    "AssistantMessage", "UserMessage", "ResultMessage", "StreamEvent",
-    "TextBlock", "ToolUseBlock", "ToolResultBlock", "ThinkingBlock",
-    "PermissionResultAllow", "PermissionResultDeny",
-    "ToolPermissionContext",
-    "SystemMessage", "TaskStartedMessage", "TaskProgressMessage",
-    "TaskNotificationMessage", "RateLimitEvent",
-]:
-    setattr(_sdk_mock, _name, MagicMock)
-
-# HookMatcher needs to be a real class so we can instantiate it and read .hooks
-class _MockHookMatcher:
-    def __init__(self, matcher=None, hooks=None):
-        self.matcher = matcher
-        self.hooks = hooks or []
-
-_sdk_mock.HookMatcher = _MockHookMatcher
-
-if "claude_agent_sdk" not in sys.modules:
-    sys.modules["claude_agent_sdk"] = _sdk_mock
-
-# Now safe to import the session module
-import src.ui.session as session_module  # noqa: E402
-from src.ui.session import (  # noqa: E402
+import src.ui.session as session_module
+from src.ui.session import (
     SessionInfo,
     WorkflowStatus,
     _make_hooks,
