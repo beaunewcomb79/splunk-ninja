@@ -297,13 +297,21 @@ def main():
         log.warning("No auth token found for connection '%s'", connection_name)
 
     # ---- Resolve HEC token from storage/passwords ----
-    hec_token_ref = connection.get("hec_token_ref", "")
+    # Use the resolved record's own name: get_connection() may have fallen back
+    # to the default connection, and a token must only go with its own URL.
+    # Convention: <connection_name>_hec
+    hec_url = connection.get("hec_url", "")
     hec_token = ""
-    if hec_token_ref:
+    if hec_url:
+        hec_token_ref = (
+            connection.get("hec_token_ref") or f"{connection.get('name') or connection_name}_hec"
+        )
         hec_token = get_credential(session_key, hec_token_ref)
-    else:
-        # Convention: <connection_name>_hec
-        hec_token = get_credential(session_key, f"{connection_name}_hec")
+        if not hec_token:
+            log.warning(
+                "No HEC token found for connection '%s'; findings go to the gateway's own HEC",
+                connection_name,
+            )
 
     # ---- Read search results ----
     results_file = payload.get("results_file", "")
@@ -337,17 +345,16 @@ def main():
         "params": {
             "severity_threshold": severity_threshold,
         },
-        "hec": {
-            "url": connection.get("hec_url", ""),
-            "token": hec_token,
-            "index": connection.get("hec_index", "ml_analytics"),
-            "verify_ssl": connection.get("hec_verify_ssl", "false"),
-        },
     }
 
-    # Strip empty HEC config if no URL configured
-    if not gateway_payload["hec"]["url"]:
-        del gateway_payload["hec"]
+    # Without both a URL and a token the gateway uses its own HEC settings
+    if hec_token:
+        gateway_payload["hec"] = {
+            "url": hec_url,
+            "token": hec_token,
+            "index": connection.get("hec_index", "ml_analytics"),
+            "verify_ssl": str(connection.get("hec_verify_ssl", "")).lower() == "true",
+        }
 
     # ---- Send to gateway ----
     success = send_to_gateway(connection, gateway_token, module, gateway_payload)

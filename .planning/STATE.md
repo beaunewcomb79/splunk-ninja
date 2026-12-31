@@ -93,6 +93,7 @@ Recent decisions affecting current work:
 | 260423-nsu | Fix soft-delete: multi-location file cleanup + fs scanner skips soft-deleted stems + correct splunk_app_target | 2026-04-23 | 255335c | [260423-nsu-fix-soft-delete-remove-orphan-files-on-d](./quick/260423-nsu-fix-soft-delete-remove-orphan-files-on-d/) |
 | 261222-hiw | Interactive "How Splunk Ninja works" page, README stills | 2026-12-22 | docs/how-it-works-page | [261222-hiw-interactive-how-it-works-page](./quick/261222-hiw-interactive-how-it-works-page/) |
 | 261222-jap | Fix Usage page data source and ML alert route mismatches | 2026-12-22 | 44070e6 | [261222-jap-fix-usage-page-data-source-and-ml-alert-](./quick/261222-jap-fix-usage-page-data-source-and-ml-alert-/) |
+| 261223-16o | Honor per-connection HEC return settings from the alert action | 2026-12-23 | aabf91f | [261223-16o-honor-per-connection-hec-return-settings](./quick/261223-16o-honor-per-connection-hec-return-settings/) |
 
 ## Session Continuity
 

@@ -8,6 +8,9 @@ Provides three levels of abstraction:
 
 All methods are async.  Call ``close()`` (or use as an async context manager)
 when done.
+
+:class:`HECWriter` uses the gateway's own Splunk settings.
+:class:`ConnectionHECWriter` writes to the connection that sent an alert.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ from typing import Any
 import httpx
 
 from src.config import SplunkConfig
-from src.splunk.models import Finding
+from src.splunk.models import Finding, HECReturnPath
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +43,8 @@ class HECWriter:
         async with HECWriter(config) as hec:
             await hec.send_event({"msg": "hello"}, index="main")
     """
+
+    default_index = "ninja"
 
     def __init__(self, config: SplunkConfig) -> None:
         self._config = config
@@ -91,7 +96,7 @@ class HECWriter:
     async def send_event(
         self,
         event: dict[str, Any],
-        index: str = "ninja",
+        index: str | None = None,
         sourcetype: str = "ninja:gateway:audit",
         host: str = "",
     ) -> None:
@@ -103,12 +108,13 @@ class HECWriter:
         event:
             Arbitrary JSON-serialisable dict representing the event.
         index:
-            Destination Splunk index.
+            Destination Splunk index; defaults to ``default_index``.
         sourcetype:
             Splunk sourcetype for the event.
         host:
             Optional host value; omitted from the HEC payload if empty.
         """
+        index = index or self.default_index
         payload = self._build_payload(event, index, sourcetype, host)
         logger.debug("HEC send_event sourcetype=%s index=%s", sourcetype, index)
         await self._post(json.dumps(payload))
@@ -116,7 +122,7 @@ class HECWriter:
     async def send_events(
         self,
         events: list[dict[str, Any]],
-        index: str = "ninja",
+        index: str | None = None,
         sourcetype: str = "ninja:gateway:audit",
     ) -> None:
         """
@@ -130,7 +136,8 @@ class HECWriter:
         events:
             List of event dicts to send.
         index:
-            Destination Splunk index applied to all events in the batch.
+            Destination Splunk index applied to all events in the batch;
+            defaults to ``default_index``.
         sourcetype:
             Splunk sourcetype applied to all events in the batch.
         """
@@ -138,6 +145,7 @@ class HECWriter:
             logger.debug("send_events called with empty list — skipping")
             return
 
+        index = index or self.default_index
         lines = [
             json.dumps(self._build_payload(ev, index, sourcetype, host=""))
             for ev in events
@@ -202,3 +210,60 @@ class HECWriter:
 
     async def __aexit__(self, *_: object) -> None:
         await self.close()
+
+
+class HECWriteError(Exception):
+    """A write to a connection's HEC endpoint failed.  Safe to log and show."""
+
+
+class ConnectionHECWriter(HECWriter):
+    """
+    Writer for the HEC endpoint named in an alert's :class:`HECReturnPath`.
+
+    Differs from :class:`HECWriter` because the endpoint is chosen by the
+    request and the writer is used only by module tools:
+
+    - Each write opens its own client.  Tools run every write in a new event
+      loop, and a kept-alive connection cannot be reused in another loop.
+    - Errors carry the HEC status and code but never the response text, which
+      the endpoint controls and which could echo the token.
+    """
+
+    def __init__(self, return_path: HECReturnPath) -> None:
+        self._return_path = return_path
+        self.default_index = return_path.index or HECWriter.default_index
+
+    async def _post(self, body: str) -> None:
+        target = self._return_path
+        try:
+            async with httpx.AsyncClient(
+                verify=target.verify_ssl, timeout=30.0, follow_redirects=False
+            ) as client:
+                response = await client.post(
+                    f"{target.url}{_HEC_ENDPOINT}",
+                    content=body.encode(),
+                    headers={
+                        "Authorization": f"Splunk {target.token.get_secret_value()}",
+                        "Content-Type": "application/json",
+                    },
+                )
+        except httpx.HTTPError as exc:
+            raise HECWriteError(f"{target.netloc} not reachable ({type(exc).__name__})") from exc
+
+        if response.status_code not in (200, 201):
+            raise HECWriteError(
+                f"{target.netloc} returned status {response.status_code}"
+                f" (HEC code {_hec_code(response)})"
+            )
+
+    async def close(self) -> None:
+        """Nothing to close; clients live only as long as one write."""
+
+
+def _hec_code(response: httpx.Response) -> int | None:
+    """Return Splunk's numeric HEC error code, if the response has one."""
+    try:
+        code = response.json()["code"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return code if isinstance(code, int) else None
