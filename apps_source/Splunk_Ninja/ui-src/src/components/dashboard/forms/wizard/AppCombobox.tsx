@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Select } from '@base-ui/react/select'
 import { X, ChevronDown, FolderPlus } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -50,16 +50,6 @@ function NewAppDialog({ open, onClose, onCreate }: NewAppDialogProps) {
   const [submitting, setSubmitting] = useState(false)
   const [backendError, setBackendError] = useState<string | null>(null)
   const validationError = name.trim() ? validateProjectName(name.trim()) : null
-
-  // Reset state whenever the dialog re-opens so stale error messages / names
-  // don't leak across sessions.
-  useEffect(() => {
-    if (open) {
-      setName('')
-      setSubmitting(false)
-      setBackendError(null)
-    }
-  }, [open])
 
   async function handleSubmit() {
     if (!name.trim() || validationError || submitting) return
@@ -397,11 +387,13 @@ export function AppCombobox({ apps, value, onChange, gatewayUrl, authToken, onPr
       </Select.Root>
 
       {/* New App creation dialog */}
-      <NewAppDialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        onCreate={handleCreateApp}
-      />
+      {dialogOpen && (
+        <NewAppDialog
+          open
+          onClose={() => setDialogOpen(false)}
+          onCreate={handleCreateApp}
+        />
+      )}
     </div>
   )
 }

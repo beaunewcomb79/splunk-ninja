@@ -4,19 +4,17 @@ import { MiniDashPreview } from './MiniDashPreview'
 
 interface ThemeCardProps {
   theme: ThemeData
-  isCenter: boolean
   isSelected: boolean
-  onSelect: (name: string) => void
 }
 
 /**
- * Single theme card for the scroll strip (and legacy 3D carousel via CarouselInline).
+ * Single theme card for the scroll strip.
  * Shows palette swatches (series + status colors), a mini dashboard preview,
  * and the theme name. Enlarged to 340x420 with glass-panel styling.
  * The "Select Theme" button has been removed — selection is handled by the
  * scroll strip (centering a card selects it).
  */
-export function ThemeCard({ theme, isCenter: _isCenter, isSelected, onSelect: _onSelect }: ThemeCardProps) {
+export function ThemeCard({ theme, isSelected }: ThemeCardProps) {
   return (
     <div
       role="option"

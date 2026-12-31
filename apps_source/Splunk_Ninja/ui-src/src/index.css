@@ -149,18 +149,23 @@
   border: none !important;
 }
 
-/* Reset Splunk's global *, a, p, h1-h6 styles inside our app */
+/* Reset Splunk's global * and a styles inside our app */
 #ninja-root *, #ninja-root *::before, #ninja-root *::after {
   box-sizing: border-box !important;
 }
 #ninja-root a { color: inherit; text-decoration: none; }
-#ninja-root h1, #ninja-root h2, #ninja-root h3, #ninja-root h4, #ninja-root h5, #ninja-root h6 {
-  font-weight: inherit !important;
-  font-size: inherit !important;
-  margin: 0 !important;
-  line-height: inherit !important;
+/* Splunk's page styles headings and paragraphs with plain element rules, in the
+   colors of the user's light or dark theme. Such rules beat everything in a CSS
+   layer, which is where Tailwind lives. Give the decision back to our layers. */
+#ninja-root :is(h1, h2, h3, h4, h5, h6, p) {
+  color: revert-layer;
+  font-family: revert-layer;
+  font-size: revert-layer;
+  font-weight: revert-layer;
+  letter-spacing: revert-layer;
+  line-height: revert-layer;
+  margin: revert-layer;
 }
-#ninja-root p { margin: 0 !important; }
 #ninja-root button { font-family: inherit !important; font-size: inherit !important; }
 /* Reset Splunk's form element overrides — use !important only where Splunk fights,
    let our own Tailwind/glass classes win for visual properties */

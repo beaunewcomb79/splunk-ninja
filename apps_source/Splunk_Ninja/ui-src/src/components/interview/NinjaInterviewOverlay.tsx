@@ -109,6 +109,7 @@ export function NinjaInterviewOverlay({ onBuild, onSkip }: NinjaInterviewOverlay
             <UnderstandingCard understanding={understanding} />
             {questions.length > 0 && currentQuestionIndex < questions.length && (
               <ClarifyingQuestionPanel
+                key={currentQuestionIndex}
                 question={questions[currentQuestionIndex]}
                 questionIndex={currentQuestionIndex}
                 totalQuestions={questions.length}
