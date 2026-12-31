@@ -33,12 +33,12 @@ def client(tmp_path, monkeypatch):
     """
     (tmp_path / "projects").mkdir(parents=True, exist_ok=True)
 
-    # Stub the session_manager so ``manager._project_root`` returns tmp_path
+    # Stub the session_manager so ``manager.project_root`` returns tmp_path
     session_manager = MagicMock()
-    session_manager._project_root = str(tmp_path)
+    session_manager.project_root = str(tmp_path)
 
     app = FastAPI()
-    app.state.session_manager = session_manager
+    app.state.runs = session_manager
     app.state.commands = []
     app.state.agents = []
     app.include_router(ui_router_mod.ui_router)
@@ -164,10 +164,10 @@ def test_post_ui_projects_rejects_unauthenticated(tmp_path, monkeypatch):
     """
     (tmp_path / "projects").mkdir(parents=True, exist_ok=True)
     session_manager = MagicMock()
-    session_manager._project_root = str(tmp_path)
+    session_manager.project_root = str(tmp_path)
 
     app = FastAPI()
-    app.state.session_manager = session_manager
+    app.state.runs = session_manager
     app.state.commands = []
     app.state.agents = []
     app.include_router(ui_router_mod.ui_router)

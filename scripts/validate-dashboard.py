@@ -26,6 +26,8 @@ import urllib.parse
 import urllib.request
 import ssl
 
+from studio_xml import wrap
+
 
 REQUIRED_TOP_KEYS = {"dataSources", "visualizations", "inputs", "defaults", "layout", "title", "description"}
 VALID_DS_TYPES = {"ds.search", "ds.chain", "ds.savedSearch"}
@@ -550,18 +552,11 @@ def live_validate(filepath):
             json_content = f.read()
         # Verify it's valid JSON first
         data = json.loads(json_content)
-        title = data.get("title", "validation_test")
     except (json.JSONDecodeError, FileNotFoundError) as e:
         return [f"Cannot read file: {e}"], []
 
     dash_name = f"_validate_test_{os.getpid()}"
-    xml_content = f'''<dashboard version="2" theme="dark">
-    <label>{title}</label>
-    <description>Temporary validation test</description>
-    <definition><![CDATA[
-{json_content}
-    ]]></definition>
-</dashboard>'''
+    xml_content = wrap(data, description="Temporary validation test")
 
     base_url = f"https://{host}:{port}"
     endpoint = f"/servicesNS/nobody/search/data/ui/views"

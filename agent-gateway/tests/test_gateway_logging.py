@@ -1,19 +1,17 @@
 """
-Tests for gateway module logger naming and HEC handler wiring -- Phase 40 Plan 02.
+Tests for the gateway's logger names and for the handler that copies its log to Splunk.
 
-Covers:
-  GW-01: All 5 gateway modules (main, router, session, introspect, interview)
-         use ninja.* logger namespace for HEC propagation
-  GW-02: Claude Agent SDK logger wired to HECLoggingHandler at DEBUG level
-
-Strategy: Uses source file reading (not import) for main.py to avoid triggering
-Settings validation which requires env vars. For UI modules that can be safely
-imported, verifies logger.name attribute directly.
+main.py is read as text, because importing it needs environment variables.
 """
 
 from __future__ import annotations
 
+import logging
 import pathlib
+
+import pytest
+
+from src.splunk.hec_logging import HECLoggingHandler
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -28,11 +26,11 @@ def _read_source(rel_path: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# GW-01: Module logger name tests (ninja.* namespace)
+# Module logger names (ninja.* namespace)
 # ---------------------------------------------------------------------------
 
 
-class TestGW01ModuleLoggerNames:
+class TestModuleLoggerNames:
     """Verify all 5 gateway modules use ninja.* logger names."""
 
     def test_main_logger_name_is_ninja_main(self):
@@ -97,43 +95,71 @@ class TestGW01ModuleLoggerNames:
 
 
 # ---------------------------------------------------------------------------
-# GW-01: HEC handler attached to ninja parent logger
+# What the HEC handler records
 # ---------------------------------------------------------------------------
 
 
-class TestGW01HECHierarchyAttachment:
-    """Verify HECLoggingHandler is attached to the 'ninja' parent logger."""
+class RecordingDelivery:
+    """Stands in for EventDelivery and keeps what it is given."""
 
-    def test_lifespan_attaches_hec_to_ninja_logger(self):
-        """main.py lifespan contains getLogger("ninja") for hierarchy-level HEC attachment."""
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict, float]] = []
+
+    def send(self, sourcetype: str, event: dict, ts: float | None = None) -> None:
+        self.events.append((sourcetype, event, ts))
+
+
+def _record(name: str, level: int = logging.INFO, **extra) -> logging.LogRecord:
+    return logging.getLogger(name).makeRecord(
+        name, level, __file__, 42, "hello %s", ("world",), None, "some_function", extra
+    )
+
+
+@pytest.fixture
+def delivery() -> RecordingDelivery:
+    return RecordingDelivery()
+
+
+class TestHECLoggingHandler:
+    def test_sends_the_documented_fields(self, delivery):
+        record = _record("ninja.main")
+        HECLoggingHandler(delivery).handle(record)
+        assert delivery.events == [("ninja:gateway:log", {
+            "level": "INFO", "logger": "ninja.main", "message": "hello world",
+            "module": "test_gateway_logging", "funcName": "some_function", "lineno": 42,
+        }, record.created)]
+
+    def test_includes_the_run_id_when_there_is_one(self, delivery):
+        HECLoggingHandler(delivery).handle(_record("ninja.pipeline", run_id="r1"))
+        assert delivery.events[0][1]["run_id"] == "r1"
+
+    @pytest.mark.parametrize("name", [
+        "src.splunk.hec", "src.splunk.delivery", "httpx", "httpcore.http11",
+        "urllib3.connectionpool",
+    ])
+    def test_never_records_its_own_delivery(self, delivery, name):
+        HECLoggingHandler(delivery).handle(_record(name, logging.ERROR))
+        assert delivery.events == []
+
+    def test_records_the_sdk_from_info_up(self, delivery):
+        handler = HECLoggingHandler(delivery, level=logging.DEBUG)
+        handler.handle(_record("claude_agent_sdk._internal.query", logging.DEBUG))
+        handler.handle(_record("claude_agent_sdk._internal.query", logging.INFO))
+        assert [event["level"] for _, event, _ in delivery.events] == ["INFO"]
+
+    def test_a_similar_logger_name_is_still_recorded(self, delivery):
+        HECLoggingHandler(delivery).handle(_record("httpx_helper"))
+        assert len(delivery.events) == 1
+
+    def test_a_broken_record_does_not_reach_the_caller(self, delivery, capsys):
+        record = _record("ninja.main")
+        record.args = ("too", "many")
+        HECLoggingHandler(delivery).handle(record)
+        assert delivery.events == []
+
+
+class TestLifespanWiring:
+    def test_main_sends_its_log_through_the_shared_delivery(self):
         source = _read_source("main.py")
-        assert 'getLogger("ninja")' in source, (
-            "lifespan should attach HECLoggingHandler to logging.getLogger('ninja') "
-            "for hierarchy-level propagation to all ninja.* loggers"
-        )
-
-
-# ---------------------------------------------------------------------------
-# GW-02: Claude Agent SDK logger wired to HEC
-# ---------------------------------------------------------------------------
-
-
-class TestGW02SDKLoggerWiring:
-    """Verify Claude Agent SDK Python logger is wired to HECLoggingHandler."""
-
-    def test_lifespan_contains_claude_agent_sdk_logger(self):
-        """main.py lifespan source contains 'claude_agent_sdk' for SDK logger wiring."""
-        source = _read_source("main.py")
-        assert "claude_agent_sdk" in source, (
-            "lifespan should wire logging.getLogger('claude_agent_sdk') to HECLoggingHandler"
-        )
-
-    def test_lifespan_wires_both_ninja_and_sdk(self):
-        """main.py lifespan contains both ninja hierarchy AND SDK logger HEC attachment."""
-        source = _read_source("main.py")
-        has_ninja = 'getLogger("ninja")' in source
-        has_sdk = "claude_agent_sdk" in source
-        assert has_ninja and has_sdk, (
-            f"lifespan must wire BOTH ninja hierarchy (found={has_ninja}) "
-            f"AND SDK logger (found={has_sdk})"
-        )
+        assert "EventDelivery(" in source
+        assert "HECLoggingHandler(delivery" in source

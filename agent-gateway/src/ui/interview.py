@@ -1,79 +1,39 @@
-"""
-AI Interview module — lightweight prompt refinement agent for Ninja UI.
+"""The questions asked before a build, to fill the gaps in a dashboard request.
 
-Provides:
-  InterviewRequest    — request model for POST /ui/interview
-  InterviewResponse   — structured response with understanding + questions
-  InterviewQuestion   — a single clarifying question with suggested options
-  UnderstandingSection — structured understanding of the user's dashboard prompt
-  run_interview_call  — async function that calls the Claude Agent SDK and returns InterviewResponse
-  INTERVIEW_SYSTEM_PROMPT — system prompt enforcing JSON output and 4-question cap (INT-03)
-
-The interview runs through ``claude_agent_sdk.query`` so it uses the same
-Claude Code subscription auth as the build pipeline — no API key required.
-
-Usage::
-
-    from src.ui.interview import run_interview_call, InterviewRequest
-    response = await run_interview_call(InterviewRequest(prompt="Build a dashboard"))
+One short Claude call with no tools. It gets the real list of indexes and
+sourcetypes, and its answer is typed by the SDK's structured output.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-import re
 
-from claude_agent_sdk import (
-    AssistantMessage,
-    ClaudeAgentOptions,
-    TextBlock,
-    query,
-)
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, ResultMessage, query
 from fastapi import HTTPException
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ValidationError, model_validator
 
+from src.pipeline.discovery import inventory, inventory_text
 from src.pipeline.models import INTERVIEW, sdk_env
+from src.splunk.client import SearchError, SplunkClient
 
 logger = logging.getLogger("ninja.ui.interview")
 
+INTERVIEW_SYSTEM_PROMPT = """You are Ninja, a Splunk dashboard planning assistant. The user describes a dashboard they want to build. You:
 
-# ── System prompt ────────────────────────────────────────────────────────────
+1. Say what you understood, in short phrases.
+2. Ask targeted questions that fill the gaps.
 
-INTERVIEW_SYSTEM_PROMPT = """You are Ninja, a Splunk dashboard planning assistant. The user will describe a dashboard they want to build. Your job is to:
+Rules:
+- Ask between 1 and 4 questions. NEVER more than 4.
+- Give each question 2 to 4 suggested answers. Put the one you would pick first.
+- Ask only about gaps in THIS request: which data, how a metric is defined, layout, filters.
+- Never ask about something the request already states.
+- Suggest an index or sourcetype only when it is in the list of available data.
+- Plain, short sentences."""
 
-1. Parse what you understand about their request into structured sections
-2. Ask targeted clarifying questions to fill in gaps
-
-RULES:
-- You MUST return valid JSON matching the schema below — no prose, no markdown fences
-- You MUST ask between 1 and 4 questions. NEVER more than 4.
-- Each question MUST have 2-4 suggested option answers
-- Focus questions on: missing data sources/indexes, unclear metric definitions, ambiguous layout preferences, and unstated filtering needs
-- Do NOT ask generic questions. Every question must be specific to gaps in THIS prompt.
-
-RESPONSE SCHEMA:
-{
-  "understanding": {
-    "data_sources": ["<what data/indexes/sourcetypes you infer>"],
-    "visualizations": ["<chart types and metrics you plan to show>"],
-    "layout": ["<layout decisions you infer: grid/absolute, tab structure, sections>"],
-    "filters": ["<time ranges, dropdowns, inputs you infer>"]
-  },
-  "questions": [
-    {
-      "text": "<specific question>",
-      "options": ["<option 1>", "<option 2>"],
-      "allows_free_text": true
-    }
-  ]
-}"""
-
-
-# ── Pydantic models ──────────────────────────────────────────────────────────
 
 class InterviewQuestion(BaseModel):
-    """A single clarifying question with suggested answer options (INT-01)."""
+    """A clarifying question with suggested answers."""
 
     text: str
     options: list[str]
@@ -81,7 +41,7 @@ class InterviewQuestion(BaseModel):
 
 
 class UnderstandingSection(BaseModel):
-    """Structured understanding of what the user wants to build (INT-01)."""
+    """What the assistant understood from the request."""
 
     data_sources: list[str]
     visualizations: list[str]
@@ -90,7 +50,7 @@ class UnderstandingSection(BaseModel):
 
 
 class InterviewRequest(BaseModel):
-    """Body for POST /ui/interview — prompt refinement request (INT-01)."""
+    """Body for POST /ui/interview."""
 
     prompt: str
     app: str | None = None
@@ -99,71 +59,16 @@ class InterviewRequest(BaseModel):
 
 
 class InterviewResponse(BaseModel):
-    """Structured response from the interview agent (INT-01).
-
-    The model_validator enforces a hard cap of 4 questions in case Claude
-    returns more than allowed by the system prompt.
-    """
-
     understanding: UnderstandingSection
     questions: list[InterviewQuestion]
 
     @model_validator(mode="after")
     def _truncate_questions(self) -> InterviewResponse:
-        """Truncate questions to at most 4 items."""
-        if len(self.questions) > 4:
-            self.questions = self.questions[:4]
+        self.questions = self.questions[:4]
         return self
 
 
-# ── Interview call ────────────────────────────────────────────────────────────
-
-INTERVIEW_MODEL = INTERVIEW.model
-
-
-def _parse_response_json(raw_text: str) -> InterviewResponse:
-    """Extract and validate the InterviewResponse JSON from Claude's raw text.
-
-    Tries three strategies in order:
-      1. Parse the full text as JSON
-      2. Extract from markdown code fences
-      3. Locate the outermost { ... } block
-    """
-    try:
-        return InterviewResponse.model_validate(json.loads(raw_text))
-    except Exception:
-        pass
-
-    fence_match = re.search(r"```(?:json)?\s*\n?([\s\S]*?)\n?```", raw_text)
-    if fence_match:
-        try:
-            return InterviewResponse.model_validate(json.loads(fence_match.group(1)))
-        except Exception:
-            pass
-
-    brace_start = raw_text.find("{")
-    brace_end = raw_text.rfind("}")
-    if brace_start != -1 and brace_end > brace_start:
-        try:
-            return InterviewResponse.model_validate(
-                json.loads(raw_text[brace_start : brace_end + 1])
-            )
-        except Exception:
-            pass
-
-    raise HTTPException(
-        status_code=502,
-        detail=f"Interview agent returned invalid response: {raw_text[:300]}",
-    )
-
-
-async def run_interview_call(body: InterviewRequest) -> InterviewResponse:
-    """Run the interview via ``claude_agent_sdk.query`` and return a validated response.
-
-    The SDK uses Claude Code subscription auth (no ANTHROPIC_API_KEY required).
-    We disable all tools so this is a pure text completion — the model returns
-    JSON that we parse through :class:`InterviewResponse`.
-    """
+async def _user_message(body: InterviewRequest, splunk: SplunkClient | None) -> str:
     lines = [body.prompt]
     if body.app is not None:
         lines.append(f"Target Splunk app: {body.app}")
@@ -171,58 +76,43 @@ async def run_interview_call(body: InterviewRequest) -> InterviewResponse:
         lines.append(f"Selected theme: {body.theme}")
     if body.layout is not None:
         lines.append(f"Preferred layout: {body.layout}")
+    if splunk is not None:
+        try:
+            lines.append("\nAvailable data (last 7 days):\n" + inventory_text(await inventory(splunk)))
+        except SearchError as exc:
+            logger.warning("Interview runs without the list of data: %s", exc)
+    return "\n".join(lines)
 
-    user_message = "\n".join(lines)
 
-    stderr_lines: list[str] = []
-
-    def _capture_stderr(line: str) -> None:
-        stderr_lines.append(line)
-        logger.warning("interview subprocess stderr: %s", line)
-
+async def run_interview_call(body: InterviewRequest, splunk: SplunkClient | None = None) -> InterviewResponse:
     options = ClaudeAgentOptions(
         system_prompt=INTERVIEW_SYSTEM_PROMPT,
-        model=INTERVIEW_MODEL,
-        allowed_tools=[],
-        max_turns=1,
-        permission_mode="bypassPermissions",
+        model=INTERVIEW.model,
         effort=INTERVIEW.effort,
+        fallback_model=INTERVIEW.fallback_model,
+        max_turns=INTERVIEW.max_turns,
+        max_budget_usd=INTERVIEW.max_budget_usd,
+        tools=[],
+        setting_sources=[],
+        skills=[],
+        strict_mcp_config=True,
+        verbatim_prompts=True,
+        output_format={"type": "json_schema", "schema": InterviewResponse.model_json_schema()},
         env=sdk_env(),
-        stderr=_capture_stderr,
+        stderr=lambda line: logger.debug("claude: %s", line),
     )
-
-    collected: list[str] = []
+    result: ResultMessage | None = None
     try:
-        async for message in query(prompt=user_message, options=options):
-            if isinstance(message, AssistantMessage):
-                for block in message.content:
-                    if isinstance(block, TextBlock):
-                        collected.append(block.text)
-    except Exception as exc:
-        # The bundled CLI subprocess exits 1 when the Anthropic API returns a
-        # rate-limit or transient error.  The SDK wraps this as a generic
-        # Exception("Command failed with exit code 1 ...").  Propagating it
-        # unhandled crashes the ASGI middleware stack and the browser receives a
-        # raw "NetworkError" with no useful message.  Return 503 so the UI can
-        # display a friendly retry prompt instead.
-        err_str = str(exc)
-        stderr_detail = "; ".join(stderr_lines) if stderr_lines else "none"
-        logger.error(
-            "interview subprocess failed — error=%r stderr=%s", err_str, stderr_detail
-        )
+        async for message in query(prompt=await _user_message(body, splunk), options=options):
+            if isinstance(message, ResultMessage):
+                result = message
+    except ClaudeSDKError as exc:
+        logger.error("Interview failed: %s", exc)
         raise HTTPException(
-            status_code=503,
-            detail=(
-                "The AI interview agent is temporarily unavailable "
-                "(rate limit or transient error). Please try again in a moment."
-            ),
+            503, "The interview is not available right now. Try again in a moment, or skip it."
         ) from exc
-
-    raw_text = "".join(collected).strip()
-    if not raw_text:
-        raise HTTPException(
-            status_code=502,
-            detail="Interview agent returned no text content",
-        )
-
-    return _parse_response_json(raw_text)
+    try:
+        return InterviewResponse.model_validate(result.structured_output if result else None)
+    except ValidationError as exc:
+        logger.error("Interview gave an unusable answer: %s", result.result if result else None)
+        raise HTTPException(502, "The interview gave no usable questions. Try again, or skip it.") from exc

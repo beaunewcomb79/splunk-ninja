@@ -12,7 +12,11 @@ Start with::
 
 from __future__ import annotations
 
+import asyncio
+import hmac
 import logging
+import os
+import pathlib
 import re
 from contextlib import asynccontextmanager
 from typing import Any
@@ -25,7 +29,7 @@ from starlette.responses import JSONResponse
 
 from src.ui.router import ui_router
 from src.ui.screenshots import screenshots_router
-from src.ui.session import WorkflowSessionManager
+from src.ui.session import RunManager
 from src.ui.introspect import load_commands, load_agents
 from src.agents.data_quality import create_data_quality_agent
 from src.agents.drift_agent import create_drift_agent
@@ -33,11 +37,15 @@ from src.agents.es_agent import create_es_agent
 from src.agents.feedback import create_feedback_agent
 from src.agents.ml_lifecycle import create_ml_lifecycle_agent
 from src.config import Settings, get_settings
+from src.readiness import Readiness
 from src.router import HookRouter
 from src.splunk.client import SplunkClient
+from src.splunk.delivery import EventDelivery
 from src.splunk.hec import HECWriter
 from src.splunk.hec_logging import HECLoggingHandler
 from src.splunk.models import AlertPayload, HECReturnPath
+from src.splunk.redact import register_secret
+from src.watchdog import Watchdog
 
 logger = logging.getLogger("ninja.main")
 
@@ -76,22 +84,20 @@ async def lifespan(app: FastAPI):
 
     # Suppress health-check spam from uvicorn access log
     logging.getLogger("uvicorn.access").addFilter(_AccessLogFilter())
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per request to Splunk
 
-    # Add HEC logging handler — gateway ops go to Splunk alongside stdout
-    hec_handler = HECLoggingHandler(settings.splunk)
-    hec_handler.setLevel(logging.INFO)
+    project_root = pathlib.Path(
+        os.environ.get("NINJA_PROJECT_ROOT", pathlib.Path(__file__).resolve().parents[2])
+    )
+    runs_root = project_root / "agent-gateway" / "runs"
+
+    # Everything the gateway records reaches Splunk through one queue.
+    register_secret(settings.gateway.token or "")
+    register_secret(settings.anthropic.api_key)
+    delivery = EventDelivery(settings.splunk, runs_root / "_unsent")
+    delivery.start()
+    hec_handler = HECLoggingHandler(delivery)
     logging.getLogger().addHandler(hec_handler)
-
-    # GW-01: Attach HEC handler to ninja.* logger hierarchy so all
-    # gateway modules (ninja.main, ninja.router, ninja.ui.*) propagate to HEC
-    ninja_logger = logging.getLogger("ninja")
-    ninja_logger.setLevel(logging.DEBUG)
-    ninja_logger.addHandler(hec_handler)
-
-    # GW-02: Wire Claude Agent SDK Python logger to HEC
-    sdk_logger = logging.getLogger("claude_agent_sdk")
-    sdk_logger.setLevel(logging.DEBUG)
-    sdk_logger.addHandler(hec_handler)
 
     logger.info("Starting Ninja ML Agent Gateway")
 
@@ -123,34 +129,20 @@ async def lifespan(app: FastAPI):
     app.state.splunk = splunk
     app.state.hec = hec
     app.state.settings = settings
+    app.state.delivery = delivery
 
-    # Readiness checks and hang protection
-    from src.readiness import Readiness
-    from src.watchdog import Watchdog
-    app.state.readiness = Readiness(settings.splunk)
+    app.state.readiness = Readiness(settings.splunk, delivery.stats)
     watchdog = Watchdog()
     watchdog.start()
 
-    # D-33: Wire HEC writer to session module for dual-write
-    from src.ui.session import set_hec_writer
-    set_hec_writer(hec)
-
-    # ── UI Workflow Runner (Phase 2) ──
-    import os, pathlib
-    # Prefer NINJA_PROJECT_ROOT env var (set when running in Docker with mounted volume),
-    # fall back to computing from __file__ for local development.
-    project_root = os.environ.get(
-        "NINJA_PROJECT_ROOT",
-        str(pathlib.Path(__file__).resolve().parent.parent.parent),
-    )
-
-    # Initialize workflow session manager
-    session_manager = WorkflowSessionManager(project_root)
-    app.state.session_manager = session_manager
+    app.state.runs = RunManager(project_root, splunk, settings.splunk, delivery.send, runs_root)
+    interrupted = app.state.runs.recover()
+    if interrupted:
+        logger.warning("Closed %d runs that the last stop of the gateway left open", interrupted)
 
     # Cache command and agent metadata for the UI
-    commands_root = str(pathlib.Path(project_root) / ".claude" / "commands")
-    agents_root = str(pathlib.Path(project_root) / ".claude" / "agents")
+    commands_root = str(project_root / ".claude" / "commands")
+    agents_root = str(project_root / ".claude" / "agents")
 
     app.state.commands = load_commands(commands_root)
     app.state.agents = load_agents(agents_root)
@@ -170,17 +162,13 @@ async def lifespan(app: FastAPI):
 
     yield  # ---- application is running ----
 
-    # Clean up active workflow session if any
-    active = session_manager.get_active_session()
-    if active:
-        logger.info("Shutting down — cancelling active workflow session %s", active.session_id)
-        await session_manager.cancel_session(active.session_id)
-
+    await app.state.runs.shutdown()
     watchdog.stop()
     logger.info("Shutting down — closing clients")
     await splunk.close()
     await hec.close()
-    hec_handler.close()
+    logging.getLogger().removeHandler(hec_handler)
+    await asyncio.to_thread(delivery.close)  # waits for the last events to be sent
 
 
 # ------------------------------------------------------------------
@@ -277,7 +265,7 @@ async def verify_token(authorization: str | None = Header(None)) -> None:
         )
 
     token = authorization.removeprefix("Bearer ")
-    if token != settings.gateway.token:
+    if not hmac.compare_digest(token.encode(), settings.gateway.token.encode()):
         raise HTTPException(status_code=403, detail="Invalid bearer token")
 
 

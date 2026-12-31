@@ -29,6 +29,8 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from studio_xml import wrap
+
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -602,29 +604,6 @@ def print_recommendation(current_default, tested_windows, load_times, failed_win
 # Dashboard patching (--update)
 # ---------------------------------------------------------------------------
 
-def rebuild_xml(title, description, json_str, theme="dark"):
-    """Reconstruct the Splunk dashboard XML envelope from JSON content."""
-    def xml_escape(s):
-        return (
-            s.replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace('"', "&quot;")
-        )
-
-    safe_title = xml_escape(title or "")
-    safe_desc = xml_escape(description or "")
-    return (
-        f'<dashboard version="2" theme="{theme}">\n'
-        f"    <label>{safe_title}</label>\n"
-        f"    <description>{safe_desc}</description>\n"
-        f"    <definition><![CDATA[\n"
-        f"{json_str}\n"
-        f"    ]]></definition>\n"
-        f"</dashboard>"
-    )
-
-
 def patch_dashboard(filepath, best_window, data):
     """Patch input_time.options.defaultValue and rewrite JSON + XML files."""
     new_default = f"{best_window},now"
@@ -642,9 +621,7 @@ def patch_dashboard(filepath, best_window, data):
         f.write(json_str)
 
     xml_path = filepath[:-5] + ".xml" if filepath.endswith(".json") else filepath + ".xml"
-    title = data.get("title", "")
-    description = data.get("description", "")
-    xml_content = rebuild_xml(title, description, json_str)
+    xml_content = wrap(data)
     with open(xml_path, "w") as f:
         f.write(xml_content)
 

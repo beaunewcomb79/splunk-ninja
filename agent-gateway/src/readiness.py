@@ -106,6 +106,11 @@ class Readiness:
                 "warn", "Splunk is not accepting the gateway's logs. They are kept on disk "
                 "and sent when it recovers.", required=False, details=stats,
             )
+        if stats.get("last_error") and not stats.get("sent"):
+            return _check(
+                "warn", f"No logs reach Splunk: {stats['last_error']}.",
+                required=False, fix="Set SPLUNK_HEC_TOKEN in agent-gateway/.env.", details=stats,
+            )
         if stats.get("dropped"):
             return _check(
                 "warn", f"{stats['dropped']} log events were lost since the gateway started.",

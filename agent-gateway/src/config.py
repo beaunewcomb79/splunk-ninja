@@ -75,13 +75,6 @@ class GatewayConfig(BaseSettings):
                     "return path. Empty allows any host when GATEWAY_TOKEN is set, and none "
                     "when it is not. The gateway's own Splunk HEC address is always allowed.",
     )
-    hec_verbose: bool = Field(
-        default=False,
-        alias="HEC_VERBOSE",
-        description="Mirror SSE events to HEC as ninja:activity (D-33 dual-write). "
-                    "Off by default — structured telemetry (hook/message/lifecycle) "
-                    "always flows regardless of this setting.",
-    )
 
     @field_validator("cors_origins", mode="before")
     @classmethod

@@ -29,7 +29,9 @@ class StageLimits:
 
 INTERVIEW = StageLimits("haiku", "low", "sonnet", max_turns=3, max_budget_usd=0.10, timeout_s=90)
 BUILDER = StageLimits("opus", "medium", "sonnet", max_turns=60, max_budget_usd=3.00, timeout_s=600)
-REFINER = StageLimits("haiku", "medium", "sonnet", max_turns=60, max_budget_usd=1.00, timeout_s=300)
+# Sonnet, not Haiku: on the same dashboard it merged four base searches into three and
+# checked that the numbers stayed the same. Haiku saw nothing to merge. Both took 30 s.
+REFINER = StageLimits("sonnet", "medium", "opus", max_turns=60, max_budget_usd=1.00, timeout_s=300)
 THEME = StageLimits("haiku", "low", "sonnet", max_turns=40, max_budget_usd=0.75, timeout_s=240)
 # Commands that still run whole from their own instruction file (update, fix, review, ...).
 COMMAND = StageLimits("opus", "medium", "sonnet", max_turns=150, max_budget_usd=5.00, timeout_s=1500)

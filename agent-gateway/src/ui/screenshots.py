@@ -21,7 +21,7 @@ from pydantic import BaseModel
 from starlette.responses import FileResponse, Response
 
 from src.config import get_settings
-from src.ui.session import WorkflowSessionManager
+from src.ui.session import manager_of
 
 logger = logging.getLogger("ninja.ui.screenshots")
 
@@ -45,8 +45,7 @@ from src.ui.router import _verify_ui_token  # noqa: E402
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
 def _screenshots_dir(request: Request) -> pathlib.Path:
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    d = pathlib.Path(manager._project_root) / "screenshots"
+    d = pathlib.Path(manager_of(request).project_root) / "screenshots"
     d.mkdir(parents=True, exist_ok=True, mode=0o775)
     return d
 
