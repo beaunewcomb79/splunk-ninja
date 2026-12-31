@@ -45,6 +45,15 @@ secret_get() {
     aws secretsmanager get-secret-value --secret-id "$name" --query SecretString --output text --region "$REGION" 2>/dev/null
 }
 
+# Homebrew's path differs between Linux and Mac. Prints the one that exists.
+brew_bin() {
+    local p
+    for p in /home/linuxbrew/.linuxbrew/bin/brew /opt/homebrew/bin/brew; do
+        [ -x "$p" ] && { echo "$p"; return 0; }
+    done
+    return 1
+}
+
 # ------------------------------------------
 # Step 1: Verify AWS CLI + access
 # ------------------------------------------
@@ -53,13 +62,13 @@ if ! command -v aws &>/dev/null; then
     echo "  AWS CLI not found — installing via Homebrew..."
     if command -v brew &>/dev/null; then
         brew install awscli
-    elif [ -f /home/linuxbrew/.linuxbrew/bin/brew ]; then
-        eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+    elif brew_bin >/dev/null; then
+        eval "$("$(brew_bin)" shellenv)"
         brew install awscli
     else
         echo "  Homebrew not found either — installing Homebrew first..."
         NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-        eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+        eval "$("$(brew_bin)" shellenv)"
         brew install awscli
     fi
 fi
@@ -80,7 +89,7 @@ if command -v brew &>/dev/null; then
 else
     NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
     # Add to PATH for this session
-    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+    eval "$("$(brew_bin)" shellenv)"
 fi
 
 # Install packages
@@ -138,7 +147,9 @@ plugins=(git zsh-autosuggestions zsh-ai zsh-syntax-highlighting)
 source $ZSH/oh-my-zsh.sh
 
 # Set up Homebrew environment for zsh
-eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+for p in /home/linuxbrew/.linuxbrew/bin/brew /opt/homebrew/bin/brew; do
+    [ -x "$p" ] && eval "$("$p" shellenv)" && break
+done
 
 # Aliases
 alias clauded='claude --dangerously-skip-permissions'
@@ -206,7 +217,7 @@ fi
 # Step 8: Set default shell to ZSH
 # ------------------------------------------
 echo "[8/8] Setting default shell..."
-ZSH_BIN=$(which zsh 2>/dev/null || echo "/home/linuxbrew/.linuxbrew/bin/zsh")
+ZSH_BIN=$(which zsh 2>/dev/null || echo "$(dirname "$(brew_bin)")/zsh")
 if [ -f "$ZSH_BIN" ]; then
     if [ "$SHELL" != "$ZSH_BIN" ]; then
         # Add to /etc/shells if not there

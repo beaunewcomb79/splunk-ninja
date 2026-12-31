@@ -31,6 +31,15 @@ secret_get() {
     aws secretsmanager get-secret-value --secret-id "$1" --query SecretString --output text --region "$REGION" 2>/dev/null
 }
 
+# Homebrew's path differs between Linux and Mac. Prints the one that exists.
+brew_bin() {
+    local p
+    for p in /home/linuxbrew/.linuxbrew/bin/brew /opt/homebrew/bin/brew; do
+        [ -x "$p" ] && { echo "$p"; return 0; }
+    done
+    return 1
+}
+
 # ------------------------------------------
 # Step 1: Verify AWS CLI + access
 # ------------------------------------------
@@ -39,8 +48,8 @@ if ! command -v aws &>/dev/null; then
     echo "  AWS CLI not found — attempting install via Homebrew..."
     if command -v brew &>/dev/null; then
         brew install awscli
-    elif [ -f /home/linuxbrew/.linuxbrew/bin/brew ]; then
-        eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+    elif brew_bin >/dev/null; then
+        eval "$("$(brew_bin)" shellenv)"
         brew install awscli
     else
         echo "ERROR: Neither AWS CLI nor Homebrew found."

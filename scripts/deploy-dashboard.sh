@@ -57,7 +57,11 @@ APP_DIR=$(dirname "$JSON_DIR")
 LOOKUPS_SRC="${APP_DIR}/lookups"
 
 if [[ -z "${SPLUNK_PASS:-}" ]]; then
-    if command -v aws &>/dev/null; then
+    # Password manager helper if this machine has one, then AWS SSM.
+    if [[ -x "$HOME/bin/lp" ]]; then
+        SPLUNK_PASS=$("$HOME/bin/lp" get Infra/splunk/SPLUNK_PASS 2>/dev/null) || true
+    fi
+    if [[ -z "${SPLUNK_PASS:-}" ]] && command -v aws &>/dev/null; then
         SPLUNK_PASS=$(aws ssm get-parameter --name /splunk/SPLUNK_PASS --with-decryption --query Parameter.Value --output text 2>/dev/null) || true
     fi
     if [[ -z "${SPLUNK_PASS:-}" ]]; then
