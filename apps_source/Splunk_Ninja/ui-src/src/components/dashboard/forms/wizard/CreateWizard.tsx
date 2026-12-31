@@ -186,7 +186,7 @@ export function CreateWizard({
       <ThemePicker
         themes={themeList}
         value={wizardData.selectedTheme}
-        onChange={(themeName) => setWizardData(prev => ({ ...prev, selectedTheme: themeName }))}
+        onChange={(themeId) => setWizardData(prev => ({ ...prev, selectedTheme: themeId }))}
       />
 
       <Separator />

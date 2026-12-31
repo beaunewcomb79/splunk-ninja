@@ -8,7 +8,8 @@ export interface CommandMeta {
 }
 
 export interface ThemeData {
-  name: string
+  id: string      // file name without .json; what commands take
+  name: string    // display name
   description?: string
   seriesColors: string[]
   status: Record<string, string>

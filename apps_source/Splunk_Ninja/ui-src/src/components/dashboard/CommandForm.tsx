@@ -172,7 +172,7 @@ export function CommandForm({ command, onBack, onRun }: CommandFormProps) {
               </SelectTrigger>
               <SelectContent className="glass-panel border-border">
                 {themeList.map((t) => (
-                  <SelectItem key={t.name} value={t.name}>
+                  <SelectItem key={t.id} value={t.id}>
                     {t.name}
                   </SelectItem>
                 ))}

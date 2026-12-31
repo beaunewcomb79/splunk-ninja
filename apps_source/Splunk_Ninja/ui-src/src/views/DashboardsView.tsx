@@ -206,10 +206,9 @@ export function DashboardsView() {
 
   // ── Build from interview — fires refined prompt into the build pipeline ─────
   const handleBuildFromInterview = (refinedPrompt: string) => {
-    const { originalArgs } = useInterviewStore.getState()
-    const flagMatch = originalArgs.match(/(--\w+\s+\S+)/g)
-    const flags = flagMatch ? ' ' + flagMatch.join(' ') : ''
-    const refinedArgs = refinedPrompt + flags
+    // Only the user's words change; the form's choices after them stay as they are.
+    const { originalPrompt, originalArgs } = useInterviewStore.getState()
+    const refinedArgs = refinedPrompt + originalArgs.slice(originalPrompt.length)
     interviewStore.reset()
     setPageState('form')
     void handleRun('dash:studio:create', refinedArgs)

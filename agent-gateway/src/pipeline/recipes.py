@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 from dataclasses import dataclass, replace
@@ -89,7 +90,7 @@ class BadRequest(ValueError):
 
 
 def build_recipe(command: str, arguments: str, root: pathlib.Path) -> Recipe:
-    args = parse(arguments)
+    args = parse(_with_theme_ids(arguments, root))
     source = None
     if args.dashboard:
         if not (root / args.dashboard).is_file():
@@ -126,6 +127,20 @@ def build_recipe(command: str, arguments: str, root: pathlib.Path) -> Recipe:
         target = Target.adopt(f"projects/{args.project}/dashboards/{view}.json").next_build(root)
         return Recipe(command, args, view, (replace(stage, limits=None), SAVE), target)
     return Recipe(command, args, title, (stage,), source=args.dashboard)
+
+
+def _with_theme_ids(arguments: str, root: pathlib.Path) -> str:
+    """Themes are named by file ("ocean-glass"), but people may write "Ocean Glass Dark"."""
+    if "--theme" not in arguments:
+        return arguments
+    for path in (root / "themes").glob("*.json"):
+        try:
+            name = json.loads(path.read_text(encoding="utf-8")).get("name") or path.stem
+        except (OSError, ValueError):
+            continue
+        pattern = rf'(--theme[ =]+)"?{re.escape(name)}"?(?=\s*$|\s+--)'
+        arguments = re.sub(pattern, lambda m, stem=path.stem: m[1] + stem, arguments, flags=re.I)
+    return arguments
 
 
 def _title(path: str) -> str:

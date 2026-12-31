@@ -50,6 +50,7 @@ export function ThemeCreateForm({ onRun }: ThemeCreateFormProps) {
       `#${toHex(rv + amt)}${toHex(gv + amt)}${toHex(bv + amt)}`
 
     return {
+      id: 'preview',
       name: 'Preview',
       seriesColors: [
         base,

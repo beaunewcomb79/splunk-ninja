@@ -189,7 +189,7 @@ async def list_themes(request: Request) -> list[dict]:
     for f in sorted(themes_dir.glob("*.json")):
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
-            result.append(data)
+            result.append({**data, "id": f.stem})  # what commands take as --theme
         except (json.JSONDecodeError, OSError):
             pass
     return result

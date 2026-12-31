@@ -9,14 +9,15 @@ import type { ThemeData } from '@/stores/workflowStore'
 interface ThemePickerProps {
   themes: ThemeData[]
   value: string | null         // selected theme name, null = None
-  onChange: (themeName: string | null) => void
+  onChange: (themeId: string | null) => void
 }
 
 // ── Fake "None" theme for the carousel ──────────────────────────────────────
 
 const NONE_THEME: ThemeData = {
+  id: 'none',
   name: 'None',
-  description: 'No theme — default styling',
+  description: 'No theme, default styling',
   seriesColors: ['#555555', '#666666', '#777777', '#888888'],
   status: {},
   backgrounds: { dashboard: '#1a1a1a' },
@@ -41,7 +42,7 @@ export function ThemePicker({ themes, value, onChange }: ThemePickerProps) {
   // Both `null` (legacy) and `'none'` (new sentinel — FORM-03) map to index 0 (NONE_THEME card)
   const selectedIndex = (value === null || value === 'none')
     ? 0
-    : allThemes.findIndex((t) => t.name === value)
+    : allThemes.findIndex((t) => t.id === value)
 
   const [viewIndex, setViewIndex] = useState(selectedIndex >= 0 ? selectedIndex : 0)
 
@@ -51,7 +52,7 @@ export function ThemePicker({ themes, value, onChange }: ThemePickerProps) {
     // FORM-03: emit the string 'none' (not null) so CreateWizard.buildFinalArgs()
     // appends `--theme none` in CLI args — the agent treats 'none' as the
     // explicit "no theme" resolution and will NOT re-prompt mid-build.
-    onChange(theme === NONE_THEME ? 'none' : theme.name)
+    onChange(theme === NONE_THEME ? 'none' : theme.id)
   }
 
   const selectedTheme = allThemes[viewIndex] ?? NONE_THEME
@@ -78,7 +79,7 @@ export function ThemePicker({ themes, value, onChange }: ThemePickerProps) {
       ) : (
         <div className="glass-panel rounded-lg p-[16px] flex items-center gap-[8px]">
           <Ban size={16} className="text-muted-foreground" />
-          <span className="text-[14px] text-muted-foreground">No theme will be applied — dashboard uses default Splunk styling.</span>
+          <span className="text-[14px] text-muted-foreground">No theme will be applied. The dashboard uses Splunk's default styling.</span>
         </div>
       )}
     </div>

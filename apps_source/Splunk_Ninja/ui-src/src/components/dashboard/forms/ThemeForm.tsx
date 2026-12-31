@@ -143,7 +143,7 @@ export function ThemeForm({ command, onBack, onRun }: SmartFormProps) {
               </SelectTrigger>
               <SelectContent className="glass-panel border-border">
                 {themeList.map((t) => (
-                  <SelectItem key={t.name} value={t.name}>
+                  <SelectItem key={t.id} value={t.id}>
                     <span className="inline-flex items-center gap-[4px]">
                       {t.name}
                       {[0, 1, 2].map((i) =>

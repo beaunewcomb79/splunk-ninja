@@ -122,7 +122,7 @@ export function ThemesView() {
 
           <div className="mt-[16px]">
             <RunButton
-              onClick={() => { void handleRun('dash:studio:theme', themeList[selectedThemeIndex].name) }}
+              onClick={() => { void handleRun('dash:studio:theme', themeList[selectedThemeIndex].id) }}
               disabled={!themeList[selectedThemeIndex]}
             >
               Apply {themeList[selectedThemeIndex]?.name ?? 'Theme'} to a Dashboard

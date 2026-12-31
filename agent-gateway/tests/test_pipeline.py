@@ -10,6 +10,7 @@ from fastapi import HTTPException
 
 from src.pipeline import agent as agent_mod
 from src.pipeline.events import RunLog
+from src.pipeline.recipes import build_recipe
 from src.splunk.client import SearchError
 from src.splunk.redact import register_secret
 from tests.pipeline_fakes import (
@@ -723,6 +724,14 @@ async def test_a_command_without_a_dashboard_reports_its_text(root):
     await until(lambda: log.finished)
     assert log.events[-1]["outcome"] == "success" and log.events[-1]["result"] == "Looks fine."
     assert not of(log, "artifact")
+
+
+@pytest.mark.parametrize("given", ["--theme test-theme", "--theme Test Theme Dark", '--theme "Test Theme Dark"'])
+async def test_a_theme_may_be_given_by_its_display_name(root, given):
+    theme = root / "themes" / "test-theme.json"
+    theme.write_text(json.dumps({"name": "Test Theme Dark", "seriesColors": ["#112233"]}))
+    recipe = build_recipe("dash:studio:create", f"Traffic by day {given} --project demo", root)
+    assert recipe.theme_file == "themes/test-theme.json" and recipe.args.text == "Traffic by day"
 
 
 async def test_bad_requests_are_refused_before_anything_starts(root):
