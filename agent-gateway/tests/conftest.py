@@ -10,6 +10,10 @@ import pytest
 from src.config import AnthropicConfig, GatewayConfig, Settings, SplunkConfig
 from src.splunk.models import AlertMetadata, AlertPayload
 
+# Tests must behave the same whether or not this checkout has a real .env.
+for _config in (SplunkConfig, GatewayConfig, AnthropicConfig):
+    _config.model_config["env_file"] = None
+
 
 # ---------------------------------------------------------------------------
 # Splunk search result fixtures

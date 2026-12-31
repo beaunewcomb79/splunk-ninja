@@ -13,6 +13,7 @@ Start with::
 from __future__ import annotations
 
 import logging
+import re
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -45,13 +46,20 @@ logger = logging.getLogger("ninja.main")
 # Application lifespan (startup / shutdown)
 # ------------------------------------------------------------------
 
-class _HealthLogFilter(logging.Filter):
-    """Suppress noisy /ui/health and /health access log lines."""
+_TOKEN_IN_URL = re.compile(r"([?&]token=)[^&\s\"]+")
+
+
+class _AccessLogFilter(logging.Filter):
+    """Drop health-check lines and hide the token that event streams carry in their URL."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         msg = record.getMessage()
-        if "/ui/health" in msg or "GET /health" in msg:
+        if "/ui/health" in msg or "/ui/ready" in msg or "GET /health" in msg:
             return False
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _TOKEN_IN_URL.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args
+            )
         return True
 
 
@@ -67,7 +75,7 @@ async def lifespan(app: FastAPI):
     )
 
     # Suppress health-check spam from uvicorn access log
-    logging.getLogger("uvicorn.access").addFilter(_HealthLogFilter())
+    logging.getLogger("uvicorn.access").addFilter(_AccessLogFilter())
 
     # Add HEC logging handler — gateway ops go to Splunk alongside stdout
     hec_handler = HECLoggingHandler(settings.splunk)
@@ -116,6 +124,13 @@ async def lifespan(app: FastAPI):
     app.state.hec = hec
     app.state.settings = settings
 
+    # Readiness checks and hang protection
+    from src.readiness import Readiness
+    from src.watchdog import Watchdog
+    app.state.readiness = Readiness(settings.splunk)
+    watchdog = Watchdog()
+    watchdog.start()
+
     # D-33: Wire HEC writer to session module for dual-write
     from src.ui.session import set_hec_writer
     set_hec_writer(hec)
@@ -161,6 +176,7 @@ async def lifespan(app: FastAPI):
         logger.info("Shutting down — cancelling active workflow session %s", active.session_id)
         await session_manager.cancel_session(active.session_id)
 
+    watchdog.stop()
     logger.info("Shutting down — closing clients")
     await splunk.close()
     await hec.close()

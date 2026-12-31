@@ -225,6 +225,12 @@ async def ui_health() -> dict:
     }
 
 
+@ui_router.get("/ready", dependencies=[Depends(_verify_ui_token)])
+async def ui_ready(request: Request) -> dict:
+    """Report whether builds can run: KV Store, Splunk, log delivery, Claude sign-in."""
+    return await request.app.state.readiness.report()
+
+
 @ui_router.get("/config", dependencies=[Depends(_verify_ui_token)])
 async def ui_config(request: Request) -> dict:
     """Return UI configuration summary (authenticated — GW-02).

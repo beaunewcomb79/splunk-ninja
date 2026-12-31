@@ -57,19 +57,18 @@ async def test_startup_does_not_touch_splunk(project_root, restore_loggers, monk
 
     monkeypatch.setattr(httpx.AsyncClient, "send", _record_request)
     monkeypatch.setattr("subprocess.Popen", _record_command)
-    # Telemetry and the interview warm-up are separate from deployment. The warm-up
-    # would start a real claude process.
+    # Telemetry is separate from deployment.
     monkeypatch.setattr(
         main_module, "HECLoggingHandler", lambda _cfg: MagicMock(level=logging.INFO)
     )
-    warmup = AsyncMock()
-    monkeypatch.setattr("src.ui.interview.run_interview_call", warmup)
+    interview = AsyncMock()
+    monkeypatch.setattr("src.ui.interview.run_interview_call", interview)
 
     app = FastAPI()
     async with main_module.lifespan(app):
         await asyncio.sleep(0.05)  # let background startup tasks run
         assert app.state.session_manager._project_root == str(project_root)
 
-    warmup.assert_awaited_once()
+    interview.assert_not_awaited()  # starting up must not spend tokens
     assert requests == []
     assert commands == []

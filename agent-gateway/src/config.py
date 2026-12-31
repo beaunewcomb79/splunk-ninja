@@ -46,6 +46,7 @@ class GatewayConfig(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="GATEWAY_", env_file=".env", extra="ignore")
 
+    bind: str = Field(default="127.0.0.1", description="Address the gateway listens on")
     port: int = Field(default=8443, description="Port the gateway listens on")
     token: str | None = Field(default=None, description="Bearer token for gateway auth")
     max_concurrent_agents: int = Field(
