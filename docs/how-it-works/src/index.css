@@ -45,15 +45,26 @@
   .text-link { color: var(--am-text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--am-accent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
   .text-link:hover { text-underline-offset: 3px; }
 
-  /* The brand line: full width, noise that goes calm. */
-  .rule { display: block; position: relative; left: 50%; width: 100vw; margin-left: -50vw; height: 84px; }
+  /* The agents. A line runs behind the boxes in the order they work. */
+  .agents { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; }
+  .agents > li { position: relative; display: grid; }
+  .agents > li:not(:last-child)::after { content: ""; position: absolute; left: 100%; top: 64px; width: 22px; height: 2px; background: var(--am-edge); transition: background 250ms; }
+  .agents > li[data-done="true"]::after { background: var(--am-accent); }
+  .agents button { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 14px 18px; border-radius: var(--am-r-lg); background: var(--am-well); text-align: center; cursor: pointer; transition: background 200ms, box-shadow 200ms; }
+  .agents button svg { transition: transform 260ms cubic-bezier(.2, .8, .3, 1); }
+  .agents button:hover { background: var(--am-surface-lo); }
+  .agents button:hover svg, .agents button[aria-pressed="true"] svg { transform: translateY(-4px); }
+  .agents button[aria-pressed="true"] { background: var(--am-surface); box-shadow: 0 0 0 2px var(--am-accent), var(--am-raise); }
+  .agents b { display: block; font-size: 19px; font-weight: 660; font-stretch: 108%; letter-spacing: -.01em; line-height: 1.2; }
+  .agents small { display: block; margin-top: 6px; font-size: 14.5px; line-height: 1.4; color: var(--am-muted); text-wrap: balance; }
 
   /* The map */
-  .map { position: relative; width: 1176px; height: 600px; }
+  .map { position: relative; width: 1176px; height: 618px; }
   .zone { position: absolute; top: 0; bottom: 0; border-radius: var(--am-r-lg); background: var(--am-well); }
   .node { position: absolute; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-radius: var(--am-r); text-align: left; transition: background 250ms, opacity 250ms; }
   .node b { display: block; font-size: 16px; font-weight: 640; line-height: 1.25; }
   .node small { display: block; font-size: 13.5px; line-height: 1.35; color: var(--am-muted); }
+  .node small[data-doing="true"] { color: var(--am-accent); }
   .node img { width: 32px; height: 32px; object-fit: contain; flex: none; }
   .node[data-on="true"] { background: var(--am-surface); }
   .node[data-on="false"] { opacity: .62; }
@@ -63,7 +74,7 @@
 
   /* Stations on a line: used for the request, the agents and the lesson. */
   .stations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  .stations button { position: relative; width: 100%; padding: 0 12px 0 0; min-height: 76px; text-align: left; cursor: pointer; font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--am-muted); display: flex; flex-direction: column; justify-content: flex-start; gap: 16px; }
+  .stations button { position: relative; width: 100%; scroll-margin: 90px; padding: 0 12px 0 0; min-height: 76px; text-align: left; cursor: pointer; font-weight: 600; font-size: 15px; line-height: 1.3; color: var(--am-muted); display: flex; flex-direction: column; justify-content: flex-start; gap: 16px; }
   .stations button::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: var(--am-edge); opacity: .55; }
   .stations li:last-child button::before { right: 0; }
   .stations i { position: relative; width: 16px; height: 16px; border-radius: 50%; background: var(--am-bg); border: 2px solid var(--am-edge); flex: none; transition: background 250ms, border-color 250ms; }
@@ -76,9 +87,15 @@
   .rows > li { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.9fr); gap: 20px 72px; padding-block: 40px; border-top: 1px solid var(--am-line); }
   .rows { border-bottom: 1px solid var(--am-line); }
 
+  @media (max-width: 1000px) {
+    .agents { grid-template-columns: 1fr; gap: 10px; }
+    .agents > li:not(:last-child)::after { left: 52px; top: 100%; width: 2px; height: 10px; }
+    .agents button { flex-direction: row; gap: 18px; padding: 12px 18px 12px 14px; text-align: left; }
+    .agents button svg { width: 76px; height: 76px; }
+    .agents small { margin-top: 3px; text-wrap: pretty; }
+  }
   @media (max-width: 760px) {
     .wrap { padding-inline: 20px; }
-    .rule { height: 64px; }
     .rows > li { grid-template-columns: 1fr; padding-block: 30px; }
     .stations { grid-auto-flow: row; grid-template-columns: 1fr; }
     .stations button { flex-direction: row; align-items: center; min-height: 46px; width: 100%; }

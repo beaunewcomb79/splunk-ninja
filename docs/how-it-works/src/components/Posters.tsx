@@ -1,7 +1,7 @@
 import { asset } from './asset'
 import { AGENTS, LESSONS } from '../data/agents'
 import { ArchitectureMap } from './ArchitectureMap'
-import { Glyph } from './Glyph'
+import { AgentArt } from './AgentArt'
 import { CostRing } from './CostRing'
 import { STOPS } from './Learning'
 import { LessonLine } from './LessonLine'
@@ -40,7 +40,7 @@ export function AgentsStill() {
       <ol className="mt-12 grid grid-cols-5 gap-6">
         {AGENTS.map((a, i) => (
           <li key={a.name}>
-            <div className="flex h-10 items-center gap-3"><Glyph name={a.icon} size={34} /><b className="text-[21px] font-[660]">{a.name}</b></div>
+            <div className="grid justify-items-start gap-3"><AgentArt name={a.name} size={92} /><b className="text-[21px] font-[660]">{a.name}</b></div>
             <div className="relative my-5 h-[2px] bg-accent">
               <span className="absolute -top-[6px] left-0 h-[14px] w-[14px] rounded-full bg-accent" />
               {i < 4 && <span className="absolute -right-6 h-[2px] w-6 bg-accent" />}

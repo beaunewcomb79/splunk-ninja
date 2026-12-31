@@ -1,15 +1,13 @@
 import { asset } from './components/asset'
-import { Architecture } from './components/Architecture'
+import { Agents } from './components/Agents'
 import { Cost } from './components/Cost'
 import { Learning } from './components/Learning'
-import { Line } from './components/Line'
-import { Pipeline } from './components/Pipeline'
 import { AgentsStill, ArchitectureStill } from './components/Posters'
 import { Stack } from './components/Stack'
 
 const SITE = 'https://www.autometa.tech'
 const REPO = 'https://github.com/beaunewcomb79/splunk-ninja'
-const LINKS = [['Architecture', '#architecture'], ['Cost', '#cost'], ['Agents', '#agents'], ['Learning', '#learning'], ['Built with', '#stack']]
+const LINKS = [['Agents', '#agents'], ['Diagram', '#architecture'], ['Cost', '#cost'], ['Learning', '#learning'], ['Built with', '#stack'], ['Code', REPO]]
 
 export function App() {
   const still = new URLSearchParams(location.search).get('still')
@@ -27,23 +25,15 @@ export function App() {
         </div>
       </nav>
       <main>
-        <header className="pt-16 max-[760px]:pt-10">
+        <header className="pt-12 max-[760px]:pt-9">
           <div className="wrap relative">
-            <div className="max-w-[820px]">
-              <h1 className="t-1">How Splunk Ninja<br />builds a dashboard</h1>
-              <p className="lede mt-7">You say what you want to see. A small team of AI agents finds the data, writes the searches, checks the work and puts the dashboard in Splunk. Here is every stop on the way.</p>
-              <div className="mt-9 flex flex-wrap items-center gap-x-8 gap-y-5">
-                <a href="#architecture" className="am-btn am-btn-primary am-btn-lg">Follow a request</a>
-                <a href={REPO} className="text-link">See the code</a>
-              </div>
-            </div>
-            <img src={asset('shots/ninja.webp')} alt="The Splunk Ninja, holding a throwing star and a laptop showing charts" width="626" height="900" className="absolute right-8 bottom-[-46px] h-[430px] w-auto max-[1100px]:hidden" />
+            <h1 className="max-w-[13em] text-[clamp(36px,4.4vw,60px)] leading-[1.03]">Five agents build your Splunk dashboard</h1>
+            <p className="lede mt-5 min-[1000px]:max-w-[40em]">You say what you want to see. They find the data, write the searches, check the work and hand you a dashboard. Pick one to see its part.</p>
+            <img src={asset('shots/ninja.webp')} alt="The Splunk Ninja, holding a throwing star and a laptop showing charts" width="626" height="900" className="absolute right-8 bottom-[-22px] h-[250px] w-auto max-[1100px]:hidden" />
           </div>
-          <div className="mt-11"><Line seed={6} /></div>
         </header>
-        <Architecture />
+        <Agents />
         <Cost />
-        <Pipeline />
         <Learning />
         <Stack />
         <section className="wrap pt-32 max-[760px]:pt-24" aria-labelledby="closing">
