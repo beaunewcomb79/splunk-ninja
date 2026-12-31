@@ -33,6 +33,8 @@ from claude_agent_sdk import (
 from fastapi import HTTPException
 from pydantic import BaseModel, model_validator
 
+from src.pipeline.models import INTERVIEW, sdk_env
+
 logger = logging.getLogger("ninja.ui.interview")
 
 
@@ -116,7 +118,7 @@ class InterviewResponse(BaseModel):
 
 # ── Interview call ────────────────────────────────────────────────────────────
 
-INTERVIEW_MODEL = "claude-haiku-4-5-20251001"
+INTERVIEW_MODEL = INTERVIEW.model
 
 
 def _parse_response_json(raw_text: str) -> InterviewResponse:
@@ -178,17 +180,14 @@ async def run_interview_call(body: InterviewRequest) -> InterviewResponse:
         stderr_lines.append(line)
         logger.warning("interview subprocess stderr: %s", line)
 
-    import shutil
-    system_cli = shutil.which("claude")
-
     options = ClaudeAgentOptions(
-        cli_path=system_cli or None,
         system_prompt=INTERVIEW_SYSTEM_PROMPT,
         model=INTERVIEW_MODEL,
         allowed_tools=[],
         max_turns=1,
         permission_mode="bypassPermissions",
-        env={"ANTHROPIC_API_KEY": ""},
+        effort=INTERVIEW.effort,
+        env=sdk_env(),
         stderr=_capture_stderr,
     )
 

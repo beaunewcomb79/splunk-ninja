@@ -1,0 +1,211 @@
+diff --git a/.claude/agents/dashboard-builder.md b/.claude/agents/dashboard-builder.md
+index ac0726b..2653240 100644
+--- a/.claude/agents/dashboard-builder.md
++++ b/.claude/agents/dashboard-builder.md
+@@ -128,7 +128,7 @@ SPL: `| stats count` (no sparkline) or `| timechart span=5m count` (with sparkli
+     "stackMode": "none"
+ }
+ ```
+-Options: `seriesColors`, `legendDisplay` (right/bottom/top/left/off), `xAxisTitleVisibility/yAxisTitleVisibility` (show/hide), `stackMode` (none/stacked/stacked100), `xAxisTitleText/yAxisTitleText`, `showDataLabels` (all/minmax/off)
++Options: `seriesColors`, `legendDisplay` (right/bottom/top/left/off), `xAxisTitleVisibility/yAxisTitleVisibility` (show/hide), `stackMode` (none/stacked/stacked100), `xAxisTitleText/yAxisTitleText`, `dataValuesDisplay` (all/minmax/off)
+ 
+ **splunk.area** — Same as line plus `areaOpacity` (0 to 1)
+ 
+@@ -1009,6 +1009,8 @@ Before presenting as complete:
+ - [ ] No `viz.tab`, no `encoding` blocks, no custom token handlers
+ - [ ] No `$tok|s$` inside `| where` clauses — use plain `$tok$` in `where`, reserve `|s$` for `search` commands
+ - [ ] Field-name references in `eval`/`where`/`if`/`case` use SINGLE quotes (`'Field With Spaces'`), never double quotes. Inside an eval-expression context, `"X"` is a string literal — `isnull("X")` is always false, `coalesce("X", 0)` returns the literal `"X"` — silently turning row filters into no-ops and breaking numeric coercions. Use single quotes for any field name with spaces, hyphens, or parens. (learned: 2026-05-07)
++- Never put two literal `$` regex anchors in one query: Dashboard Studio token syntax is `$...$`, and the validator reports the text between them as "Suspicious token syntax". Use a lookahead instead: `\.[a-z]+(?!.)` not `\.[a-z]+$`, and `admin(?![^/])` not `admin(/|$)` (learned: 2026-12-31)
++- Never use the Classic option names `useThousandSeparators` or `showDataLabels`: the Studio names are `shouldUseThousandSeparators` (single value) and `dataValuesDisplay` (charts) (learned: 2026-12-31)
+ - [ ] Numeric coercion of CSV/lookup fields uses `coalesce(tonumber('X'), 0)` — NOT `tonumber(coalesce('X', 0))`. The latter returns null when the cell is an empty string (`coalesce("", 0)` = `""` because empty is non-null; `tonumber("")` = null), letting nulls leak into downstream `seriesByName` references that then display 0 or "no data"
+ - [ ] No literal quotes wrapping `|s$` tokens — `|s$` already adds quotes. Write `field=$tok|s$` NOT `field="$tok|s$"`. Wrapped quotes produce `field=""value""` (double-double quotes) which silently returns zero results, breaking dashboards out-of-the-box
+ - [ ] No `|s$` on tokens from DSL-driven dropdowns (those using the `context.value` `>primary | seriesByName(...) | renameSeries("value")` pipeline) — DSL dropdowns deliver pre-quoted values, so `|s$` produces `field=""foo""` (same silent zero-result failure). Use plain `$tok$` for these. `|s$` is only safe for tokens from `input.text`, static dropdown `items`, or drilldown `setToken`.
+diff --git a/.claude/agents/dashboard-optimizer.md b/.claude/agents/dashboard-optimizer.md
+index 0f1bcc7..c7256b2 100644
+--- a/.claude/agents/dashboard-optimizer.md
++++ b/.claude/agents/dashboard-optimizer.md
+@@ -189,7 +189,7 @@ sparklineDisplay: "below"
+ showSparklineAreaGraph: true
+ trendDisplay: "percent"
+ numberPrecision: 0
+-useThousandSeparators: true
++shouldUseThousandSeparators: true
+ underLabel: "<context>" (≤3 words)
+ ```
+ 
+@@ -198,7 +198,7 @@ underLabel: "<context>" (≤3 words)
+ sparklineDisplay: "off"
+ trendDisplay: "off"
+ numberPrecision: 0
+-useThousandSeparators: true
++shouldUseThousandSeparators: true
+ underLabel: "<context>" (≤3 words)
+ ```
+ 
+@@ -219,7 +219,7 @@ legendDisplay: "off"
+ nullValueDisplay: "zero" (or "gaps" for sampled metrics)
+ yAxisTitleText: "<metric name>"
+ xAxisTitleVisibility: "hide"
+-showDataLabels: "off"
++dataValuesDisplay: "off"
+ ```
+ 
+ #### Multi-Series Time Chart
+@@ -228,7 +228,7 @@ legendDisplay: "right" (2-5 series) / "bottom" (6+)
+ legendMode: "standard"
+ nullValueDisplay: "zero"
+ stackMode: "auto"
+-showDataLabels: "off"
++dataValuesDisplay: "off"
+ yAxisTitleText: "<metric>"
+ xAxisTitleVisibility: "hide"
+ ```
+@@ -236,7 +236,7 @@ xAxisTitleVisibility: "hide"
+ #### Ranking / Comparison Chart
+ ```
+ legendDisplay: "off"
+-showDataLabels: "all"
++dataValuesDisplay: "all"
+ stackMode: "auto"
+ xAxisTitleVisibility: "hide"
+ yAxisTitleText: "<metric>"
+@@ -296,7 +296,7 @@ yAxisTitleVisibility: "show"
+ | Milliseconds | 0-1 | "ms" | "after" |
+ | Rate | 1 | "req/s" | "after" |
+ 
+-Always set `useThousandSeparators: true` for values that could exceed 999.
++Always set `shouldUseThousandSeparators: true` for values that could exceed 999.
+ 
+ ### Anti-Patterns to Auto-Fix
+ 
+diff --git a/references/dashboard-studio-schema.md b/references/dashboard-studio-schema.md
+index 5787931..ee6d674 100644
+--- a/references/dashboard-studio-schema.md
++++ b/references/dashboard-studio-schema.md
+@@ -329,7 +329,7 @@ Key options:
+ - `xAxisTitleVisibility` / `yAxisTitleVisibility` — `"show"` or `"hide"`
+ - `stackMode` — `"none"`, `"stacked"`, `"stacked100"`
+ - `xAxisTitleText` / `yAxisTitleText` — Custom axis labels
+-- `showDataLabels` — `"all"`, `"minmax"`, `"off"`
++- `dataValuesDisplay` — `"all"`, `"minmax"`, `"off"`
+ 
+ ### splunk.area
+ 
+diff --git a/references/viz-options-guide.md b/references/viz-options-guide.md
+index cd54735..ac9583a 100644
+--- a/references/viz-options-guide.md
++++ b/references/viz-options-guide.md
+@@ -109,7 +109,7 @@ sparklineDisplay: "below"            ← show trend history
+ showSparklineAreaGraph: true         ← fill gives visual weight
+ trendDisplay: "percent"              ← percent change is more intuitive than absolute
+ numberPrecision: 0                   ← integers for counts; 1-2 for ratios
+-useThousandSeparators: true          ← always for large numbers
++shouldUseThousandSeparators: true          ← always for large numbers
+ underLabel: "<context>"              ← describe what the number represents
+ ```
+ 
+@@ -127,7 +127,7 @@ underLabel: "<context>"              ← describe what the number represents
+ sparklineDisplay: "off"              ← timechart often shows 0 for last bucket; no sparkline
+ trendDisplay: "off"                  ← trend on sparse events is misleading
+ numberPrecision: 0                   ← always integer
+-useThousandSeparators: true
++shouldUseThousandSeparators: true
+ underLabel: "Total <metric> in window"   ← clarify it's cumulative, not current
+ ```
+ 
+@@ -162,7 +162,7 @@ legendDisplay: "off"                 ← single series needs no legend
+ nullValueDisplay: "zero"             ← for counts; use "gaps" for sampled metrics
+ yAxisTitleText: "<metric name>"      ← always label the Y axis
+ xAxisTitleVisibility: "hide"         ← time is self-evident on x-axis
+-showDataLabels: "off"                ← data labels clutter time series
++dataValuesDisplay: "off"                ← data labels clutter time series
+ stackMode: "none"
+ ```
+ 
+@@ -187,7 +187,7 @@ legendDisplay: "right"               ← right legend for 3-8 series
+ legendMode: "standard"
+ nullValueDisplay: "zero"             ← or "gaps" per null handling rule above
+ stackMode: "none"                    ← for line charts (stacking obscures individual trends)
+-showDataLabels: "off"
++dataValuesDisplay: "off"
+ yAxisTitleText: "<metric>"
+ xAxisTitleVisibility: "hide"
+ ```
+@@ -214,7 +214,7 @@ xAxisTitleVisibility: "hide"
+ 
+ ```
+ legendDisplay: "off"                 ← single metric needs no legend
+-showDataLabels: "all"                ← exact values matter when comparing bars
++dataValuesDisplay: "all"                ← exact values matter when comparing bars
+ stackMode: "none"
+ xAxisTitleVisibility: "hide"         ← field name from query is obvious
+ yAxisTitleText: "<metric>"           ← label the value axis
+@@ -240,7 +240,7 @@ expose `columnWidth` directly as a simple option — accept the default.
+ ```
+ stackMode: "stacked100"              ← PREFERRED for proportional view; shows % of total
+ legendDisplay: "right"
+-showDataLabels: "off"                ← too noisy on stacked charts
++dataValuesDisplay: "off"                ← too noisy on stacked charts
+ ```
+ 
+ **When to use `stacked` vs `stacked100`:**
+@@ -327,7 +327,7 @@ yAxisTitleText: "<y metric name>"    ← REQUIRED
+ xAxisTitleVisibility: "show"
+ yAxisTitleVisibility: "show"
+ legendDisplay: "off"                 ← if no color grouping; "right" if split by field
+-showDataLabels: "off"                ← almost always too noisy on scatter
++dataValuesDisplay: "off"                ← almost always too noisy on scatter
+ ```
+ 
+ **Critical rule:** A scatter chart without both axis labels is meaningless. If the Builder
+@@ -420,11 +420,11 @@ Data labels add annotation text to each data point or bar. Rules:
+ 
+ | Situation | Setting | Reason |
+ |-----------|---------|--------|
+-| Time series (line, area) | `showDataLabels: "off"` | Too noisy; trend is visible from shape |
+-| Bar/column ranking chart | `showDataLabels: "all"` | Exact values matter for comparison |
+-| Stacked 100% chart | `showDataLabels: "off"` | Percentages shown in legend or tooltip |
+-| Stacked absolute chart (< 5 series) | `showDataLabels: "off"` | Labels overlap in stacked bars |
+-| Highlighting only the extreme values | `showDataLabels: "minmax"` | Draws attention to peaks/troughs |
++| Time series (line, area) | `dataValuesDisplay: "off"` | Too noisy; trend is visible from shape |
++| Bar/column ranking chart | `dataValuesDisplay: "all"` | Exact values matter for comparison |
++| Stacked 100% chart | `dataValuesDisplay: "off"` | Percentages shown in legend or tooltip |
++| Stacked absolute chart (< 5 series) | `dataValuesDisplay: "off"` | Labels overlap in stacked bars |
++| Highlighting only the extreme values | `dataValuesDisplay: "minmax"` | Draws attention to peaks/troughs |
+ | Single-value KPI | N/A — singlevalue shows value as headline | |
+ 
+ ---
+@@ -460,7 +460,7 @@ For `splunk.singlevalue` panels:
+ | Rate (req/s) | 1 | "req/s" | "after" |
+ | Score / ratio | 2 | (context-specific) | "after" |
+ 
+-Always set `useThousandSeparators: true` for any value that could exceed 999.
++Always set `shouldUseThousandSeparators: true` for any value that could exceed 999.
+ 
+ ---
+ 
+@@ -537,7 +537,7 @@ These represent known mistakes. Fix these automatically without prompting the us
+ | `splunk.table` with `count: 10` | Increase to `count: 20` |
+ | `splunk.table` with no `tableFormat` header styling | Add `tableFormat` with dark header |
+ | Any gauge type with no `context` range config | Flag as CRITICAL — gauge is unreadable without ranges |
+-| `useThousandSeparators` absent on singlevalue with large counts | Set `useThousandSeparators: true` |
++| `shouldUseThousandSeparators` absent on singlevalue with large counts | Set `shouldUseThousandSeparators: true` |
+ | `numberPrecision` absent on singlevalue | Infer from value type and set explicitly |
+ | Area chart with `areaOpacity` not set | Set `areaOpacity: 0.3` |
+ | Time series with `xAxisTitleVisibility: "show"` | Set to `"hide"` — time is self-evident |
+@@ -550,12 +550,12 @@ Quick reference for common Splunk operational monitoring panel types:
+ 
+ | Panel title pattern | Recommended viz type | Key options |
+ |---|---|---|
+-| "X Count" / "Total X" | `splunk.singlevalue` | `numberPrecision: 0`, `useThousandSeparators: true` |
++| "X Count" / "Total X" | `splunk.singlevalue` | `numberPrecision: 0`, `shouldUseThousandSeparators: true` |
+ | "X Over Time" / "X Trend" | `splunk.line` or `splunk.area` | `nullValueDisplay`, `legendDisplay` |
+ | "X by Y" (time-based) | `splunk.area` or `splunk.column` | `stackMode`, `legendDisplay: "right"` |
+-| "Top X by Y" (ranking) | `splunk.bar` (horizontal) | `showDataLabels: "all"`, `legendDisplay: "off"` |
++| "Top X by Y" (ranking) | `splunk.bar` (horizontal) | `dataValuesDisplay: "all"`, `legendDisplay: "off"` |
+ | "X Rate" / "X %" | `splunk.singlevalue` | `unit: "%"`, `numberPrecision: 1` |
+-| "X Distribution" | `splunk.column` | `showDataLabels: "off"`, log scale if wide range |
++| "X Distribution" | `splunk.column` | `dataValuesDisplay: "off"`, log scale if wide range |
+ | "X vs Y" (correlation) | `splunk.scatter` | Both axis labels required |
+ | "X Details" / "X List" | `splunk.table` | `drilldown: "row"`, column formats |
+ | "X Health" / "X Status" | `splunk.singlevalue` | Threshold ranges required |

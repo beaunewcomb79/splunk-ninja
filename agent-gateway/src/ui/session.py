@@ -41,6 +41,7 @@ from claude_agent_sdk import (
 )
 
 from src.config import get_settings
+from src.pipeline.models import sdk_env
 
 if TYPE_CHECKING:
     from src.splunk.hec import HECWriter
@@ -122,51 +123,6 @@ def _hec_write_message(session: SessionInfo, message_type: str, payload: dict) -
             logger.debug("HEC message write failed for %s -- continuing", message_type)
 
     asyncio.create_task(_send())
-
-
-# ── Apple Claude Code env refresh ─────────────────────────────────────────────
-
-def _fresh_apple_env() -> dict[str, str]:
-    """Return env overrides so SDK-spawned claude uses the active Apple proxy port.
-
-    The gateway process may outlive the Claude Code session that launched it.
-    When that happens, the inherited APPLE_CLAUDE_CODE_PORT points to a dead
-    proxy, causing ConnectionRefused. This function discovers the live port.
-    """
-    import os
-    import subprocess
-
-    port = os.environ.get("APPLE_CLAUDE_CODE_PORT", "")
-    if not port:
-        return {}
-
-    # Check if our inherited port is still alive
-    try:
-        result = subprocess.run(
-            ["lsof", "-iTCP:" + port, "-sTCP:LISTEN", "-P", "-t"],
-            capture_output=True, text=True, timeout=3,
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            return {}  # Current port is live, no override needed
-    except Exception:
-        pass
-
-    # Port is dead — find the active apple-claude-code listener
-    try:
-        result = subprocess.run(
-            ["lsof", "-c", "apple-cla", "-iTCP", "-sTCP:LISTEN", "-P", "-Fn"],
-            capture_output=True, text=True, timeout=3,
-        )
-        for line in result.stdout.splitlines():
-            if line.startswith("n") and "localhost:" in line:
-                live_port = line.rsplit(":", 1)[-1]
-                if live_port.isdigit():
-                    logger.info("Refreshing APPLE_CLAUDE_CODE_PORT: %s → %s", port, live_port)
-                    return {"APPLE_CLAUDE_CODE_PORT": live_port}
-    except Exception:
-        pass
-
-    return {}
 
 
 # ── Constants ────────────────────────────────────────────────────────────────
@@ -1170,20 +1126,14 @@ async def _run_agent_task(session: SessionInfo, project_root: str) -> None:
     can_use_tool_cb = _make_can_use_tool(session)
     hooks = _make_hooks(session)
 
-    import shutil
-    system_cli = shutil.which("claude")
-
-    sdk_env = _fresh_apple_env()
-
     options = ClaudeAgentOptions(
-        cli_path=system_cli or None,
         system_prompt=system_prompt if system_prompt else None,
         setting_sources=["project"],
         permission_mode="bypassPermissions",
         cwd=project_root,
         can_use_tool=can_use_tool_cb,
         hooks=hooks,
-        env=sdk_env,
+        env=sdk_env(),
     )
 
     try:
