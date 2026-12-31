@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import type { BuildRecord } from '@/lib/splunk'
-import { useGatewayStore } from '@/stores/gatewayStore'
+import { getBuildRecords, type BuildRecord } from '@/lib/splunk'
 
 interface UsageStats {
   totalBuilds: number
@@ -40,7 +39,6 @@ function formatTokens(n: number): string {
 }
 
 export function UsageView() {
-  const { gatewayUrl, authToken, status: gwStatus } = useGatewayStore()
   const [stats, setStats] = useState<UsageStats>({
     totalBuilds: 0,
     totalInputTokens: 0,
@@ -50,15 +48,12 @@ export function UsageView() {
     modelBreakdown: {},
   })
 
+  // Read from KV Store so totals show without a gateway connection. Deleted
+  // builds are included because their tokens were still spent.
   useEffect(() => {
-    if (!gatewayUrl || gwStatus !== 'connected') return
-    fetch(`${gatewayUrl}/ui/builds`, {
-      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-    })
-      .then((res) => res.ok ? res.json() : [])
-      .then((builds: BuildRecord[]) => setStats(computeUsageStats(builds)))
-      .catch(() => {})
-  }, [gatewayUrl, authToken, gwStatus])
+    void getBuildRecords({ includeDeleted: true })
+      .then((builds) => setStats(computeUsageStats(builds)))
+  }, [])
 
   const models = Object.entries(stats.modelBreakdown).sort((a, b) => b[1].cost - a[1].cost)
 

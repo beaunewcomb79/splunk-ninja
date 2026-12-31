@@ -32,12 +32,13 @@ SPLUNK_REST = "https://localhost:8089"
 KV_COLLECTION = "ninja_gateway_connections"
 LOG_PREFIX = "ninja_ml_alert"
 
-# Module-to-endpoint mapping
+# Module-to-endpoint mapping. Routes are defined in agent-gateway/src/main.py;
+# agent-gateway/tests/test_alert_action_routes.py checks that they match.
 MODULE_ENDPOINTS = {
     "auto": "/hooks/auto",
     "drift": "/hooks/drift",
-    "data_quality": "/hooks/data_quality",
-    "ml_lifecycle": "/hooks/ml_lifecycle",
+    "data_quality": "/hooks/quality",
+    "ml_lifecycle": "/hooks/retrain",
     "es": "/hooks/es",
     "feedback": "/hooks/feedback",
 }
