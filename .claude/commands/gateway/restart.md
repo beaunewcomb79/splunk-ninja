@@ -1,47 +1,14 @@
 ---
-description: "Restart the AI gateway (stop + start, preserves mode): $ARGUMENTS"
+description: "Restart the AI gateway (keeps its mode: PM2 or Docker)"
 ---
 
-# gateway:restart — Restart the AI Gateway
-
-Stops the running gateway and starts it again in the same mode (local or Docker).
-If neither is running, starts in local mode by default.
-
-## Parse Arguments
-
-- **--mode** (optional): Force a specific mode: `local` or `docker`
-- All other args are passed through to the start command
-
-## Execution
-
-### Step 1: Detect current mode
+# gateway:restart: Restart the AI Gateway
 
 ```bash
-UVICORN_PID=$(pgrep -f "uvicorn src.main:app" 2>/dev/null)
-DOCKER_RUNNING=$(docker compose -f agent-gateway/docker-compose.yml ps --status running -q 2>/dev/null)
+pm2 describe splunk-ninja-gateway >/dev/null 2>&1 && echo pm2
+docker compose -f agent-gateway/docker-compose.yml ps --status running -q 2>/dev/null
 ```
 
-Determine mode:
-- If `--mode` specified, use that
-- If uvicorn PID found → `local`
-- If Docker container found → `docker`
-- If neither → default to `local`
-
-### Step 2: Stop
-
-Run `/gateway:stop` logic (kill process or docker compose down).
-
-### Step 3: Start
-
-Based on determined mode:
-- `local` → run `/gateway:start:local` logic
-- `docker` → run `/gateway:start:docker` logic
-
-### Step 4: Report
-
-```
-Gateway restarted (local mode):
-  URL:    http://127.0.0.1:8443
-  PID:    <new pid>
-  HEC:    enabled
-```
+- PM2 knows the gateway: follow `/gateway:dev:restart`.
+- Only a Docker container runs: `docker compose -f agent-gateway/docker-compose.yml restart`.
+- Neither: follow `/gateway:dev:start`.

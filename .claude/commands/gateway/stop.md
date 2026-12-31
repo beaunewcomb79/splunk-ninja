@@ -1,50 +1,15 @@
 ---
-description: "Stop the AI gateway (detects Docker or local mode automatically)"
+description: "Stop the AI gateway (PM2 or Docker)"
 ---
 
-# gateway:stop — Stop the AI Gateway
-
-Detects how the gateway is running (Docker or local uvicorn) and stops it.
-
-## Execution
-
-### Step 1: Detect running mode
-
-Check both:
+# gateway:stop: Stop the AI Gateway
 
 ```bash
-# Check for local uvicorn process
-UVICORN_PID=$(pgrep -f "uvicorn src.main:app" 2>/dev/null)
-
-# Check for Docker container
-DOCKER_RUNNING=$(docker compose -f agent-gateway/docker-compose.yml ps --status running -q 2>/dev/null)
+pm2 stop splunk-ninja-gateway 2>/dev/null
+docker compose -f agent-gateway/docker-compose.yml down 2>/dev/null
+curl -s --max-time 2 http://127.0.0.1:8443/ui/health >/dev/null && echo "WARNING: still reachable" || echo "Confirmed stopped"
 ```
 
-### Step 2: Stop based on mode
+Always name the PM2 app. Never use `pkill -f uvicorn`: other projects on this machine run uvicorn too.
 
-**If local uvicorn is running:**
-```bash
-kill $UVICORN_PID
-echo "Gateway stopped (local mode, PID $UVICORN_PID)"
-```
-
-**If Docker container is running:**
-```bash
-docker compose -f agent-gateway/docker-compose.yml down 2>&1
-echo "Gateway stopped (Docker mode)"
-```
-
-**If both are running** (shouldn't happen):
-Stop both and warn the user.
-
-**If neither is running:**
-```
-Gateway is not running.
-```
-
-### Step 3: Verify
-
-```bash
-sleep 1
-curl -s --max-time 2 http://127.0.0.1:8443/health 2>&1 && echo "WARNING: still reachable" || echo "Confirmed stopped"
-```
+`pm2 stop` lasts until the next `pm2 restart` or sign-in. To keep it off, run `pm2 save` after stopping.

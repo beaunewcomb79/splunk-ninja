@@ -1,54 +1,33 @@
 ---
-description: "Check AI gateway health and show registered modules (dev mode)"
+description: "Check AI gateway health, readiness and recent builds (PM2)"
 ---
 
-# gateway:status:dev — Gateway Status (Dev Mode)
+# gateway:dev:status: Gateway Status
 
-Checks the locally-running uvicorn gateway for health, registered modules, and active sessions.
-
-## Execution
-
-### Step 1: Check if running
+### Step 1: The service
 
 ```bash
-UVICORN_PID=$(pgrep -f "uvicorn src.main:app" 2>/dev/null)
+pm2 describe splunk-ninja-gateway | grep -E "status|restarts|uptime|script path"
+curl -s --max-time 5 http://127.0.0.1:8443/ui/health
 ```
 
-If no PID found:
-```
-Gateway is not running (dev mode).
-Use /gateway:start:dev to start it.
-```
+### Step 2: Readiness
 
-### Step 2: Health check
+The token stays inside the command; never print it.
 
 ```bash
-curl -s http://127.0.0.1:8443/health
+curl -s --max-time 20 -H "Authorization: Bearer $(grep ^GATEWAY_TOKEN= agent-gateway/.env | cut -d= -f2- | tr -d "'\"")" \
+  http://127.0.0.1:8443/ui/ready | python3 -m json.tool
 ```
 
-### Step 3: Get status details
+`ready: false` means builds are blocked. Report the message and the fix of every check that is not `ok`.
+
+### Step 3: Recent builds and errors
 
 ```bash
-curl -s http://127.0.0.1:8443/status
-curl -s http://127.0.0.1:8443/modules
+curl -s -H "Authorization: Bearer $(grep ^GATEWAY_TOKEN= agent-gateway/.env | cut -d= -f2- | tr -d "'\"")" \
+  "http://127.0.0.1:8443/ui/runs?limit=5" | python3 -m json.tool
+pm2 logs splunk-ninja-gateway --err --lines 20 --nostream
 ```
 
-### Step 4: Report
-
-```
-Gateway (dev mode):
-  PID:       <pid>
-  URL:       http://127.0.0.1:8443
-  Status:    healthy
-  Uptime:    <from process start time>
-
-Modules:
-  • drift         — Monitor Splunk reports for statistical drift
-  • data_quality  — Monitor structural health of data streams
-  • ml_lifecycle  — Train, version, deploy ML models
-  • es            — ML-powered threat scoring and enrichment
-  • feedback      — Cross-module correlation and automated responses
-
-Active tasks: <count>
-Recent tasks: <last 5 with status>
-```
+Report: service state, restarts, each readiness check, and the outcome of the last builds.
