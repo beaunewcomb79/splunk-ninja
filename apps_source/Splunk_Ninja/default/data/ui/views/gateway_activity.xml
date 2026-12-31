@@ -1,0 +1,669 @@
+<dashboard version="2" theme="dark">
+    <label>Gateway Activity</label>
+    <description>How dashboard builds are going: outcomes, time, cost, searches and problems.</description>
+    <definition><![CDATA[
+{
+    "title": "Gateway Activity",
+    "description": "How dashboard builds are going: outcomes, time, cost, searches and problems.",
+    "dataSources": {
+        "ds_runs": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=ninja sourcetype=ninja:run | dedup run_id | eval outcome=case(outcome=\"success\", \"Success\", outcome=\"success_with_warnings\", \"With warnings\", outcome=\"not_saved\", \"Not saved\", outcome=\"failed\", \"Failed\", outcome=\"cancelled\", \"Cancelled\", outcome=\"interrupted\", \"Interrupted\", true(), outcome) | eval good=if(outcome=\"Success\" OR outcome=\"With warnings\", 1, 0), stages_failed=mvjoin('stages_failed{}', \", \") | table _time run_id user command title view_name outcome good reason stages_failed duration_ms cost_usd cache_read_tokens total_input_tokens"
+            },
+            "name": "Builds"
+        },
+        "ds_successRate": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_runs",
+                "query": "| where outcome!=\"Cancelled\" | stats avg(good) as rate | where isnotnull(rate) | eval rate=round(rate*100, 1)"
+            },
+            "name": "Success rate"
+        },
+        "ds_buildCount": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_runs",
+                "query": "| stats count"
+            },
+            "name": "Build count"
+        },
+        "ds_medianTime": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_runs",
+                "query": "| where good=1 | stats median(duration_ms) as ms | where isnotnull(ms) | eval minutes=round(ms/60000, 1) | fields minutes"
+            },
+            "name": "Median build time"
+        },
+        "ds_totalCost": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_runs",
+                "query": "| stats sum(cost_usd) as cost | where isnotnull(cost) | eval cost=round(cost, 2)"
+            },
+            "name": "Total cost"
+        },
+        "ds_cacheRate": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_runs",
+                "query": "| stats sum(cache_read_tokens) as cached, sum(total_input_tokens) as input | where input>0 | eval rate=round(cached/input*100, 1) | fields rate"
+            },
+            "name": "Cache hit rate"
+        },
+        "ds_outcomes": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_runs",
+                "query": "| timechart bins=30 count by outcome"
+            },
+            "name": "Builds over time by outcome"
+        },
+        "ds_recent": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_runs",
+                "query": "| sort 25 - _time | eval Finished=strftime(_time, \"%Y-%m-%d %H:%M\"), Minutes=round(duration_ms/60000, 1), Cost=round(cost_usd, 2), Cached=round(cache_read_tokens/total_input_tokens*100, 0) | foreach title view_name reason [ eval <<FIELD>>=nullif('<<FIELD>>', \"null\") ] | table Finished user title outcome reason stages_failed Minutes Cost Cached view_name | rename user as \"User\", title as \"Build\", outcome as \"Outcome\", reason as \"Reason\", stages_failed as \"Failed stages\", Minutes as \"Time (min)\", Cost as \"Cost (USD)\", Cached as \"Cached input (%)\", view_name as \"Dashboard\""
+            },
+            "name": "Recent builds"
+        },
+        "ds_stages": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=ninja sourcetype=ninja:stage | dedup event_id | eval label=coalesce(label, stage), rules=mvjoin(mvdedup('validator_rules{}'), \"|\") | table _time run_id stage label status model duration_ms cost_usd cache_read_tokens total_input_tokens rules"
+            },
+            "name": "Stages"
+        },
+        "ds_stageTime": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_stages",
+                "query": "| where status=\"complete\" | stats median(duration_ms) as ms by stage label | eval place=case(stage=\"builder\", 1, stage=\"command\", 1, stage=\"optimizer\", 2, stage=\"tuner\", 3, stage=\"theme\", 4, stage=\"validate\", 5, stage=\"save\", 6, true(), 7) | sort place | eval Minutes=round(ms/60000, 2) | table label Minutes"
+            },
+            "name": "Median time by stage"
+        },
+        "ds_stageCost": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_stages",
+                "query": "| where isnum(cost_usd) AND cost_usd>0 | stats sum(cost_usd) as cost, dc(run_id) as builds by stage label | eval place=case(stage=\"builder\", 1, stage=\"command\", 1, stage=\"optimizer\", 2, stage=\"tuner\", 3, stage=\"theme\", 4, stage=\"validate\", 5, stage=\"save\", 6, true(), 7) | sort place | eval USD=round(cost/builds, 3) | table label USD"
+            },
+            "name": "Average cost by stage"
+        },
+        "ds_models": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_stages",
+                "query": "| where isnotnull(model) AND model!=\"null\" AND model!=\"\" | stats count as stages, median(duration_ms) as ms, sum(cost_usd) as cost, sum(cache_read_tokens) as cached, sum(total_input_tokens) as input by model | sort - cost | eval minutes=round(ms/60000, 1), each=round(cost/stages, 3), cost=round(cost, 2), rate=round(cached/input*100, 0) | table model stages minutes each cost rate | rename model as \"Model\", stages as \"Stages run\", minutes as \"Median time (min)\", each as \"Cost per stage (USD)\", cost as \"Total cost (USD)\", rate as \"Cached input (%)\""
+            },
+            "name": "Time and cost by model"
+        },
+        "ds_cacheTrend": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_stages",
+                "query": "| timechart bins=30 sum(cache_read_tokens) as cached, sum(total_input_tokens) as input | eval \"Cached input\"=round(cached/input*100, 1) | fields _time \"Cached input\""
+            },
+            "name": "Cache hit rate over time"
+        },
+        "ds_rules": {
+            "type": "ds.chain",
+            "options": {
+                "extend": "ds_stages",
+                "query": "| where isnotnull(rules) AND rules!=\"\" | eval rule=split(rules, \"|\") | mvexpand rule | stats count as Stages by rule | sort 10 - Stages"
+            },
+            "name": "Validation failures"
+        },
+        "ds_slowSearches": {
+            "type": "ds.search",
+            "options": {
+                "query": "index=ninja sourcetype=ninja:tool search=* | where isnum(search_run_ms) | dedup event_id | stats max(search_run_ms) as ms, count as times, latest(rows) as rows by stage search | sort 15 - ms | eval seconds=round(ms/1000, 1), search=if(len(search)>300, substr(search, 1, 300).\"...\", search), rows=nullif(rows, \"null\") | table seconds times rows stage search | rename seconds as \"Slowest (s)\", times as \"Times run\", rows as \"Rows\", stage as \"Stage\", search as \"Search\""
+            },
+            "name": "Slowest searches"
+        },
+        "ds_delivery": {
+            "type": "ds.search",
+            "options": {
+                "query": "(index=ninja sourcetype=ninja:gateway:log logger=ninja.delivery) OR (index=_internal sourcetype=splunkd component=HttpInputDataHandler log_level=ERROR \"*ninja*\") | dedup event_id keepempty=true | eval source=if(index=\"_internal\", \"Splunk\", \"Gateway\") | eval problem=if(index=\"_internal\", \"HEC refused events: \".status_message.if(isnotnull(parsing_err) AND parsing_err!=\"\", \" (\".parsing_err.\")\", \"\"), message) | stats max(_time) as last, count as times, sum(held) as held, sum(dropped) as lost by source problem | sort 20 - last | eval last=strftime(last, \"%Y-%m-%d %H:%M\") | table last source problem times held lost | rename last as \"Last seen\", source as \"Reported by\", problem as \"Problem\", times as \"Times\", held as \"Kept on disk\", lost as \"Lost\""
+            },
+            "name": "Log delivery problems"
+        }
+    },
+    "visualizations": {
+        "viz_successRate": {
+            "type": "splunk.singlevalue",
+            "title": "Success rate",
+            "dataSources": {
+                "primary": "ds_successRate"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "majorColor": "> majorValue | rangeValue(majorColorEditorConfig)",
+                "majorFontSize": 40,
+                "numberPrecision": 1,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "Cancelled builds not counted",
+                "unit": "%",
+                "unitPosition": "after"
+            },
+            "context": {
+                "majorColorEditorConfig": [
+                    {
+                        "to": 70,
+                        "value": "#D4614F"
+                    },
+                    {
+                        "from": 70,
+                        "to": 90,
+                        "value": "#E8A840"
+                    },
+                    {
+                        "from": 90,
+                        "value": "#60C498"
+                    }
+                ]
+            }
+        },
+        "viz_buildCount": {
+            "type": "splunk.singlevalue",
+            "title": "Builds",
+            "dataSources": {
+                "primary": "ds_buildCount"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "majorColor": "#E8EEF2",
+                "majorFontSize": 40,
+                "numberPrecision": 0,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "Every outcome"
+            }
+        },
+        "viz_medianTime": {
+            "type": "splunk.singlevalue",
+            "title": "Median build time",
+            "dataSources": {
+                "primary": "ds_medianTime"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "majorColor": "#E8EEF2",
+                "majorFontSize": 40,
+                "numberPrecision": 1,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "Successful builds",
+                "unit": "min",
+                "unitPosition": "after"
+            }
+        },
+        "viz_totalCost": {
+            "type": "splunk.singlevalue",
+            "title": "Claude cost",
+            "dataSources": {
+                "primary": "ds_totalCost"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "majorColor": "#E8EEF2",
+                "majorFontSize": 40,
+                "numberPrecision": 2,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "All builds, USD",
+                "unit": "$",
+                "unitPosition": "before"
+            }
+        },
+        "viz_cacheRate": {
+            "type": "splunk.singlevalue",
+            "title": "Cache hit rate",
+            "dataSources": {
+                "primary": "ds_cacheRate"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "majorColor": "#E8EEF2",
+                "majorFontSize": 40,
+                "numberPrecision": 1,
+                "sparklineDisplay": "off",
+                "trendDisplay": "off",
+                "underLabel": "Share of input tokens read from cache",
+                "unit": "%",
+                "unitPosition": "after"
+            }
+        },
+        "viz_outcomes": {
+            "type": "splunk.column",
+            "title": "Builds over time by outcome",
+            "dataSources": {
+                "primary": "ds_outcomes"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "stackMode": "stacked",
+                "legendDisplay": "right",
+                "seriesColorsByField": {
+                    "Success": "#3DA97C",
+                    "With warnings": "#8ED9B7",
+                    "Not saved": "#D4891A",
+                    "Failed": "#D4614F",
+                    "Interrupted": "#8A9BA8",
+                    "Cancelled": "#5A6875"
+                },
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "Builds"
+            }
+        },
+        "viz_stageTime": {
+            "type": "splunk.bar",
+            "title": "Median time by stage",
+            "dataSources": {
+                "primary": "ds_stageTime"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "seriesColors": [
+                    "#62929E"
+                ],
+                "legendDisplay": "off",
+                "dataValuesDisplay": "all",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "Minutes"
+            }
+        },
+        "viz_stageCost": {
+            "type": "splunk.bar",
+            "title": "Average cost per build by stage",
+            "dataSources": {
+                "primary": "ds_stageCost"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "seriesColors": [
+                    "#62929E"
+                ],
+                "legendDisplay": "off",
+                "dataValuesDisplay": "all",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "USD"
+            }
+        },
+        "viz_models": {
+            "type": "splunk.table",
+            "title": "Time and cost by model",
+            "dataSources": {
+                "primary": "ds_models"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "count": 10,
+                "showRowNumbers": false,
+                "tableFormat": {
+                    "headerBackgroundColor": "#272E34",
+                    "headerColor": "#E8EEF2",
+                    "rowBackgroundColors": [
+                        [
+                            "#1E2428"
+                        ],
+                        [
+                            "#22292E"
+                        ]
+                    ],
+                    "rowColors": [
+                        [
+                            "#C9D3DA"
+                        ]
+                    ]
+                }
+            }
+        },
+        "viz_cacheTrend": {
+            "type": "splunk.line",
+            "title": "Cache hit rate over time",
+            "dataSources": {
+                "primary": "ds_cacheTrend"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "seriesColors": [
+                    "#62929E"
+                ],
+                "legendDisplay": "off",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "% of input tokens",
+                "yAxisMin": 0,
+                "yAxisMax": 100,
+                "nullValueDisplay": "connect"
+            }
+        },
+        "viz_slowSearches": {
+            "type": "splunk.table",
+            "title": "Slowest searches run by agents",
+            "dataSources": {
+                "primary": "ds_slowSearches"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "count": 8,
+                "showRowNumbers": false,
+                "tableFormat": {
+                    "headerBackgroundColor": "#272E34",
+                    "headerColor": "#E8EEF2",
+                    "rowBackgroundColors": [
+                        [
+                            "#1E2428"
+                        ],
+                        [
+                            "#22292E"
+                        ]
+                    ],
+                    "rowColors": [
+                        [
+                            "#C9D3DA"
+                        ]
+                    ]
+                }
+            }
+        },
+        "viz_rules": {
+            "type": "splunk.bar",
+            "title": "Most common validation failures",
+            "dataSources": {
+                "primary": "ds_rules"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "seriesColors": [
+                    "#62929E"
+                ],
+                "legendDisplay": "off",
+                "dataValuesDisplay": "all",
+                "xAxisTitleVisibility": "hide",
+                "yAxisTitleText": "Stages affected"
+            }
+        },
+        "viz_recent": {
+            "type": "splunk.table",
+            "title": "Recent builds",
+            "dataSources": {
+                "primary": "ds_recent"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "count": 10,
+                "showRowNumbers": false,
+                "tableFormat": {
+                    "headerBackgroundColor": "#272E34",
+                    "headerColor": "#E8EEF2",
+                    "rowBackgroundColors": [
+                        [
+                            "#1E2428"
+                        ],
+                        [
+                            "#22292E"
+                        ]
+                    ],
+                    "rowColors": [
+                        [
+                            "#C9D3DA"
+                        ]
+                    ]
+                },
+                "columnFormat": {
+                    "Outcome": {
+                        "rowColors": "> table | seriesByName(\"Outcome\") | matchValue(outcomeColors)"
+                    }
+                }
+            },
+            "context": {
+                "outcomeColors": [
+                    {
+                        "match": "Success",
+                        "value": "#3DA97C"
+                    },
+                    {
+                        "match": "With warnings",
+                        "value": "#8ED9B7"
+                    },
+                    {
+                        "match": "Not saved",
+                        "value": "#D4891A"
+                    },
+                    {
+                        "match": "Failed",
+                        "value": "#D4614F"
+                    },
+                    {
+                        "match": "Interrupted",
+                        "value": "#8A9BA8"
+                    },
+                    {
+                        "match": "Cancelled",
+                        "value": "#8A9BA8"
+                    }
+                ]
+            }
+        },
+        "viz_delivery": {
+            "type": "splunk.table",
+            "title": "Log delivery problems",
+            "dataSources": {
+                "primary": "ds_delivery"
+            },
+            "options": {
+                "backgroundColor": "#1E2428",
+                "count": 8,
+                "showRowNumbers": false,
+                "tableFormat": {
+                    "headerBackgroundColor": "#272E34",
+                    "headerColor": "#E8EEF2",
+                    "rowBackgroundColors": [
+                        [
+                            "#1E2428"
+                        ],
+                        [
+                            "#22292E"
+                        ]
+                    ],
+                    "rowColors": [
+                        [
+                            "#C9D3DA"
+                        ]
+                    ]
+                }
+            }
+        }
+    },
+    "inputs": {
+        "input_globalTime": {
+            "type": "input.timerange",
+            "title": "Time range",
+            "options": {
+                "token": "global_time",
+                "defaultValue": "-7d@d,now"
+            }
+        }
+    },
+    "defaults": {
+        "dataSources": {
+            "ds.search": {
+                "options": {
+                    "queryParameters": {
+                        "earliest": "$global_time.earliest$",
+                        "latest": "$global_time.latest$"
+                    }
+                }
+            }
+        }
+    },
+    "layout": {
+        "tabs": {
+            "items": [
+                {
+                    "layoutId": "layout_main",
+                    "label": "Gateway Activity"
+                }
+            ]
+        },
+        "layoutDefinitions": {
+            "layout_main": {
+                "type": "grid",
+                "options": {
+                    "backgroundColor": "#141A1E"
+                },
+                "structure": [
+                    {
+                        "item": "viz_successRate",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 0,
+                            "w": 240,
+                            "h": 150
+                        }
+                    },
+                    {
+                        "item": "viz_buildCount",
+                        "type": "block",
+                        "position": {
+                            "x": 240,
+                            "y": 0,
+                            "w": 240,
+                            "h": 150
+                        }
+                    },
+                    {
+                        "item": "viz_medianTime",
+                        "type": "block",
+                        "position": {
+                            "x": 480,
+                            "y": 0,
+                            "w": 240,
+                            "h": 150
+                        }
+                    },
+                    {
+                        "item": "viz_totalCost",
+                        "type": "block",
+                        "position": {
+                            "x": 720,
+                            "y": 0,
+                            "w": 240,
+                            "h": 150
+                        }
+                    },
+                    {
+                        "item": "viz_cacheRate",
+                        "type": "block",
+                        "position": {
+                            "x": 960,
+                            "y": 0,
+                            "w": 240,
+                            "h": 150
+                        }
+                    },
+                    {
+                        "item": "viz_outcomes",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 150,
+                            "w": 1200,
+                            "h": 300
+                        }
+                    },
+                    {
+                        "item": "viz_recent",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 450,
+                            "w": 1200,
+                            "h": 400
+                        }
+                    },
+                    {
+                        "item": "viz_stageTime",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 850,
+                            "w": 600,
+                            "h": 300
+                        }
+                    },
+                    {
+                        "item": "viz_stageCost",
+                        "type": "block",
+                        "position": {
+                            "x": 600,
+                            "y": 850,
+                            "w": 600,
+                            "h": 300
+                        }
+                    },
+                    {
+                        "item": "viz_models",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 1150,
+                            "w": 700,
+                            "h": 300
+                        }
+                    },
+                    {
+                        "item": "viz_cacheTrend",
+                        "type": "block",
+                        "position": {
+                            "x": 700,
+                            "y": 1150,
+                            "w": 500,
+                            "h": 300
+                        }
+                    },
+                    {
+                        "item": "viz_slowSearches",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 1450,
+                            "w": 760,
+                            "h": 380
+                        }
+                    },
+                    {
+                        "item": "viz_rules",
+                        "type": "block",
+                        "position": {
+                            "x": 760,
+                            "y": 1450,
+                            "w": 440,
+                            "h": 380
+                        }
+                    },
+                    {
+                        "item": "viz_delivery",
+                        "type": "block",
+                        "position": {
+                            "x": 0,
+                            "y": 1830,
+                            "w": 1200,
+                            "h": 300
+                        }
+                    }
+                ]
+            }
+        },
+        "globalInputs": [
+            "input_globalTime"
+        ]
+    }
+}
+    ]]></definition>
+</dashboard>

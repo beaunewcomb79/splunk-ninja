@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import pathlib
 import shutil
 import ssl
 import subprocess
@@ -135,6 +136,24 @@ def files(tmp_path):
     return sorted((tmp_path / "spool").glob("*.jsonl"))
 
 
+def numbers_on_disk(tmp_path):
+    events = [json.loads(line)["event"] for f in files(tmp_path)
+              for line in f.read_text().splitlines()]
+    return [event["n"] for event in events if "n" in event]
+
+
+class Recorder(list):
+    """A list that calls back after each batch it receives."""
+
+    def __init__(self, callback):
+        super().__init__()
+        self._callback = callback
+
+    def extend(self, items):
+        super().extend(items)
+        self._callback()
+
+
 # -- sending ------------------------------------------------------------------
 
 
@@ -196,7 +215,7 @@ def test_verify_ssl_is_respected(hec, make):
 
 
 @pytest.mark.parametrize("status, code", [(503, 9), (429, None), (500, 8), (403, 4), (401, 2),
-                                          (400, 7), (404, None)])
+                                          (400, 7), (400, None), (404, None)])
 def test_a_passing_problem_is_retried_and_nothing_is_dropped(hec, make, status, code):
     hec.status, hec.code = status, code
     delivery = make(spool_after=60)
@@ -276,6 +295,95 @@ def test_a_refused_event_from_disk_is_isolated_too(hec, make, tmp_path):
     wait_for(lambda: not files(tmp_path))
 
 
+def test_a_file_is_kept_until_its_last_event_is_settled(hec, make, tmp_path):
+    hec.status = 503
+    delivery = make(spool_after=0)
+    for n in range(10):
+        delivery.send("ninja:run", {"n": n, "poison": n == 9})
+    wait_for(lambda: delivery.stats()["spooled"] == 10)
+
+    # Let the first half through, then stop answering in the middle of the split.
+    hec.events = Recorder(lambda: setattr(hec, "status", 503))
+    hec.status = 200
+    wait_for(lambda: hec.numbers() and delivery.stats()["failing"])
+    assert hec.numbers() == [0, 1, 2, 3, 4]
+    assert numbers_on_disk(tmp_path) == [5, 6, 7, 8, 9]
+    delivery.close()
+
+    hec.events, hec.status = list(hec.events), 200
+    second = make()
+    wait_for(lambda: second.stats()["dropped"] == 1)
+    assert hec.numbers() == list(range(9))
+    wait_for(lambda: not files(tmp_path))
+
+
+@pytest.mark.parametrize("every_file", [False, True])
+def test_a_file_that_cannot_be_read_is_sent_later(hec, make, tmp_path, monkeypatch, every_file):
+    hec.status = 503
+    delivery = make(spool_after=0)
+    for n in range(5):
+        delivery.send("ninja:run", {"n": n})
+    wait_for(lambda: delivery.stats()["spooled"] == 5)
+
+    unreadable = files(tmp_path)
+    failed = threading.Event()
+    read_text = pathlib.Path.read_text
+
+    def read(path, *args, **kwargs):
+        if every_file or path in unreadable:
+            failed.set()
+            raise OSError(24, "Too many open files")
+        return read_text(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pathlib.Path, "read_text", read)
+        assert failed.wait(5)
+        hec.status = 200
+        for n in range(5, 50):
+            delivery.send("ninja:run", {"n": n})
+        if every_file:
+            wait_for(lambda: delivery.stats()["spooled"] == 50)
+        else:
+            wait_for(lambda: hec.numbers() == list(range(5, 50)))
+    wait_for(lambda: delivery.stats()["spooled"] == 0)
+    assert sorted(hec.numbers()) == list(range(50))
+    assert delivery.stats()["dropped"] == 0
+
+
+def test_files_deleted_during_an_outage_are_counted_and_delivery_goes_on(hec, make, tmp_path):
+    hec.status = 503
+    delivery = make(spool_after=0)
+    for n in range(5):
+        delivery.send("ninja:run", {"n": n})
+    wait_for(lambda: delivery.stats()["spooled"] == 5)
+    shutil.rmtree(tmp_path / "spool")
+    wait_for(lambda: delivery.stats()["dropped"] == 5)
+
+    for n in range(5, 300):
+        delivery.send("ninja:run", {"n": n})
+    hec.status = 200
+    wait_for(lambda: len(hec.numbers()) == 295)
+    assert hec.numbers() == list(range(5, 300))
+    assert delivery.stats()["dropped"] == 5
+
+
+def test_an_unexpected_spool_error_loses_nothing(hec, make, monkeypatch):
+    hec.status = 503
+    delivery = make(spool_after=0)
+
+    def broken(*_):
+        raise KeyError("bug")
+
+    monkeypatch.setattr(delivery._spool, "add", broken)
+    for n in range(150):
+        delivery.send("ninja:run", {"n": n})
+    wait_for(lambda: delivery.stats()["retried"] >= 3)
+    assert delivery.stats()["queued"] == 150
+    hec.status = 200
+    wait_for(lambda: len(hec.numbers()) == 150)
+    assert hec.numbers() == list(range(150))
+
+
 # -- restarts and limits ------------------------------------------------------
 
 
@@ -315,9 +423,7 @@ def test_close_does_not_wait_for_a_server_that_hangs(hec, make, tmp_path):
     started = time.monotonic()
     delivery.close(timeout=0.1)
     assert time.monotonic() - started < 1
-    stored = [json.loads(line)["event"]["n"] for f in files(tmp_path)
-              for line in f.read_text().splitlines()]
-    assert sorted(stored) == [1, 2]
+    assert sorted(numbers_on_disk(tmp_path)) == [1, 2]
 
 
 def test_a_full_queue_spills_to_disk(hec, make):
@@ -402,9 +508,30 @@ def test_every_event_is_redacted(hec, make):
 @pytest.mark.parametrize("key", [
     "password", "SPLUNK_PASSWORD", "passwd", "token", "hec_token", "gatewayToken", "client_secret",
     "Authorization", "api_key", "apiKey", "x-api-key", "Set-Cookie", "credentials", "session_key",
+    "splunk_pass", "pass", "pwd", "auth", "proxyAuth",
 ])
 def test_secret_keys(key):
     assert redact({"a": [{key: "abc"}]}) == {"a": [{key: "***"}]}
+
+
+@pytest.mark.parametrize("argv, clean", [
+    (["curl", "--password", "hunter2", "-k"], ["curl", "--password", "***", "-k"]),
+    (["x", "--hec-token", "abc"], ["x", "--hec-token", "***"]),
+    (["x", "--max-tokens", "500", "-p"], ["x", "--max-tokens", "500", "-p"]),
+])
+def test_a_secret_after_its_flag_in_an_argument_list(argv, clean):
+    assert redact({"argv": argv}) == {"argv": clean}
+
+
+def test_ordinary_keys_are_kept():
+    event = {"passed": "3", "bypass": "no", "author": "x", "cwd": "/opt", "compass": "n"}
+    assert redact(event) == event
+
+
+def test_counts_grouped_under_a_token_key_are_kept_but_its_text_is_not():
+    usage = {"token_usage": {"input_tokens": 3, "by_model": [{"n": 1}]}, "tokenUsage": {"in": 3}}
+    assert redact(usage) == usage
+    assert redact({"token": {"value": "abc", "ttl": 60}}) == {"token": {"value": "***", "ttl": 60}}
 
 
 def test_token_counts_are_kept():
@@ -430,6 +557,21 @@ def test_token_counts_are_kept():
     ("export NINJA_HEC_TOKEN=abc", "export NINJA_HEC_TOKEN=***"),
     ("SPLUNK_PASS='a b' run", "SPLUNK_PASS=*** run"),
     ("tool --api-key abc run", "tool --api-key *** run"),
+    ("tool --hec-token abc run", "tool --hec-token *** run"),
+    ("tool --password 'a b' run", "tool --password *** run"),
+    (r'password="a\"bcd" x', "password=*** x"),
+    (r'{\"password\": \"a\\\"bcd\", \"n\": 1}', r'{\"password\": ***, \"n\": 1}'),
+    ('password="cut off here', "password=***"),
+    ("password=ab,cd;ef&gh)ij x", "password=*** x"),
+    ("f(password=abc, n=1)", "f(password=***, n=1)"),
+    ("password=abc,user=bob;n=1", "password=***,user=bob;n=1"),
+    ("Pwd=abc;Server=h", "Pwd=***;Server=h"),
+    ("https://admin:p@ss@splunk:8089/x", "https://admin:***@splunk:8089/x"),
+    ("https://admin:p/s@s@splunk:8089/x", "https://admin:***@splunk:8089/x"),
+    ("Cookie: a=b; splunkd_8000=abc", "Cookie: ***"),
+    ('Set-Cookie: a="b c"; d=e\nHost: h', "Set-Cookie: ***\nHost: h"),
+    ("curl -H 'Cookie: a=b; c=d' https://h", "curl -H 'Cookie: ***' https://h"),
+    ('{"Cookie": "a=b; c=d", "n": 1}', '{"Cookie": ***, "n": 1}'),
 ])
 def test_secrets_inside_text(text, clean):
     assert redact(text) == clean
@@ -439,6 +581,8 @@ def test_secrets_inside_text(text, clean):
     "index=_internal sourcetype=splunkd earliest=-24h@h | stats count by component",
     "2026-12-31 09:28:49 INFO https://splunk:8089/services/search/jobs",
     "| timechart span=1h count(eval(status>=500)) as errors by host",
+    "| eval pass=if(status<400, 1, 0)",
+    "https://splunk:8089/servicesNS/me@example.com/search",
 ])
 def test_ordinary_text_is_untouched(text):
     assert redact(text) == text
@@ -456,8 +600,10 @@ def test_known_secrets_are_hidden_in_every_form(monkeypatch):
 
 def test_redaction_is_fast_on_hostile_input():
     started = time.perf_counter()
-    for piece in ("a-", "a:", "token ", "-u ", "x@", "password"):
+    for piece in ("a-", "a:", "token ", "-u ", "x@", "password", 'password="', "password=a,",
+                  "://a:", "://a:b/@", 'cookie: ="', "\\", "--", ",a", '\\"'):
         redact(piece * 20_000)
+        redact("password=" + piece * 20_000)
     assert time.perf_counter() - started < 2
 
 

@@ -28,34 +28,37 @@
       <table>
         <search>
           <query>| inputlookup ninja_gateway_connections
+| dedup name, gateway_url
+| eval is_default=if(is_default="1" OR is_default="true", "Yes", "No")
+| sort - is_default, name
 | table name, gateway_url, is_default
-| sort - is_default, name</query>
+| rename name as "Connection", gateway_url as "Gateway URL", is_default as "Default"</query>
           <earliest>$time_range.earliest$</earliest>
           <latest>$time_range.latest$</latest>
         </search>
         <option name="drilldown">none</option>
         <option name="count">10</option>
-        <format type="color" field="is_default">
-          <colorPalette type="map">{"true":#65a637,"false":#999999}</colorPalette>
+        <format type="color" field="Default">
+          <colorPalette type="map">{"Yes":#65a637,"No":#999999}</colorPalette>
         </format>
       </table>
     </panel>
     <panel>
-      <title>Active Monitors</title>
+      <title>Monitors</title>
       <table>
         <search>
-          <query>| rest /servicesNS/nobody/splunk_ninja/saved/searches splunk_server=local
+          <query>| rest /servicesNS/nobody/Splunk_Ninja/saved/searches splunk_server=local
 | search action.ninja_ml_gateway=1
 | eval status=if(disabled=0, "Active", "Disabled")
 | table title, action.ninja_ml_gateway.param.module, cron_schedule, status
-| rename title as "Search Name", action.ninja_ml_gateway.param.module as "Module", cron_schedule as "Schedule"
-| sort status, "Search Name"</query>
+| sort status, title
+| rename title as "Search Name", action.ninja_ml_gateway.param.module as "Module", cron_schedule as "Schedule", status as "Status"</query>
           <earliest>$time_range.earliest$</earliest>
           <latest>$time_range.latest$</latest>
         </search>
         <option name="drilldown">none</option>
         <option name="count">20</option>
-        <format type="color" field="status">
+        <format type="color" field="Status">
           <colorPalette type="map">{"Active":#65a637,"Disabled":#999999}</colorPalette>
         </format>
       </table>
@@ -67,7 +70,7 @@
       <title>Findings by Severity</title>
       <chart>
         <search>
-          <query>index=ml_analytics sourcetype=ninja:*:finding module=$module_filter$
+          <query>index=ninja sourcetype=ninja:*:finding module=$module_filter$
 | timechart span=1h count by severity</query>
           <earliest>$time_range.earliest$</earliest>
           <latest>$time_range.latest$</latest>
@@ -83,7 +86,7 @@
       <title>Findings by Module</title>
       <chart>
         <search>
-          <query>index=ml_analytics sourcetype=ninja:*:finding module=$module_filter$
+          <query>index=ninja sourcetype=ninja:*:finding module=$module_filter$
 | timechart span=1h count by module</query>
           <earliest>$time_range.earliest$</earliest>
           <latest>$time_range.latest$</latest>
@@ -101,10 +104,9 @@
       <title>Recent Findings</title>
       <table>
         <search>
-          <query>index=ml_analytics sourcetype=ninja:*:finding module=$module_filter$
-| table _time, module, severity, type, field, summary, recommendation, status
-| sort - _time
-| head 50</query>
+          <query>index=ninja sourcetype=ninja:*:finding module=$module_filter$
+| head 50
+| table _time, module, severity, finding_type, field, description, recommendation</query>
           <earliest>$time_range.earliest$</earliest>
           <latest>$time_range.latest$</latest>
         </search>
@@ -124,16 +126,19 @@
       <table>
         <search>
           <query>index=_internal sourcetype=splunkd component=sendmodalert action="ninja_ml_gateway"
-| table _time, sid, app, status, message
-| sort - _time
-| head 25</query>
+| head 25
+| rex field=event_message "STDERR -\s+\S+ \S+ (?&lt;script_level&gt;[A-Z]+) \["
+| rex field=event_message "exit code=(?&lt;exit_code&gt;\d+)"
+| eval level=coalesce(script_level, log_level)
+| eval status=case(exit_code="0", "success", isnotnull(exit_code) OR level="ERROR", "error", match(level, "^WARN"), "warning", true(), "info")
+| table _time, status, event_message</query>
           <earliest>$time_range.earliest$</earliest>
           <latest>$time_range.latest$</latest>
         </search>
         <option name="drilldown">none</option>
         <option name="count">10</option>
         <format type="color" field="status">
-          <colorPalette type="map">{"success":#65a637,"error":#d93f3c}</colorPalette>
+          <colorPalette type="map">{"success":#65a637,"warning":#f7bc38,"error":#d93f3c}</colorPalette>
         </format>
       </table>
     </panel>

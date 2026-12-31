@@ -37,9 +37,9 @@ from src.splunk.redact import redact, register_secret
 _HEC_PATH = "/services/collector/event"
 _NO_TOKEN = "No HEC token is configured, so events are not sent to Splunk."
 
-# HTTP 400 answers that blame the token's setup (wrong index, missing channel),
-# not an event. They can be fixed in Splunk, so the events are worth keeping.
-_SETUP_CODES = {7, 10, 11}
+# The HEC codes that blame an event. Any other HTTP 400 is about the token's setup
+# or comes from something in front of HEC, so the events are worth keeping.
+_BAD_EVENT_CODES = (5, 6, 12, 13, 15)
 
 # Splunk extracts JSON fields only from about the first 10,000 characters of an
 # event, so values longer than this go last, where they hide nothing else.
@@ -48,9 +48,9 @@ _LONG_VALUE = 1000
 
 @dataclass
 class _Batch:
-    seq: int  # number of its first event; also names its file
+    seq: int  # number of its first event
     lines: list[str]
-    stored: bool = False  # True when a spool file holds these lines
+    file: int | None = None  # the spool file that holds these lines
 
 
 class _Spool:
@@ -97,6 +97,8 @@ class _Spool:
                 file.write(data)
         except OSError:
             # Leave no half-written line behind; the caller still has the events.
+            # The next try gets a file of its own, in case this one is the problem.
+            self._tail = None
             if path.exists():
                 os.truncate(path, size)
             raise
@@ -118,18 +120,42 @@ class _Spool:
                 dropped += count
         return dropped
 
-    def oldest(self) -> _Batch | None:
-        while self._files:
-            seq = min(self._files)
+    def oldest(self) -> tuple[_Batch | None, int]:
+        """The oldest readable batch, and how many events were found to be gone."""
+        gone = 0
+        for seq in sorted(self._files):
             try:
-                lines = self._path(seq).read_text(encoding="ascii", errors="replace").splitlines()
+                text = self._path(seq).read_text(encoding="ascii", errors="replace")
+            except FileNotFoundError:
+                text = ""  # someone cleared the folder
             except OSError:
-                self._files.pop(seq)  # tried again at the next start, if it is still there
+                # Perhaps a passing problem, so the file stays for a later try. New
+                # events must not join it, or they would be stuck with it.
+                if seq == self._tail:
+                    self._tail = None
                 continue
+            lines = text.splitlines()
+            gone += max(0, self._files[seq][1] - len(lines))
             if lines:
-                return _Batch(seq, lines, stored=True)
+                self._files[seq] = (len(text), len(lines))
+                return _Batch(seq, lines, file=seq), gone
             self.remove(seq)
-        return None
+        return None, gone
+
+    def shrink(self, seq: int, lines: list[str]) -> None:
+        """Keep only ``lines`` of a file, or no file when none are left."""
+        if not lines:
+            self.remove(seq)
+        elif len(lines) < self._files[seq][1]:
+            data = "".join(line + "\n" for line in lines).encode()
+            path = self._path(seq)
+            new = path.with_suffix(".tmp")
+            # Swapped in one step, so a crash leaves the old file or the new one.
+            # If the disk fails, the old one stays and some events are sent twice.
+            with contextlib.suppress(OSError):
+                new.write_bytes(data)
+                new.replace(path)
+                self._files[seq] = (len(data), len(lines))
 
     def remove(self, seq: int) -> None:
         self._files.pop(seq, None)
@@ -241,7 +267,7 @@ class EventDelivery:
         all since the gateway started.
         """
         with self._cond:
-            in_hand = sum(len(b.lines) for b in self._hand if not b.stored)
+            in_hand = sum(len(b.lines) for b in self._hand if b.file is None)
             return {
                 "queued": len(self._queue) + in_hand,
                 "sent": self._sent,
@@ -296,11 +322,20 @@ class EventDelivery:
                 continue
             if self._hand:
                 return self._hand[0]
-            if not self._closing and (stored := self._spool.oldest()):
-                self._hand.append(stored)
-                return stored
+            if not self._closing:
+                stored, gone = self._spool.oldest()
+                if gone:
+                    self._lose(gone, "files in the spool folder were deleted")
+                if stored:
+                    self._hand.append(stored)
+                    return stored
             if not self._queue:
-                self._cond.wait_for(lambda: self._closing or self._queue)
+                unread = self._spool.events
+                if unread:
+                    self._complain(f"cannot read {unread} event(s) in the spool folder yet")
+                self._cond.wait_for(
+                    lambda: self._closing or self._queue, self._backoff_max if unread else None
+                )
                 continue
             self._cond.wait_for(
                 lambda: self._closing or len(self._queue) >= self._batch_max,
@@ -342,7 +377,7 @@ class EventDelivery:
         except (ValueError, KeyError, TypeError):
             code = None
         detail = f"Splunk answered HTTP {status}" + ("" if code is None else f", HEC code {code}")
-        if status == 413 or (status == 400 and code not in _SETUP_CODES):
+        if status == 413 or (status == 400 and code in _BAD_EVENT_CODES):
             return "rejected", detail
         return "retry", detail
 
@@ -371,8 +406,6 @@ class EventDelivery:
         self._last_error = None
 
         self._hand.popleft()
-        if batch.stored:
-            self._spool.remove(batch.seq)
         if verdict == "ok":
             self._sent += len(batch.lines)
             self._report()
@@ -381,38 +414,37 @@ class EventDelivery:
         else:
             # Halve until the refused event stands alone.
             middle = len(batch.lines) // 2
-            self._hand.appendleft(_Batch(batch.seq + middle, batch.lines[middle:]))
-            self._hand.appendleft(_Batch(batch.seq, batch.lines[:middle]))
+            self._hand.appendleft(_Batch(batch.seq + middle, batch.lines[middle:], batch.file))
+            self._hand.appendleft(_Batch(batch.seq, batch.lines[:middle], batch.file))
+        if batch.file is not None:
+            unsettled = [line for b in self._hand if b.file == batch.file for line in b.lines]
+            self._spool.shrink(batch.file, unsettled)
 
     # -- moving events to disk -----------------------------------------------
 
     def _to_disk(self) -> None:
-        """Move everything in memory to the spool, or keep it when the disk fails."""
+        """Move everything in memory to the spool, or keep it when that fails."""
         try:
-            while self._hand:
-                if not self._hand[0].stored:
+            while self._hand or self._queue:
+                if not self._hand:
+                    self._hand.append(self._take())
+                if self._hand[0].file is None:
                     self._store(self._hand[0])
-                self._hand.popleft()
-            while self._queue:
-                batch = self._take()
-                try:
-                    self._store(batch)
-                except OSError:
-                    self._hand.append(batch)
-                    raise
-        except OSError as exc:
-            self._complain(f"cannot write to the spool folder: {exc}")
+                self._hand.popleft()  # only now: a failure above must not lose it
+        except Exception as exc:
+            self._complain(f"cannot write to the spool folder: {type(exc).__name__}: {exc}")
 
     def _spill(self) -> None:
         """Make room in a full queue. Runs in the caller's thread, so one small write."""
         batch = self._take()
         try:
             self._store(batch)
-        except OSError as exc:
-            self._lose(len(batch.lines), f"the queue is full and the disk failed: {exc}")
+        except Exception as exc:
+            why = f"{type(exc).__name__}: {exc}"
+            self._lose(len(batch.lines), f"the queue is full and the disk failed: {why}")
 
     def _store(self, batch: _Batch) -> None:
-        in_use = next((b.seq for b in self._hand if b.stored), None)
+        in_use = next((b.file for b in self._hand if b.file is not None), None)
         dropped = self._spool.add(batch.seq, batch.lines, in_use)
         self._held += len(batch.lines)
         if dropped:
