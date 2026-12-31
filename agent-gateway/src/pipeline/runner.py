@@ -612,7 +612,7 @@ class PipelineRun(SessionEvents):
             with contextlib.suppress(OSError, ValueError):
                 counts = dashboards.describe(dashboards.load(self._path()))
                 self._milestone("written", "Dashboard written",
-                                detail=f"{counts['panels']} panels, {counts['data_sources']} data sources")
+                                detail=f"{_count(counts['panels'], 'panel')}, {_count(counts['data_sources'], 'data source')}")
 
     async def ask_user(self, question_id: str, questions: list[dict[str, Any]]) -> dict[str, str] | None:
         if self.cancelled:
@@ -746,6 +746,10 @@ def next_stage(log: RunLog) -> str | None:
         if stage["state"] != "skipped" and stage["key"] not in done:
             return stage["key"]
     return None
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
 def _response_text(response: Any) -> str:

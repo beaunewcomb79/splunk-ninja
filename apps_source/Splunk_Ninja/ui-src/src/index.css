@@ -154,17 +154,28 @@
   box-sizing: border-box !important;
 }
 #ninja-root a { color: inherit; text-decoration: none; }
-/* Splunk's page styles headings and paragraphs with plain element rules, in the
+/* Splunk's page styles plain elements (headings, lists, header, code), in the
    colors of the user's light or dark theme. Such rules beat everything in a CSS
-   layer, which is where Tailwind lives. Give the decision back to our layers. */
-#ninja-root :is(h1, h2, h3, h4, h5, h6, p) {
+   layer, which is where Tailwind lives. Give the decision back to our layers.
+   Backgrounds and borders are left out: the glass classes are not in a layer. */
+#ninja-root :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, dt, dd, header, footer, section, article, pre, code) {
   color: revert-layer;
+  display: revert-layer;
+  float: revert-layer;
+  width: revert-layer;
+  height: revert-layer;
+  padding: revert-layer;
   font-family: revert-layer;
   font-size: revert-layer;
   font-weight: revert-layer;
   letter-spacing: revert-layer;
   line-height: revert-layer;
   margin: revert-layer;
+}
+#ninja-root :is(pre, code) {
+  background: revert-layer;
+  border: revert-layer;
+  white-space: revert-layer;
 }
 #ninja-root button { font-family: inherit !important; font-size: inherit !important; }
 /* Reset Splunk's form element overrides — use !important only where Splunk fights,

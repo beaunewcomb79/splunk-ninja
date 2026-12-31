@@ -27,7 +27,7 @@ function CompleteWindow({ followed: { runId, run } }: { followed: FollowedRun })
   const facts = [
     formatElapsed(runElapsedMs(run, 0)),
     formatCost(runCost(run)),
-    run.artifact!.panels == null ? null : `${run.artifact!.panels} panels`,
+    run.artifact!.panels == null ? null : `${run.artifact!.panels} ${run.artifact!.panels === 1 ? "panel" : "panels"}`,
   ].filter(Boolean)
 
   const close = () => patchRun(runId, { completeDismissed: true })
