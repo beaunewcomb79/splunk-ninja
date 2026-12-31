@@ -1,10 +1,13 @@
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { DashboardCompleteModal } from '@/components/dashboard/DashboardCompleteModal'
 import { GatewayBanner } from '@/components/health/GatewayBanner'
+import { ReadinessBanner } from '@/components/health/ReadinessBanner'
+import { RunningNotice } from '@/components/run/RunningNotice'
 import { useGatewayStore } from '@/stores/gatewayStore'
 
 export function AppShell() {
-  const status = useGatewayStore((s) => s.status)
+  const usable = useGatewayStore((s) => s.status !== 'error' && !s.tokenRefused)
 
   return (
     <div className="relative bg-app-gradient">
@@ -12,9 +15,11 @@ export function AppShell() {
       <main
         className="transition-all duration-200 ease-in-out ml-[56px] p-[24px]"
       >
-        {status === 'error' && <GatewayBanner />}
+        {usable ? <ReadinessBanner /> : <GatewayBanner />}
+        <RunningNotice />
         <Outlet />
       </main>
+      <DashboardCompleteModal />
     </div>
   )
 }

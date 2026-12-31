@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { ArrowUpDown, ArrowUp, ArrowDown, ChevronRight, ChevronDown, RefreshCw, Wrench, Hammer, Eye, Rocket, Trash2, Camera, Aperture, GitFork, FileCode, Check } from 'lucide-react'
+import { copyText } from '@/lib/clipboard'
 import { capturePlaywright, captureSelfie } from '@/lib/screenshots'
 import { forkBuildDirect, fetchDashboardSource } from '@/lib/splunk'
 import { groupBuildsByIdentity, buildIdentityKey, computeDisplayLabels } from '@/lib/versions'
@@ -49,6 +50,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const bumpBuildListVersion = useWorkflowStore((s) => s.bumpBuildListVersion)
   const [builds, setBuilds] = useState<BuildRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedBuild, setSelectedBuild] = useState<BuildRecord | null>(null)
   const [popupInitialAction, setPopupInitialAction] = useState<'update' | 'fix' | null>(null)
   const [deletingHash, setDeletingHash] = useState<string | null>(null)
@@ -58,40 +60,12 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
   const [copied, setCopied] = useState<{ hash: string; kind: 'xml' | 'json' } | null>(null)
   const [copyMenuFor, setCopyMenuFor] = useState<string | null>(null)
 
-  // navigator.clipboard requires a secure context (HTTPS) which Splunk Web
-  // often isn't. Fall back to the legacy execCommand('copy') trick via a
-  // hidden textarea — works on plain HTTP.
-  function copyToClipboard(text: string): boolean {
-    try {
-      if (navigator.clipboard?.writeText) {
-        // Fire-and-forget; promise rejection is treated as a fall-through.
-        navigator.clipboard.writeText(text).catch(() => execCopy(text))
-        return true
-      }
-    } catch { /* fall through */ }
-    return execCopy(text)
-  }
-
-  function execCopy(text: string): boolean {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.setAttribute('readonly', '')
-    ta.style.cssText = 'position:fixed; top:0; left:0; opacity:0; pointer-events:none;'
-    document.body.appendChild(ta)
-    ta.select()
-    let ok = false
-    try { ok = document.execCommand('copy') } catch { ok = false }
-    ta.remove()
-    return ok
-  }
-
   async function handleCopySource(build: BuildRecord, kind: 'xml' | 'json') {
     if (!build.hash_id) return
     try {
       const src = await fetchDashboardSource(build)
       const text = kind === 'xml' ? src.xml : src.json
-      const ok = copyToClipboard(text)
-      if (!ok) throw new Error('clipboard write blocked by browser')
+      if (!(await copyText(text))) throw new Error('clipboard write blocked by browser')
       setCopied({ hash: build.hash_id, kind })
       setTimeout(() => setCopied((c) => (c?.hash === build.hash_id && c.kind === kind ? null : c)), 1200)
     } catch (err) {
@@ -189,10 +163,12 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
     setLoading(true)
     getBuildRecords()
       .then((data) => {
-        setBuilds(Array.isArray(data) ? data : [])
+        setBuilds(data)
+        setLoadError(null)
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         setBuilds([])
+        setLoadError(err instanceof Error ? err.message : String(err))
       })
       .finally(() => {
         setLoading(false)
@@ -394,6 +370,8 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
       {/* Table or empty state */}
       {loading ? (
         <p className="text-[13px] text-muted-foreground">Loading builds...</p>
+      ) : loadError ? (
+        <p role="alert" className="text-[14px] text-red-300">The builds could not be loaded. {loadError}</p>
       ) : filteredBuilds.length === 0 ? (
         <p className="text-[14px] text-muted-foreground">
           {builds.length === 0
@@ -547,7 +525,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                           className={[
                             'p-[4px] rounded transition-colors',
                             forkingHash === build.hash_id
-                              ? 'text-accent animate-pulse'
+                              ? 'text-accent opacity-60'
                               : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
                           ].join(' ')}
                         >
@@ -601,7 +579,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                             className={[
                               'p-[4px] rounded transition-colors',
                               shotInFlight?.hash === build.hash_id && shotInFlight.method === 'playwright'
-                                ? 'text-accent animate-pulse'
+                                ? 'text-accent opacity-60'
                                 : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
                             ].join(' ')}
                           >
@@ -615,7 +593,7 @@ export function BuildsSection({ onAction, onDirectRun }: BuildsSectionProps) {
                             className={[
                               'p-[4px] rounded transition-colors',
                               shotInFlight?.hash === build.hash_id && shotInFlight.method === 'selfie'
-                                ? 'text-accent animate-pulse'
+                                ? 'text-accent opacity-60'
                                 : 'text-muted-foreground hover:text-foreground hover:bg-white/[0.08]',
                             ].join(' ')}
                           >

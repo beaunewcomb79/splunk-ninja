@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { RunButton } from '@/components/run/RunButton'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -143,7 +143,7 @@ export function ThemeForm({ command, onBack, onRun }: SmartFormProps) {
               </SelectTrigger>
               <SelectContent className="glass-panel border-border">
                 {themeList.map((t) => (
-                  <SelectItem key={t.name} value={t.name}>
+                  <SelectItem key={t.id} value={t.id}>
                     <span className="inline-flex items-center gap-[4px]">
                       {t.name}
                       {[0, 1, 2].map((i) =>
@@ -188,19 +188,9 @@ export function ThemeForm({ command, onBack, onRun }: SmartFormProps) {
       </div>
 
       {/* CTA */}
-      <Button
-        type="button"
-        onClick={handleRun}
-        disabled={isDisabled}
-        className={[
-          'bg-primary text-primary-foreground hover:bg-primary/80',
-          'text-[14px] font-semibold',
-          'focus-visible:ring-1 focus-visible:ring-ring',
-          'disabled:opacity-50 disabled:cursor-not-allowed',
-        ].join(' ')}
-      >
+      <RunButton onClick={handleRun} disabled={isDisabled}>
         Apply Theme
-      </Button>
+      </RunButton>
     </div>
   )
 }

@@ -23,9 +23,13 @@ export interface GatewayState {
   latencyMs: number | null
   lastChecked: Date | null
   errorMessage: string | null
+  /** The gateway answers but does not accept the token. /ui/health needs none, so `status` cannot tell. */
+  tokenRefused: boolean
   setConfig: (url: string, token: string) => void
   hydrateFromKV: (url: string, token: string) => void
   setStatus: (status: ConnectionStatus, latencyMs?: number, error?: string) => void
+  /** Record how the gateway took `token`. An answer about an older token says nothing. */
+  noteToken: (token: string, refused: boolean) => void
 }
 
 export const useGatewayStore = create<GatewayState>((set) => ({
@@ -36,8 +40,9 @@ export const useGatewayStore = create<GatewayState>((set) => ({
   latencyMs: null,
   lastChecked: null,
   errorMessage: null,
-  setConfig: (gatewayUrl, authToken) => set({ gatewayUrl, authToken }),
-  hydrateFromKV: (gatewayUrl, authToken) => set({ gatewayUrl, authToken, hydrated: true, status: gatewayUrl ? 'connecting' : 'error' }),
+  tokenRefused: false,
+  setConfig: (gatewayUrl, authToken) => set({ gatewayUrl, authToken, tokenRefused: false }),
+  hydrateFromKV: (gatewayUrl, authToken) => set({ gatewayUrl, authToken, tokenRefused: false, hydrated: true, status: gatewayUrl ? 'connecting' : 'error' }),
   setStatus: (status, latencyMs, errorMessage) =>
     set({
       status,
@@ -45,4 +50,6 @@ export const useGatewayStore = create<GatewayState>((set) => ({
       lastChecked: new Date(),
       errorMessage: errorMessage ?? null,
     }),
+  noteToken: (token, tokenRefused) =>
+    set((s) => (s.authToken === token && s.tokenRefused !== tokenRefused ? { tokenRefused } : {})),
 }))

@@ -9,24 +9,28 @@ function formatTime(date: Date): string {
 }
 
 export function HealthDot({ collapsed }: HealthDotProps) {
-  const { status, latencyMs, lastChecked, errorMessage } = useGatewayStore()
+  const { status, latencyMs, lastChecked, errorMessage, tokenRefused } = useGatewayStore()
+  const refused = status === 'connected' && tokenRefused
 
-  const dotColor =
-    status === 'connected'
+  const dotColor = refused
+    ? 'bg-destructive'
+    : status === 'connected'
       ? 'bg-[var(--color-status-connected)]'
       : status === 'connecting'
-        ? 'bg-[var(--color-status-connecting)] animate-health-pulse'
+        ? 'bg-[var(--color-status-connecting)]'
         : 'bg-destructive'
 
-  const badgeText =
-    status === 'connected'
+  const badgeText = refused
+    ? 'Token refused'
+    : status === 'connected'
       ? 'Connected'
       : status === 'connecting'
         ? 'Connecting...'
         : 'Unreachable'
 
-  const detailText =
-    status === 'connected'
+  const detailText = refused
+    ? 'Check Settings'
+    : status === 'connected'
       ? `${latencyMs ?? '?'}ms · ${lastChecked ? formatTime(lastChecked) : '—'}`
       : status === 'connecting'
         ? 'Checking...'

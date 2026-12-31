@@ -95,6 +95,7 @@ Recent decisions affecting current work:
 | 261222-jap | Fix Usage page data source and ML alert route mismatches | 2026-12-22 | 44070e6 | [261222-jap-fix-usage-page-data-source-and-ml-alert-](./quick/261222-jap-fix-usage-page-data-source-and-ml-alert-/) |
 | 261223-16o | Honor per-connection HEC return settings from the alert action | 2026-12-23 | aabf91f | [261223-16o-honor-per-connection-hec-return-settings](./quick/261223-16o-honor-per-connection-hec-return-settings/) |
 | 261223-17s | Repair the stale agent-gateway test suite | 2026-12-23 | 7aa50ce | [261223-17s-repair-stale-agent-gateway-test-suite](./quick/261223-17s-repair-stale-agent-gateway-test-suite/) |
+| 261231-prn | Pipeline runner, PM2 gateway service, honest progress UI, telemetry, demo | 2026-12-31 | feat/pipeline-runner | [261231-prn-pipeline-runner-service-telemetry-demo](./quick/261231-prn-pipeline-runner-service-telemetry-demo/) |
 
 ## Session Continuity
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { RunButton } from '@/components/run/RunButton'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -135,19 +135,9 @@ export function ValidateForm({ command, onBack, onRun }: SmartFormProps) {
       </div>
 
       {/* CTA */}
-      <Button
-        type="button"
-        onClick={handleRun}
-        disabled={isDisabled}
-        className={[
-          'bg-primary text-primary-foreground hover:bg-primary/80',
-          'text-[14px] font-semibold',
-          'focus-visible:ring-1 focus-visible:ring-ring',
-          'disabled:opacity-50 disabled:cursor-not-allowed',
-        ].join(' ')}
-      >
+      <RunButton onClick={handleRun} disabled={isDisabled}>
         Validate
-      </Button>
+      </RunButton>
     </div>
   )
 }

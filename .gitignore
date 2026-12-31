@@ -69,3 +69,6 @@ agent-gateway/.venv/
 screenshots/
 agent-gateway/src/ninja_ml.egg-info/
 .superpowers/
+
+# One folder per dashboard build: event log, hand-off file, unsent telemetry
+agent-gateway/runs/

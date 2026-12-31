@@ -3,12 +3,13 @@ import { X, ExternalLink, Pencil, Wrench, Rocket, ArrowLeft } from 'lucide-react
 import { motion } from 'framer-motion'
 import { NinjaHero } from '@/components/interview/NinjaHero'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { RunButton } from '@/components/run/RunButton'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import type { BuildRecord } from '@/lib/splunk'
 import { parseDashboardPath } from '@/lib/splunk'
-import { formatCost } from '@/lib/format'
+import { recordedInputTokens } from '@/lib/buildRecord'
+import { formatCost, formatElapsed, formatTokens } from '@/lib/format'
 import { buildIdentityKey, planNextBuild, allocateBuildSeq, isLatestInGroup } from '@/lib/versions'
 import { fetchScreenshotBlobUrl, getScreenshotStatus } from '@/lib/screenshots'
 
@@ -37,18 +38,6 @@ function formatDate(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   })
-}
-
-function formatDuration(ms?: number): string | null {
-  if (ms == null) return null
-  const minutes = Math.floor(ms / 60000)
-  const seconds = Math.floor((ms % 60000) / 1000).toString().padStart(2, '0')
-  return `${minutes}m ${seconds}s`
-}
-
-function formatTokens(n?: number): string | null {
-  if (n == null) return null
-  return n > 999 ? `${(n / 1000).toFixed(1)}K` : String(n)
 }
 
 // ── MetaRow ───────────────────────────────────────────────────────────────────
@@ -211,11 +200,11 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
                   <MetaRow label="Updated">{formatDate(build.updated_at)}</MetaRow>
                 )}
                 {build.duration_ms != null && (
-                  <MetaRow label="Duration">{formatDuration(build.duration_ms)}</MetaRow>
+                  <MetaRow label="Duration">{formatElapsed(build.duration_ms)}</MetaRow>
                 )}
                 {(build.input_tokens != null || build.output_tokens != null) && (
                   <MetaRow label="Tokens">
-                    {formatTokens(build.input_tokens) ?? '—'} / {formatTokens(build.output_tokens) ?? '—'}
+                    Input {formatTokens(recordedInputTokens(build)) ?? 'not recorded'}, output {formatTokens(build.output_tokens) ?? 'not recorded'}
                   </MetaRow>
                 )}
                 {build.model && <MetaRow label="Model">{build.model}</MetaRow>}
@@ -345,9 +334,9 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
             {/* Mode explanation */}
             <p className="text-[12px] text-muted-foreground leading-relaxed">
               {actionMode === 'update' ? (
-                <><strong className="text-foreground">Update</strong> takes your prompt and just builds — no learning, no blame.</>
+                <><strong className="text-foreground">Update</strong> builds a new version from your prompt and records no lesson.</>
               ) : (
-                <><strong className="text-foreground">Fix</strong> is treated as a mistake to self-learn from — the agents will record the lesson so the same issue isn't repeated.</>
+                <><strong className="text-foreground">Fix</strong> treats the problem as a mistake. The agents record the lesson so it does not happen again.</>
               )}
             </p>
 
@@ -381,21 +370,16 @@ export function BuildDetailPopup({ build, builds = [], onClose, onRunAction, ini
             </div>
 
             <p className="text-[11px] text-muted-foreground italic">
-              {currentLabel} stays untouched — a new {nextLabel} will be created.
+              {currentLabel} stays as it is. A new {nextLabel} will be created.
               {!isLatest && (
                 <> {' '}This is an older version, so the new build branches as a minor revision.</>
               )}
             </p>
 
             <div className="flex justify-end">
-              <Button
-                type="button"
-                onClick={handleGo}
-                disabled={goDisabled}
-                className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Go
-              </Button>
+              <RunButton onClick={handleGo} disabled={goDisabled}>
+                {actionMode === 'update' ? 'Start update' : 'Start fix'}
+              </RunButton>
             </div>
           </div>
         )}

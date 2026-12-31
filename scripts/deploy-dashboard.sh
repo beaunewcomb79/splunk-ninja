@@ -145,19 +145,8 @@ if ! python3 -c "import json; json.load(open('$JSON_FILE'))" 2>/dev/null; then
     exit 1
 fi
 
-# --- Read JSON and extract title ---
-JSON_CONTENT=$(cat "$JSON_FILE")
-TITLE=$(python3 -c "import json; print(json.load(open('$JSON_FILE')).get('title', '$DASH_NAME'))")
-DESC=$(python3 -c "import json; print(json.load(open('$JSON_FILE')).get('description', ''))")
-
 # --- Build XML envelope ---
-XML_CONTENT="<dashboard version=\"2\" theme=\"${XML_THEME}\">
-    <label>${TITLE}</label>
-    <description>${DESC}</description>
-    <definition><![CDATA[
-${JSON_CONTENT}
-    ]]></definition>
-</dashboard>"
+XML_CONTENT=$(python3 "$(dirname "$0")/studio_xml.py" --print "$JSON_FILE" "$XML_THEME")
 
 # --- Deploy lookups (if any) ---
 if [[ -d "$LOOKUPS_SRC" ]] && compgen -G "${LOOKUPS_SRC}/*.csv" > /dev/null 2>&1; then

@@ -1,19 +1,9 @@
 """
 UI APIRouter — gateway endpoints for the Splunk Ninja React UI.
 
-Provides:
-  GET  /ui/health                    — public liveness probe (no auth required — GW-11)
-  GET  /ui/config                    — authenticated config with loaded command/agent counts
-  GET  /ui/commands                  — authenticated command catalog from introspection cache
-  GET  /ui/agents                    — authenticated agent metadata from introspection cache
-  GET  /ui/themes                    — authenticated theme catalog
-  GET  /ui/context                   — authenticated contextual data for command forms
-  POST /ui/run                       — start a new workflow session
-  GET  /ui/stream/{session_id}       — SSE stream of workflow events (heartbeat every 15s)
-  POST /ui/answer/{session_id}       — resume a paused session with a tool_use answer
-  POST /ui/cancel/{session_id}       — cancel a running session with SIGTERM
-  POST /ui/projects                  — create a new project workspace (scaffold dashboards/, themes/, lookups/, plans/)
-  POST /ui/interview                 — run single-turn AI interview to refine dashboard prompt
+Runs (start, stream, answer, cancel, resume, save) follow the contract in
+agent-gateway/EVENTS.md. The rest serves the forms: commands, agents, themes,
+context, projects, the interview, and writing imported dashboards to disk.
 
 Auth: mirrors the verify_token pattern from main.py without importing from it
 (avoids circular imports). When GATEWAY_TOKEN is unset, auth is disabled (dev mode).
@@ -21,95 +11,22 @@ Auth: mirrors the verify_token pattern from main.py without importing from it
 
 from __future__ import annotations
 
-import asyncio
+import hmac
 import json
 import time
 
-import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
 
 from src.config import get_settings
+from src.pipeline.events import format_sse
 from src.ui.interview import InterviewRequest, InterviewResponse, run_interview_call
-from src.ui.session import WorkflowSessionManager, format_sse
+from src.ui.session import manager_of
 
 # ── Router ──────────────────────────────────────────────────────────────────
 
 ui_router = APIRouter(prefix="/ui", tags=["ui"])
-
-
-# ── LIFE-04: /ui/run argument parsing helpers ────────────────────────────────
-
-def _parse_run_arguments(arguments: str) -> dict[str, str]:
-    """Parse a free-form CLI-ish arguments string into a flag dict (LIFE-04).
-
-    Extracts --name, --theme, --project, and --layout flags. Keys missing from
-    the arguments string are returned as empty strings. The leading free-text
-    prompt (before any `--` flag) is stored under key `"prompt"`.
-
-    This is intentionally permissive: users may quote values or not, and the
-    frontend (CreateWizard.tsx:buildFinalArgs) produces an unquoted
-    space-separated form. shlex handles both.
-
-    Args:
-        arguments: Raw arguments string from POST /ui/run body.
-
-    Returns:
-        Dict with keys: prompt, name, theme, project, layout. Missing → "".
-    """
-    import shlex
-    try:
-        tokens = shlex.split(arguments)
-    except ValueError:
-        # Unbalanced quotes — fall back to naive split so we never 500 here
-        tokens = arguments.split()
-
-    result = {"prompt": "", "name": "", "theme": "", "project": "", "layout": ""}
-    prompt_tokens: list[str] = []
-    i = 0
-    while i < len(tokens):
-        tok = tokens[i]
-        if tok in ("--name", "--theme", "--project", "--layout") and i + 1 < len(tokens):
-            result[tok[2:]] = tokens[i + 1]
-            i += 2
-            continue
-        if tok == "--skip-planning":
-            i += 1
-            continue  # boolean flag, no value
-        # Anything before the first `--flag` is prompt text
-        if not any(r for r in result.values() if r):
-            prompt_tokens.append(tok)
-        i += 1
-    result["prompt"] = " ".join(prompt_tokens)
-    return result
-
-
-def _derive_dashboard_name(prompt: str) -> str:
-    """Derive a slug-like dashboard name from free-form prompt text.
-
-    Mirrors .claude/commands/dash/studio/create.md Step 1 derivation:
-    take first 3-4 meaningful words, lowercase, replace spaces/underscores
-    with hyphens, strip non-alphanumeric/hyphen.
-
-    If the result is empty (e.g., prompt is empty or all stopwords), return
-    "dashboard" as a last-resort fallback so the hash is still computable.
-
-    Args:
-        prompt: Free-form dashboard description from the wizard.
-
-    Returns:
-        Slug string, e.g., "cpu-usage-dashboard". Never empty.
-    """
-    import re as _re
-    stopwords = {"a", "an", "the", "for", "of", "to", "and", "or", "with",
-                 "show", "showing", "display", "build", "create", "me"}
-    words = [w for w in _re.split(r"[\s_]+", prompt.lower().strip())
-             if w and w not in stopwords]
-    meaningful = words[:4]
-    slug = "-".join(_re.sub(r"[^a-z0-9-]", "", w) for w in meaningful)
-    slug = _re.sub(r"-+", "-", slug).strip("-")
-    return slug or "dashboard"
 
 
 # ── Auth dependency ──────────────────────────────────────────────────────────
@@ -135,7 +52,7 @@ async def _verify_ui_token(authorization: str | None = Header(None)) -> None:
         )
 
     token = authorization.removeprefix("Bearer ")
-    if token != settings.gateway.token:
+    if not hmac.compare_digest(token.encode(), settings.gateway.token.encode()):
         raise HTTPException(status_code=403, detail="Invalid bearer token")
 
 
@@ -150,36 +67,27 @@ class RunRequest(BaseModel):
 
 
 class AnswerRequest(BaseModel):
-    """Body for POST /ui/answer/{session_id} — resume after AskUserQuestion."""
+    """Body for POST /ui/answer/{run_id}. ``answers`` maps each question's text to its answer."""
 
-    tool_use_id: str  # ID from the AskUserQuestion tool_use event
-    answer: str       # user's answer string
+    question_id: str
+    answers: dict[str, str]
 
 
-class BuildRecord(BaseModel):
-    """Body for POST /ui/builds — save a dashboard build record."""
+class SaveClaim(BaseModel):
+    """Body for POST /ui/runs/{run_id}/save-claim."""
 
-    hash_id: str              # 8-char SHA256 prefix
-    dashboard_name: str       # e.g., "splunk-usage-stats"
-    version: str              # e.g., "1"
-    theme: str = ""           # e.g., "ocean-glass"
-    timestamp: str            # ISO 8601 string (legacy — sort key / last-build time; kept for back-compat)
-    created_at: str = ""      # ISO 8601 — first-seen; preserved across rebuild upserts (LIFE-01)
-    updated_at: str = ""      # ISO 8601 — last modified; bumped on every upsert (LIFE-02)
-    project: str = ""         # workspace/project name
-    prompt_summary: str = ""  # first 200 chars of user prompt
-    final_prompt: str = ""    # full user prompt text (not truncated)
-    file_path: str            # e.g., "projects/Splunk_Ninja/dashboards/my-dash--ocean-glass--v1--a3f8b2c1.json"
-    splunk_app_target: str    # e.g., "Splunk_Ninja"
-    input_tokens: int | None = None
-    output_tokens: int | None = None
-    cost_usd: float | None = None
-    duration_ms: int | None = None
-    model: str | None = None
-    deleted_at: str = ""      # ISO 8601 — set by DELETE /ui/builds/{hash_id} (soft-delete);
-                              # hides row from default get_builds list but preserves record for
-                              # cost/usage aggregations. Rebuilding same identity clears the marker
-                              # automatically (save_build POSTs a new record without deleted_at).
+    client_id: str
+
+
+class SaveResult(BaseModel):
+    """Body for POST /ui/runs/{run_id}/save-result: what the browser confirmed in Splunk."""
+
+    client_id: str
+    ok: bool
+    view_saved: bool
+    record_saved: bool
+    url: str | None = None
+    error: str | None = None
 
 
 class CreateProjectRequest(BaseModel):
@@ -225,6 +133,12 @@ async def ui_health() -> dict:
     }
 
 
+@ui_router.get("/ready", dependencies=[Depends(_verify_ui_token)])
+async def ui_ready(request: Request) -> dict:
+    """Report whether builds can run: KV Store, Splunk, log delivery, Claude sign-in."""
+    return await request.app.state.readiness.report()
+
+
 @ui_router.get("/config", dependencies=[Depends(_verify_ui_token)])
 async def ui_config(request: Request) -> dict:
     """Return UI configuration summary (authenticated — GW-02).
@@ -235,7 +149,7 @@ async def ui_config(request: Request) -> dict:
     return {
         "commands_loaded": len(request.app.state.commands),
         "agents_loaded": len(request.app.state.agents),
-        "active_session": request.app.state.session_manager.get_active_session() is not None,
+        "active_session": manager_of(request).building() is not None,
     }
 
 
@@ -270,13 +184,12 @@ async def list_themes(request: Request) -> list[dict]:
     """
     import pathlib
 
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    themes_dir = pathlib.Path(manager._project_root) / "themes"
+    themes_dir = pathlib.Path(manager_of(request).project_root) / "themes"
     result = []
     for f in sorted(themes_dir.glob("*.json")):
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
-            result.append(data)
+            result.append({**data, "id": f.stem})  # what commands take as --theme
         except (json.JSONDecodeError, OSError):
             pass
     return result
@@ -293,8 +206,7 @@ async def get_context(request: Request) -> dict:
     import pathlib
     import re
 
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    project_root = pathlib.Path(manager._project_root)
+    project_root = pathlib.Path(manager_of(request).project_root)
 
     # Discover project names from projects/ directory (subdirectories with dashboards/)
     projects: list[str] = []
@@ -335,174 +247,106 @@ async def get_context(request: Request) -> dict:
 
 @ui_router.post("/run", dependencies=[Depends(_verify_ui_token)])
 async def run_workflow(body: RunRequest, request: Request) -> dict:
-    """Start a new workflow session (authenticated).
-
-    Validates that the command name exists in the cached command catalog
-    (T-02-08: injection mitigation). Returns session_id + initial status.
-
-    For `dash:studio:create`: server-computes the 8-char content-addressed
-    hash from (name, theme, project) BEFORE handing off to the agent, and
-    injects `--hash <hash8>` (plus `--name <name>` if missing) into the
-    arguments string. This is the sole hash origin (LIFE-04 §SC-1 — hash is
-    "derived server-side — never generated in the browser"; see
-    PITFALLS.md Anti-Pattern 1).
-
-    Raises:
-        400: If command is not in the known command catalog.
-        409: If a session is already active (D-08: max 1 concurrent session).
-    """
-    from src.ui.session import _generate_build_hash  # local import — same pkg
-
-    # T-02-08: Validate command against cached command list; reject unknown commands
-    known_commands = {cmd["name"] for cmd in request.app.state.commands}
-    if body.command not in known_commands:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown command: {body.command!r}. "
-                   f"Available: {sorted(known_commands)}",
-        )
-
-    # ── LIFE-04: server-side hash injection for dash:studio:create ──
-    enriched_arguments = body.arguments
-    if body.command == "dash:studio:create":
-        parsed = _parse_run_arguments(body.arguments)
-        name = parsed["name"] or _derive_dashboard_name(parsed["prompt"])
-        theme = parsed["theme"] or "none"
-        project = parsed["project"] or "default"
-        hash8 = _generate_build_hash(name, theme, project)
-
-        # Append --hash (always) and --name (only if absent — don't clobber wizard's pick)
-        if "--hash " not in body.arguments and not body.arguments.endswith("--hash"):
-            enriched_arguments = f"{body.arguments} --hash {hash8}"
-        if not parsed["name"]:
-            enriched_arguments = f"{enriched_arguments} --name {name}"
-
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    session = await manager.create_session(
-        body.command, enriched_arguments, splunk_user=body.splunk_user
-    )
-    return {"session_id": session.session_id, "status": session.status.value}
+    """Start a run. 400 for an unknown command, 409 while one is going, 503 when not ready."""
+    known = {cmd["name"] for cmd in request.app.state.commands}
+    if body.command not in known:
+        raise HTTPException(400, f"Unknown command: {body.command!r}. Available: {sorted(known)}")
+    await _require_ready(request)
+    return _started(await manager_of(request).start(body.command, body.arguments, body.splunk_user))
 
 
-@ui_router.get("/stream/{session_id}")
-async def stream_session(
-    session_id: str,
+async def _require_ready(request: Request) -> None:
+    report = await request.app.state.readiness.report()
+    if not report["ready"]:
+        raise HTTPException(503, {"error": "not_ready", "checks": report["checks"]})
+
+
+def _started(log) -> dict:
+    # session_id is the older name of run_id, kept for existing clients.
+    return {"run_id": log.run_id, "session_id": log.run_id, "status": "running"}
+
+
+@ui_router.get("/stream/{run_id}")
+async def stream_run(
+    run_id: str,
     request: Request,
+    after: int = Query(0, ge=0),
     token: str | None = Query(None),
+    authorization: str | None = Header(None),
     last_event_id: str | None = Header(None, alias="Last-Event-ID"),
 ) -> StreamingResponse:
-    """Stream SSE events for a workflow session.
+    """Replay a run's events and follow it live.
 
-    Supports two auth modes (Pitfall 2 — native EventSource cannot send
-    Authorization headers):
-    - Standard ``Authorization: Bearer <token>`` header
-    - ``?token=<token>`` query parameter (EventSource compatibility)
-
-    Supports Last-Event-ID reconnect replay (GW-08): on reconnect, the client
-    sends the Last-Event-ID header and all buffered events with id > last_id
-    are replayed before streaming new ones.
-
-    Sends a heartbeat SSE event every 15 seconds when no other events arrive
-    (GW-05: prevents proxy timeout).
+    A browser's EventSource cannot send headers, so the token may come as ``?token=``.
+    On a reconnect it sends ``Last-Event-ID`` by itself, which wins over ``after``.
     """
-    # ── Auth: support both header and query-param token ──────────────────────
-    settings = get_settings()
-    if settings.gateway.token:
-        auth_header = request.headers.get("authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            # Standard header auth
-            provided_token = auth_header.removeprefix("Bearer ")
-            if provided_token != settings.gateway.token:
-                raise HTTPException(status_code=403, detail="Invalid bearer token")
-        elif token:
-            # Query-param auth (EventSource fallback)
-            if token != settings.gateway.token:
-                raise HTTPException(status_code=403, detail="Invalid token")
-        else:
-            raise HTTPException(
-                status_code=401,
-                detail="Missing auth: provide Authorization header or ?token= query parameter",
-            )
+    await _verify_ui_token(authorization or (f"Bearer {token}" if token else None))
+    log = manager_of(request).log(run_id)
+    position = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
 
-    # ── Session lookup ────────────────────────────────────────────────────────
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    session = manager.get_session(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
-
-    async def event_generator():
-        # SSE comment to force response flush and confirm stream is open
+    async def frames():
         yield ": stream-open\n\n"
-
-        # Replay missed events if client reconnected with Last-Event-ID (GW-08)
-        if last_event_id is not None:
-            try:
-                replay_from = int(last_event_id)
-            except ValueError:
-                replay_from = 0
-            for buffered_event in manager.get_events_after(session, replay_from):
-                yield format_sse(buffered_event)
-
-        # Stream new events until client disconnects or session ends
-        while True:
-            try:
-                event = await asyncio.wait_for(session.event_queue.get(), timeout=15.0)
-                yield format_sse(event)
-                # Stop streaming once the session reaches a terminal state
-                if event.get("type") in ("complete", "error"):
-                    break
-            except asyncio.TimeoutError:
-                # Send heartbeat to prevent proxy timeout (GW-05, D-12)
-                heartbeat = {
-                    "id": 0,
-                    "type": "heartbeat",
-                    "session_id": session_id,
-                    "ts": time.time(),
-                }
-                yield format_sse(heartbeat)
+        async for event in log.follow(position):
+            yield format_sse(event)
 
     return StreamingResponse(
-        event_generator(),
+        frames(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
     )
 
 
-@ui_router.post("/answer/{session_id}", dependencies=[Depends(_verify_ui_token)])
-async def answer_question(
-    session_id: str, body: AnswerRequest, request: Request
-) -> dict:
-    """Inject an answer into a paused workflow session (authenticated).
+@ui_router.get("/runs", dependencies=[Depends(_verify_ui_token)])
+async def list_runs(request: Request, limit: int = Query(20, ge=1, le=100)) -> dict:
+    return {"runs": manager_of(request).recent(limit)}
 
-    Writes a tool_result JSON to the agent's stdin, which resumes the
-    suspended readline loop in _run_agent_task (D-07).
 
-    Raises:
-        404: If session not found.
-        409: If session is not paused (already answered or not waiting).
-    """
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    await manager.inject_answer(session_id, body.tool_use_id, body.answer)
+@ui_router.get("/runs/active", dependencies=[Depends(_verify_ui_token)])
+async def active_run(request: Request) -> dict:
+    log = manager_of(request).active()
+    return {"run": log.summary() if log else None}
+
+
+@ui_router.get("/runs/{run_id}", dependencies=[Depends(_verify_ui_token)])
+async def get_run(run_id: str, request: Request) -> dict:
+    return manager_of(request).log(run_id).summary()
+
+
+@ui_router.post("/runs/{run_id}/resume", dependencies=[Depends(_verify_ui_token)])
+async def resume_run(run_id: str, request: Request) -> dict:
+    await _require_ready(request)
+    return _started(await manager_of(request).resume(run_id))
+
+
+@ui_router.get("/runs/{run_id}/artifact", dependencies=[Depends(_verify_ui_token)])
+async def get_artifact(run_id: str, request: Request) -> dict:
+    return manager_of(request).artifact(run_id)
+
+
+@ui_router.post("/runs/{run_id}/save-claim", dependencies=[Depends(_verify_ui_token)])
+async def claim_save(run_id: str, body: SaveClaim, request: Request) -> dict:
+    return {"granted": manager_of(request).claim_save(run_id, body.client_id)}
+
+
+@ui_router.post("/runs/{run_id}/save-result", dependencies=[Depends(_verify_ui_token)])
+async def save_result(run_id: str, body: SaveResult, request: Request) -> dict:
+    result = body.model_dump(exclude={"client_id"})
+    # A save counts only when both the view and its record were read back.
+    result["ok"] = body.ok and body.view_saved and body.record_saved
+    return {"status": manager_of(request).save_result(run_id, result)}
+
+
+@ui_router.post("/answer/{run_id}", dependencies=[Depends(_verify_ui_token)])
+async def answer_question(run_id: str, body: AnswerRequest, request: Request) -> dict:
+    manager_of(request).answer(run_id, body.question_id, body.answers)
     return {"status": "answered"}
 
 
-@ui_router.post("/cancel/{session_id}", dependencies=[Depends(_verify_ui_token)])
-async def cancel_workflow(session_id: str, request: Request) -> dict:
-    """Cancel a running workflow session with SIGTERM (authenticated).
-
-    Terminates the agent subprocess, transitions session to CANCELLED, and
-    enqueues an SSE error event with ``message: "cancelled"`` (D-20).
-
-    Raises:
-        404: If session not found.
-    """
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    await manager.cancel_session(session_id)
-    return {"status": "cancelled"}
+@ui_router.post("/cancel/{run_id}", dependencies=[Depends(_verify_ui_token)])
+async def cancel_run(run_id: str, request: Request) -> dict:
+    """Stop a run; answers once Claude has stopped."""
+    summary = await manager_of(request).cancel(run_id)
+    return {"status": summary["outcome"] or summary["status"]}
 
 
 @ui_router.post("/projects", dependencies=[Depends(_verify_ui_token)])
@@ -568,8 +412,7 @@ async def create_project(body: CreateProjectRequest, request: Request) -> dict:
     # ── Step 2: resolve target and verify ancestry (suspenders) ──
     # Even if the regex is ever bypassed, `.resolve().is_relative_to()` stops
     # the mkdir from landing outside the projects root.
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    project_root = pathlib.Path(manager._project_root).resolve()
+    project_root = pathlib.Path(manager_of(request).project_root).resolve()
     projects_root = (project_root / "projects").resolve()
     target = (projects_root / body.name).resolve()
 
@@ -632,14 +475,14 @@ async def create_project(body: CreateProjectRequest, request: Request) -> dict:
 
 
 @ui_router.post("/interview", dependencies=[Depends(_verify_ui_token)])
-async def interview(body: InterviewRequest) -> InterviewResponse:
+async def interview(body: InterviewRequest, request: Request) -> InterviewResponse:
     """Run a single-turn AI interview to refine a dashboard prompt (INT-01).
 
     Runs through the Claude Agent SDK (subscription auth, same as the build
     pipeline) — no ANTHROPIC_API_KEY required. System prompt enforces a hard
     cap of 4 questions (INT-03).
     """
-    return await run_interview_call(body)
+    return await run_interview_call(body, request.app.state.splunk)
 
 
 @ui_router.post("/builds/materialize", dependencies=[Depends(_verify_ui_token)])
@@ -661,8 +504,7 @@ async def materialize_build(body: MaterializeRequest, request: Request) -> dict:
     if not body.json and not body.xml:
         raise HTTPException(status_code=400, detail="provide at least one of json or xml")
 
-    manager: WorkflowSessionManager = request.app.state.session_manager
-    project_root = pathlib.Path(manager._project_root).resolve()
+    project_root = pathlib.Path(manager_of(request).project_root).resolve()
     projects_root = (project_root / "projects").resolve()
     target_dir = (projects_root / body.project / "dashboards").resolve()
 

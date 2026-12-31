@@ -110,49 +110,6 @@
     }
 }
 
-@keyframes health-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-
-.animate-health-pulse {
-  animation: health-pulse 1s ease-in-out infinite;
-}
-
-@keyframes node-pulse {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.4); }
-}
-
-.animate-node-pulse {
-  animation: node-pulse 1.2s ease-in-out infinite alternate;
-}
-
-@keyframes spin-ring {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.animate-spin-ring {
-  animation: spin-ring 1.5s linear infinite;
-}
-
-@keyframes skeleton-shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-.skeleton-shimmer {
-  background: linear-gradient(
-    90deg,
-    transparent 25%,
-    rgba(255, 255, 255, 0.06) 50%,
-    transparent 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 2s ease-in-out infinite;
-}
-
 @utility scrollbar-hide {
   scrollbar-width: none;
   &::-webkit-scrollbar {
@@ -192,18 +149,34 @@
   border: none !important;
 }
 
-/* Reset Splunk's global *, a, p, h1-h6 styles inside our app */
+/* Reset Splunk's global * and a styles inside our app */
 #ninja-root *, #ninja-root *::before, #ninja-root *::after {
   box-sizing: border-box !important;
 }
 #ninja-root a { color: inherit; text-decoration: none; }
-#ninja-root h1, #ninja-root h2, #ninja-root h3, #ninja-root h4, #ninja-root h5, #ninja-root h6 {
-  font-weight: inherit !important;
-  font-size: inherit !important;
-  margin: 0 !important;
-  line-height: inherit !important;
+/* Splunk's page styles plain elements (headings, lists, header, code), in the
+   colors of the user's light or dark theme. Such rules beat everything in a CSS
+   layer, which is where Tailwind lives. Give the decision back to our layers.
+   Backgrounds and borders are left out: the glass classes are not in a layer. */
+#ninja-root :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, dt, dd, header, footer, section, article, pre, code) {
+  color: revert-layer;
+  display: revert-layer;
+  float: revert-layer;
+  width: revert-layer;
+  height: revert-layer;
+  padding: revert-layer;
+  font-family: revert-layer;
+  font-size: revert-layer;
+  font-weight: revert-layer;
+  letter-spacing: revert-layer;
+  line-height: revert-layer;
+  margin: revert-layer;
 }
-#ninja-root p { margin: 0 !important; }
+#ninja-root :is(pre, code) {
+  background: revert-layer;
+  border: revert-layer;
+  white-space: revert-layer;
+}
 #ninja-root button { font-family: inherit !important; font-size: inherit !important; }
 /* Reset Splunk's form element overrides — use !important only where Splunk fights,
    let our own Tailwind/glass classes win for visual properties */

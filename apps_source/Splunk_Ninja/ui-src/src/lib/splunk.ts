@@ -1,5 +1,8 @@
 import { sha256 } from 'js-sha256'
+import type { BuildRecord } from '@/lib/buildRecord'
 import { useGatewayStore } from '@/stores/gatewayStore'
+
+export type { BuildRecord } from '@/lib/buildRecord'
 
 export interface GatewayConfig {
   _key?: string
@@ -13,6 +16,8 @@ export interface GatewayConfig {
 const KV_BASE = '/en-US/splunkd/__raw/servicesNS/nobody/Splunk_Ninja/storage/collections/data'
 const VIEWS_BASE = '/en-US/splunkd/__raw/servicesNS/nobody'
 const LS_KEY = 'splunk_ninja_gateway'
+// Without a limit, a hanging Splunk would leave a save "in progress" for good.
+const SPLUNK_TIMEOUT_MS = 30_000
 
 /** Headers required for all mutating requests through Splunk Web's __raw proxy. */
 function splunkMutateHeaders(): Record<string, string> {
@@ -39,14 +44,30 @@ function splunkWrite(
     const xhr = new XMLHttpRequest()
     xhr.open(init.method, url)
     xhr.withCredentials = true
+    xhr.timeout = SPLUNK_TIMEOUT_MS
     for (const [name, value] of Object.entries(init.headers)) xhr.setRequestHeader(name, value)
     xhr.onload = () => {
       const bodyless = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
       resolve(new Response(bodyless ? null : xhr.responseText, { status: xhr.status, statusText: xhr.statusText }))
     }
     xhr.onerror = () => reject(new TypeError('Splunk request failed'))
+    xhr.ontimeout = () => reject(new Error('Splunk took too long to answer.'))
     xhr.send(init.body)
   })
+}
+
+/** Read from Splunk Web's __raw proxy, always fresh and never without an end. */
+async function splunkRead(url: string): Promise<Response> {
+  try {
+    return await fetch(url, {
+      credentials: 'include',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(SPLUNK_TIMEOUT_MS),
+    })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') throw new Error('Splunk took too long to answer.')
+    throw err
+  }
 }
 
 // ── localStorage (primary — instant, synchronous, always works) ──
@@ -76,9 +97,8 @@ export async function getGatewayConfig(): Promise<GatewayConfig | null> {
 
   // 2. KV Store fallback — handles first load on a new browser
   try {
-    const res = await fetch(
+    const res = await splunkRead(
       `${KV_BASE}/ninja_gateway_connections?output_mode=json&count=1`,
-      { credentials: 'include' }
     )
     if (!res.ok) return null
     const text = await res.text()
@@ -117,76 +137,7 @@ export async function saveGatewayConfig(config: GatewayConfig): Promise<void> {
   } catch { /* KV Store write failed — localStorage already has it */ }
 }
 
-// ── Run History (KV Store: ninja_workflow_runs) ──
-
-export interface RunHistoryRecord {
-  _key?: string
-  session_id: string
-  command: string
-  arguments?: string
-  status: string
-  started_at: string
-  finished_at?: string
-  duration_ms: number | null
-  output_files: string[]
-  error_message?: string
-}
-
-export async function getRunHistory(): Promise<RunHistoryRecord[]> {
-  try {
-    const res = await fetch(
-      `${KV_BASE}/ninja_workflow_runs?output_mode=json&sort=started_at&sort_dir=desc&count=50`,
-      { credentials: 'include' }
-    )
-    if (!res.ok) return []
-    const text = await res.text()
-    if (!text || text[0] !== '[') return []
-    return JSON.parse(text) as RunHistoryRecord[]
-  } catch {
-    return []
-  }
-}
-
-export async function saveRunHistory(record: RunHistoryRecord): Promise<void> {
-  await splunkWrite(`${KV_BASE}/ninja_workflow_runs`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...splunkMutateHeaders() },
-    body: JSON.stringify(record),
-  })
-}
-
 // ── Dashboard Build Records (BLD-05, BLD-06) ──
-
-export interface BuildRecord {
-  hash_id: string
-  dashboard_name: string
-  view_name?: string        // Splunk view name (may differ from dashboard_name)
-  // Lineage v2 (build-seq model). All three are optional for backward
-  // compatibility with legacy rows that predate the lineage refactor; the
-  // backfill script populates them. New writes always set them.
-  build_seq?: number        // monotonic per identity_hash; never reused
-  parent_seq?: number | null // build_seq of the build this was forked from; null on root
-  identity_hash?: string    // 8-char dashboard-identity hash (groups all versions of one dashboard)
-  display_label?: string    // human-friendly label derived from lineage tree (e.g., "v3", "v1.1")
-  version: string           // legacy display string; mirrors display_label going forward
-  theme: string
-  timestamp: string
-  created_at?: string       // ISO-8601 — first-seen; preserved across rebuild upserts by gateway (LIFE-01)
-  updated_at?: string       // ISO-8601 — last modified; bumped on every upsert (LIFE-02)
-  source?: 'kv' | 'filesystem' | 'registry'   // LIFE-03 — populated by gateway get_builds (Plan 49-01)
-  project: string
-  prompt_summary: string
-  final_prompt?: string    // full user prompt text (not truncated)
-  file_path: string
-  splunk_app_target: string
-  splunk_url?: string      // direct link: /en-US/app/Splunk_Ninja/<view_name>
-  needs_deploy?: boolean   // true if on filesystem but not yet deployed to Splunk
-  input_tokens?: number
-  output_tokens?: number
-  cost_usd?: number
-  duration_ms?: number
-  model?: string
-}
 
 /**
  * Parse a dashboard file path into structured metadata.
@@ -256,13 +207,13 @@ export function parseDashboardPath(filePath: string): {
  * @param viewName   - Splunk view name (e.g., "my-dash--theme--v1--abc12345")
  * @param xmlContent - Full XML string to deploy
  * @param app        - Splunk app name (default: "Splunk_Ninja")
- * @returns true on successful deploy, false on failure
+ * @returns whether Splunk accepted it, and the HTTP status (null = no answer)
  */
 export async function deployDashboardXML(
   viewName: string,
   xmlContent: string,
   app: string = 'Splunk_Ninja',
-): Promise<boolean> {
+): Promise<{ ok: boolean; status: number | null }> {
   const base = `${VIEWS_BASE}/${app}/data/ui/views`
 
   try {
@@ -275,11 +226,6 @@ export async function deployDashboardXML(
       body: new URLSearchParams({ 'eai:data': xmlContent }),
     })
 
-    if (resp.ok) {
-      await splunkWrite(`${base}/_reload`, { method: 'POST', headers: csrfHeaders }).catch(() => {})
-      return true
-    }
-
     // Fallback: create on 404
     if (resp.status === 404) {
       resp = await splunkWrite(base, {
@@ -290,13 +236,25 @@ export async function deployDashboardXML(
           'eai:data': xmlContent,
         }),
       })
-      if (resp.ok) {
-        await splunkWrite(`${base}/_reload`, { method: 'POST', headers: csrfHeaders }).catch(() => {})
-        return true
-      }
     }
 
-    return false
+    if (resp.ok) {
+      await splunkWrite(`${base}/_reload`, { method: 'POST', headers: csrfHeaders }).catch(() => {})
+    }
+    return { ok: resp.ok, status: resp.status }
+  } catch {
+    return { ok: false, status: null }
+  }
+}
+
+/** Read a view back from Splunk. True only when it is there and has content. */
+export async function viewExists(viewName: string, app: string): Promise<boolean> {
+  const url = `${VIEWS_BASE}/${encodeURIComponent(app)}/data/ui/views/${encodeURIComponent(viewName)}?output_mode=json`
+  try {
+    const resp = await splunkRead(url)
+    if (!resp.ok) return false
+    const data = await resp.json()
+    return Boolean(data?.entry?.[0]?.content?.['eai:data'])
   } catch {
     return false
   }
@@ -310,32 +268,28 @@ export async function deployDashboardXML(
  *
  * Soft-deleted records are left out unless `includeDeleted` is set. They stay
  * in the collection so usage totals still count what deleted builds cost.
+ *
+ * @throws Error when KV Store cannot be read, so an outage never looks like "no builds"
  */
 export async function getBuildRecords(
   { includeDeleted = false }: { includeDeleted?: boolean } = {},
 ): Promise<BuildRecord[]> {
   const url = `${KV_BASE}/ninja_dashboard_builds?output_mode=json&count=500`
-  try {
-    const resp = await fetch(url, { credentials: 'include' })
-    if (!resp.ok) return []
-    const text = await resp.text()
-    if (!text || text[0] !== '[') return []
-    const records: BuildRecord[] = JSON.parse(text)
+  const resp = await splunkRead(url)
+  if (!resp.ok) throw new Error(`Splunk's KV Store did not return the builds (HTTP ${resp.status}).`)
+  const records = (await resp.json()) as BuildRecord[]
 
-    // Filter out soft-deleted rows (unless requested) and backfill legacy created_at
-    return records
-      .filter((r) => includeDeleted || !(r as unknown as Record<string, unknown>).deleted_at)
-      .map((r) => ({
-        ...r,
-        created_at: r.created_at || r.timestamp || '',
-        updated_at: r.updated_at || r.timestamp || '',
-        source: 'kv' as const,
-        splunk_url: r.view_name ? `/en-US/app/Splunk_Ninja/${r.view_name}` : r.splunk_url,
-      }))
-      .sort((a, b) => (b.created_at || b.timestamp || '').localeCompare(a.created_at || a.timestamp || ''))
-  } catch {
-    return []
-  }
+  // Filter out soft-deleted rows (unless requested) and backfill legacy created_at
+  return records
+    .filter((r) => includeDeleted || !(r as unknown as Record<string, unknown>).deleted_at)
+    .map((r) => ({
+      ...r,
+      created_at: r.created_at || r.timestamp || '',
+      updated_at: r.updated_at || r.timestamp || '',
+      source: 'kv' as const,
+      splunk_url: r.view_name ? `/en-US/app/Splunk_Ninja/${r.view_name}` : r.splunk_url,
+    }))
+    .sort((a, b) => (b.created_at || b.timestamp || '').localeCompare(a.created_at || a.timestamp || ''))
 }
 
 /**
@@ -343,23 +297,22 @@ export async function getBuildRecords(
  * Preserves created_at from existing record on rebuild (Phase 47 LIFE-01 guard).
  * Rejects hash collisions where identity triple differs (Phase 48 LIFE-05 guard).
  *
- * @throws Error with "Hash collision" message on identity mismatch (D-11)
+ * @throws Error on identity mismatch (D-11), and when KV Store does not take the record
  */
 export async function saveBuildRecordWithGuard(record: BuildRecord): Promise<void> {
   const base = `${KV_BASE}/ninja_dashboard_builds`
   const recordUrl = `${base}/${encodeURIComponent(record.hash_id)}`
 
-  // Step 1: Pre-write GET to discover existing record (D-10)
+  // Step 1: Pre-write GET to discover existing record (D-10). When it gets no answer
+  // the save fails here: a write would hang just as long, past the save claim.
   let existing: Record<string, unknown> | null = null
   let pathHint: 'insert' | 'update' = 'insert'
-  try {
-    const getResp = await fetch(`${recordUrl}?output_mode=json`, { credentials: 'include' })
-    if (getResp.ok) {
-      const parsed = await getResp.json()
-      existing = typeof parsed === 'object' && parsed && !Array.isArray(parsed) ? parsed : null
-      if (existing) pathHint = 'update'
-    }
-  } catch { /* network error — proceed with fresh record */ }
+  const getResp = await splunkRead(`${recordUrl}?output_mode=json`)
+  if (getResp.ok) {
+    const parsed = await getResp.json()
+    existing = typeof parsed === 'object' && parsed && !Array.isArray(parsed) ? parsed : null
+    if (existing) pathHint = 'update'
+  }
 
   // Step 2: Identity collision check (D-11 / LIFE-05)
   if (existing && pathHint === 'update') {
@@ -403,7 +356,20 @@ export async function saveBuildRecordWithGuard(record: BuildRecord): Promise<voi
     body: JSON.stringify(merged),
   })
   if (!resp.ok) {
-    console.error(`KV Store write failed (${resp.status}): ${writeUrl}`)
+    throw new Error(`KV Store refused the build record (HTTP ${resp.status}).`)
+  }
+}
+
+/** Read a build record back. True only for this save, not an older row with the same key. */
+export async function buildRecordExists(record: BuildRecord): Promise<boolean> {
+  const url = `${KV_BASE}/ninja_dashboard_builds/${encodeURIComponent(record.hash_id)}?output_mode=json`
+  try {
+    const resp = await splunkRead(url)
+    if (!resp.ok) return false
+    const saved = (await resp.json()) as BuildRecord
+    return saved.updated_at === record.updated_at
+  } catch {
+    return false
   }
 }
 
@@ -420,7 +386,7 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
 
   try {
     // Step 1: Load existing record
-    const getResp = await fetch(`${recordUrl}?output_mode=json`, { credentials: 'include' })
+    const getResp = await splunkRead(`${recordUrl}?output_mode=json`)
     if (!getResp.ok) return false
     const existing = await getResp.json()
     if (!existing || typeof existing !== 'object') return false
@@ -466,7 +432,7 @@ export async function deleteBuildDirect(hashId: string): Promise<boolean> {
 export async function listSplunkApps(): Promise<Array<{ name: string; label: string; dashboard_count: number }>> {
   const APPS_URL = '/en-US/splunkd/__raw/services/apps/local'
   try {
-    const resp = await fetch(`${APPS_URL}?output_mode=json&count=200`, { credentials: 'include' })
+    const resp = await splunkRead(`${APPS_URL}?output_mode=json&count=200`)
     if (!resp.ok) return []
     const data = await resp.json()
     const entries = data?.entry ?? []
@@ -495,9 +461,8 @@ export async function listSplunkApps(): Promise<Array<{ name: string; label: str
 
     for (const app of apps) {
       try {
-        const vr = await fetch(
+        const vr = await splunkRead(
           `${VIEWS_BASE}/${app.name}/data/ui/views?output_mode=json&count=500&search=${encodeURIComponent('isDashboard=1 AND isVisible=1')}`,
-          { credentials: 'include' },
         )
         if (vr.ok) {
           const vd = await vr.json()
@@ -534,9 +499,8 @@ export async function listSplunkAppViews(appName: string): Promise<Array<{ name:
   ])
 
   try {
-    const resp = await fetch(
+    const resp = await splunkRead(
       `${VIEWS_BASE}/${encodeURIComponent(appName)}/data/ui/views?output_mode=json&count=500&search=${encodeURIComponent('isDashboard=1 AND isVisible=1')}`,
-      { credentials: 'include' },
     )
     if (!resp.ok) return []
     const data = await resp.json()
@@ -585,7 +549,7 @@ export async function importDashboardDirect(
 
   // Step 2: Fetch source view XML
   const viewUrl = `${VIEWS_BASE}/${encodeURIComponent(sourceApp)}/data/ui/views/${encodeURIComponent(viewName)}?output_mode=json`
-  const viewResp = await fetch(viewUrl, { credentials: 'include' })
+  const viewResp = await splunkRead(viewUrl)
   if (!viewResp.ok) {
     throw new Error(`Source view not found: ${sourceApp}/${viewName} (HTTP ${viewResp.status})`)
   }
@@ -596,7 +560,7 @@ export async function importDashboardDirect(
   }
 
   // Step 3: Deploy to Splunk_Ninja app
-  const deployOk = await deployDashboardXML(viewStem, eaiData, 'Splunk_Ninja')
+  const { ok: deployOk } = await deployDashboardXML(viewStem, eaiData, 'Splunk_Ninja')
 
   // Step 4: Save KV Store record
   const now = new Date().toISOString()
@@ -673,7 +637,7 @@ export async function importDashboardSource(opts: {
     throw new Error(`A dashboard with name "${cleanName}", theme "${theme}", project "${project}" already exists. Pick a different name.`)
   }
 
-  const deployOk = await deployDashboardXML(viewStem, xml, splunkApp)
+  const { ok: deployOk } = await deployDashboardXML(viewStem, xml, splunkApp)
   if (!deployOk) throw new Error(`Deploy to Splunk app "${splunkApp}" failed`)
 
   const now = new Date().toISOString()
@@ -742,7 +706,6 @@ async function materializeBuildOnDisk(args: {
       }),
     })
   } catch (err) {
-    // eslint-disable-next-line no-console
     console.warn('[materialize] write failed:', err)
   }
 }
@@ -768,7 +731,7 @@ export async function fetchDashboardSource(
   let lastStatus = 0
   for (const candidate of candidates) {
     const url = `${VIEWS_BASE}/${encodeURIComponent(candidate)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
-    const r = await fetch(url, { credentials: 'include' })
+    const r = await splunkRead(url)
     if (r.ok) {
       const data = await r.json()
       xml = data?.entry?.[0]?.content?.['eai:data'] ?? ''
@@ -902,7 +865,7 @@ export async function forkBuildDirect(
   let lastStatus = 0
   for (const candidate of candidates) {
     const viewUrl = `${VIEWS_BASE}/${encodeURIComponent(candidate)}/data/ui/views/${encodeURIComponent(sourceView)}?output_mode=json`
-    const viewResp = await fetch(viewUrl, { credentials: 'include' })
+    const viewResp = await splunkRead(viewUrl)
     if (viewResp.ok) {
       viewData = await viewResp.json()
       sourceApp = candidate === '-'
@@ -930,7 +893,7 @@ export async function forkBuildDirect(
     .join(' ')
 
   const renamedXml = renameDashboardInXml(eaiData, newTitle)
-  const deployOk = await deployDashboardXML(newViewStem, renamedXml, sourceApp)
+  const { ok: deployOk } = await deployDashboardXML(newViewStem, renamedXml, sourceApp)
   if (!deployOk) throw new Error(`Failed to deploy forked dashboard to Splunk app "${sourceApp}"`)
 
   const now = new Date().toISOString()
@@ -986,10 +949,7 @@ export function getDefaultGatewayUrl(): string {
  */
 export async function getSplunkUser(): Promise<string> {
   try {
-    const res = await fetch(
-      '/en-US/splunkd/__raw/services/authentication/current-context?output_mode=json',
-      { credentials: 'include' }
-    )
+    const res = await splunkRead('/en-US/splunkd/__raw/services/authentication/current-context?output_mode=json')
     if (!res.ok) return 'unknown'
     const data = await res.json()
     // Splunk REST response format: { entry: [{ content: { username: "admin" } }] }

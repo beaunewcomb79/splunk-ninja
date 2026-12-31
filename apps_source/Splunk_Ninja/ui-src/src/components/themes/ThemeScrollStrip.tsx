@@ -118,9 +118,7 @@ export function ThemeScrollStrip({ themes, selectedIndex, onSelect }: ThemeScrol
             >
               <ThemeCard
                 theme={theme}
-                isCenter={i === selectedIndex}
                 isSelected={i === selectedIndex}
-                onSelect={() => onSelect(i)}
               />
             </div>
           ))}

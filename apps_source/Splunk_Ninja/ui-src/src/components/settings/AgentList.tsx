@@ -16,10 +16,7 @@ export function AgentList() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (!gatewayUrl || status !== 'connected') {
-      setLoading(false)
-      return
-    }
+    if (!gatewayUrl || status !== 'connected') return
 
     fetch(`${gatewayUrl}/ui/agents`, {
       headers: { Authorization: `Bearer ${authToken}` },

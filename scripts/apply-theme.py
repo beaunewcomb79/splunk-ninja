@@ -14,6 +14,8 @@ import sys
 import re
 import os
 
+from studio_xml import write_xml
+
 
 def load_json(path):
     with open(path) as f:
@@ -235,25 +237,6 @@ def _update_range_config(config_list, status):
             config_list[i]['value'] = status['warning']
 
 
-def rebuild_xml(json_path):
-    """Rebuild the XML deployment envelope from the JSON file."""
-    dashboard = load_json(json_path)
-    title = dashboard.get('title', '')
-    desc = dashboard.get('description', '')
-    json_str = json.dumps(dashboard, indent=4)
-    xml = f'''<dashboard version="2" theme="dark">
-    <label>{title}</label>
-    <description>{desc}</description>
-    <definition><![CDATA[
-{json_str}
-    ]]></definition>
-</dashboard>'''
-    xml_path = json_path.replace('.json', '.xml')
-    with open(xml_path, 'w') as f:
-        f.write(xml)
-    return xml_path
-
-
 def main():
     if len(sys.argv) < 3:
         print(f"Usage: {sys.argv[0]} <dashboard.json> <theme.json>")
@@ -298,7 +281,7 @@ def main():
         print(f"  Non-theme colors: {non_theme}")
     print()
 
-    xml_path = rebuild_xml(dash_path)
+    xml_path = write_xml(dash_path)
     print(f"  JSON saved: {dash_path}")
     print(f"  XML rebuilt: {xml_path}")
 

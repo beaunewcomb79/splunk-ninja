@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import json
-
 import pytest
-from claude_agent_sdk import AssistantMessage, TextBlock
+from claude_agent_sdk import ClaudeSDKError, ResultMessage
 from fastapi import HTTPException
 
+from src.pipeline import discovery
 from src.ui import interview
 from src.ui.interview import (
-    INTERVIEW_MODEL,
     INTERVIEW_SYSTEM_PROMPT,
     InterviewQuestion,
     InterviewRequest,
@@ -18,6 +16,8 @@ from src.ui.interview import (
     UnderstandingSection,
     run_interview_call,
 )
+
+from tests.pipeline_fakes import FakeSplunk
 
 
 # ---------------------------------------------------------------------------
@@ -98,8 +98,6 @@ def test_interview_question_defaults():
 def test_system_prompt_question_cap():
     """INTERVIEW_SYSTEM_PROMPT contains the required constraints."""
     assert "NEVER more than 4" in INTERVIEW_SYSTEM_PROMPT
-    assert "JSON" in INTERVIEW_SYSTEM_PROMPT
-    assert "understanding" in INTERVIEW_SYSTEM_PROMPT
 
 
 # ---------------------------------------------------------------------------
@@ -125,51 +123,64 @@ _VALID_RESPONSE_DICT = {
 
 @pytest.fixture
 def sdk_query(monkeypatch):
-    """Replace the SDK's ``query`` with one that replies with ``reply["text"]``.
+    """Replace the SDK's ``query`` with one that replies with ``reply["output"]``.
 
     Returns the dict used to set the reply and to read back the call's arguments.
     """
-    reply: dict = {"text": json.dumps(_VALID_RESPONSE_DICT)}
+    reply: dict = {"output": _VALID_RESPONSE_DICT}
 
     async def _query(*, prompt, options):
         reply.update(prompt=prompt, options=options)
-        yield AssistantMessage(content=[TextBlock(text=reply["text"])], model="claude-test")
+        if isinstance(reply["output"], Exception):
+            raise reply["output"]
+        yield ResultMessage(
+            subtype="success", duration_ms=1, duration_api_ms=1, is_error=False, num_turns=1,
+            session_id="s", structured_output=reply["output"],
+        )
 
     monkeypatch.setattr(interview, "query", _query)
     return reply
 
 
-async def test_run_interview_call_success(sdk_query):
-    """Valid JSON from the SDK is returned as an InterviewResponse."""
+async def test_typed_answer_is_returned(sdk_query):
     result = await run_interview_call(InterviewRequest(prompt="test"))
-
     assert isinstance(result, InterviewResponse)
     assert result.understanding.data_sources == ["index=main"]
     assert len(result.questions) == 1
-    assert sdk_query["options"].model == INTERVIEW_MODEL
-    assert sdk_query["options"].system_prompt == INTERVIEW_SYSTEM_PROMPT
 
 
-async def test_run_interview_call_malformed_json(sdk_query):
-    """Text that holds no JSON raises HTTPException 502."""
-    sdk_query["text"] = "not json at all"
+async def test_user_text_cannot_trigger_files_commands_or_tools(sdk_query):
+    await run_interview_call(InterviewRequest(prompt="@/etc/hosts /help"))
+    options = sdk_query["options"]
+    assert options.verbatim_prompts and options.tools == [] and options.setting_sources == []
 
+
+async def test_no_usable_answer_is_a_502(sdk_query):
+    sdk_query["output"] = None
     with pytest.raises(HTTPException) as exc_info:
         await run_interview_call(InterviewRequest(prompt="test"))
-
     assert exc_info.value.status_code == 502
 
 
-async def test_run_interview_call_includes_context(sdk_query):
-    """The prompt includes app, theme, and layout context when provided."""
-    await run_interview_call(
-        InterviewRequest(
-            prompt="Show error rates",
-            app="MyApp",
-            theme="neon-pulse",
-            layout="grid",
-        ),
-    )
+async def test_claude_failure_is_a_503(sdk_query):
+    sdk_query["output"] = ClaudeSDKError("overloaded")
+    with pytest.raises(HTTPException) as exc_info:
+        await run_interview_call(InterviewRequest(prompt="test"))
+    assert exc_info.value.status_code == 503
 
-    for expected in ("Show error rates", "MyApp", "neon-pulse", "grid"):
+
+async def test_prompt_holds_the_form_choices_and_the_real_data(sdk_query, monkeypatch):
+    monkeypatch.setattr(discovery, "_inventory", None)
+    await run_interview_call(
+        InterviewRequest(prompt="Show error rates", app="MyApp", theme="neon-pulse", layout="grid"),
+        FakeSplunk(),
+    )
+    for expected in ("Show error rates", "MyApp", "neon-pulse", "grid", "index=web sourcetype=access"):
         assert expected in sdk_query["prompt"]
+
+
+async def test_interview_works_without_splunk(sdk_query, monkeypatch):
+    monkeypatch.setattr(discovery, "_inventory", None)
+    splunk = FakeSplunk()
+    splunk.errors["tstats"] = "down"
+    assert await run_interview_call(InterviewRequest(prompt="test"), splunk)

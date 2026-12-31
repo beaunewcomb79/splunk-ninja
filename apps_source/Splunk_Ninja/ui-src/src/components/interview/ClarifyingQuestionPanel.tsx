@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { InterviewQuestion } from '@/stores/interviewStore'
@@ -17,11 +17,6 @@ export function ClarifyingQuestionPanel({
   onAnswer,
 }: ClarifyingQuestionPanelProps) {
   const [freeTextValue, setFreeTextValue] = useState('')
-
-  // Reset free-text when question changes (INT-06)
-  useEffect(() => {
-    setFreeTextValue('')
-  }, [questionIndex])
 
   return (
     <div className="glass-panel rounded-md p-[16px] flex flex-col gap-[12px]">

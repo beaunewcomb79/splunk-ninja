@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import logging
+import time
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -20,6 +22,18 @@ import httpx
 from src.config import SplunkConfig
 
 logger = logging.getLogger(__name__)
+
+
+class SearchError(Exception):
+    """Splunk rejected or could not finish a search. The message is Splunk's own."""
+
+
+@dataclass
+class SearchResult:
+    rows: list[dict[str, Any]]
+    run_ms: int
+    truncated: bool = False
+    messages: list[str] = field(default_factory=list)
 
 
 class SplunkClient:
@@ -111,6 +125,94 @@ class SplunkClient:
 
         logger.debug("run_query returned %d rows", len(rows))
         return rows
+
+    async def search(
+        self,
+        query: str,
+        earliest: str = "-24h",
+        latest: str = "now",
+        max_rows: int = 100,
+        timeout_s: int = 60,
+    ) -> SearchResult:
+        """Run a search and report its time and Splunk's own error text.
+
+        Reading stops after ``max_rows``, which also ends the search in Splunk.
+        Raises :class:`SearchError` when Splunk rejects or cannot finish it.
+        """
+        started = time.monotonic()
+        rows: list[dict[str, Any]] = []
+        notes: list[str] = []
+        truncated = False
+        data = {
+            "search": query if query.lstrip().startswith(("search ", "|")) else f"search {query}",
+            "earliest_time": earliest,
+            "latest_time": latest,
+            "output_mode": "json",
+            "preview": "false",
+            "max_time": timeout_s,
+        }
+        try:
+            async with self._client.stream(
+                "POST", "/services/search/jobs/export", data=data, timeout=timeout_s + 10
+            ) as response:
+                if response.status_code != 200:
+                    raise SearchError(_message_text(await response.aread()))
+                async for line in response.aiter_lines():
+                    if not line.strip():
+                        continue
+                    obj = json.loads(line)
+                    for message in obj.get("messages", []):
+                        if message.get("type") in ("ERROR", "FATAL"):
+                            raise SearchError(message.get("text", "Search failed"))
+                        notes.append(message.get("text", ""))
+                    if "result" in obj:
+                        if len(rows) == max_rows:
+                            truncated = True
+                            break
+                        rows.append(obj["result"])
+        except httpx.TimeoutException as exc:
+            raise SearchError(f"Search did not finish within {timeout_s} s") from exc
+        except httpx.HTTPError as exc:
+            raise SearchError(f"Splunk is not reachable ({type(exc).__name__})") from exc
+        return SearchResult(rows, int((time.monotonic() - started) * 1000), truncated, notes)
+
+    async def parse_commands(self, query: str) -> list[dict[str, Any]]:
+        """Return the search's commands with macros expanded, as Splunk parses them.
+
+        Raises :class:`SearchError` with Splunk's text when the SPL is invalid. The
+        export endpoint cannot be used for that: it answers 200 with an empty body.
+        """
+        try:
+            response = await self._client.post(
+                "/services/search/v2/parser",
+                data={
+                    "q": query if query.lstrip().startswith(("search ", "|")) else f"search {query}",
+                    "output_mode": "json",
+                    # Without this Splunk RUNS every subsearch while parsing.
+                    "parse_only": "true",
+                },
+                timeout=15,
+            )
+        except httpx.HTTPError as exc:
+            raise SearchError(f"Splunk is not reachable ({type(exc).__name__})") from exc
+        if response.status_code != 200:
+            raise SearchError(_message_text(response.content))
+        return response.json().get("commands", [])
+
+    async def get_views(self, name: str) -> list[dict[str, str]]:
+        """Every dashboard with this exact name, as ``{"app", "xml"}``."""
+        try:
+            response = await self._client.get(
+                "/servicesNS/-/-/data/ui/views",
+                params={"output_mode": "json", "count": 0, "search": f'name="{name}"'},
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise SearchError(f"Splunk is not reachable ({type(exc).__name__})") from exc
+        return [
+            {"app": e["acl"]["app"], "xml": e["content"].get("eai:data", "")}
+            for e in response.json().get("entry", []) if e["name"] == name
+        ]
 
     # ------------------------------------------------------------------
     # KV Store
@@ -255,3 +357,12 @@ class SplunkClient:
 
     async def __aexit__(self, *_: object) -> None:
         await self.close()
+
+
+def _message_text(body: bytes) -> str:
+    """Pull the readable text out of a Splunk REST error body."""
+    try:
+        messages = json.loads(body).get("messages", [])
+        return "; ".join(m.get("text", "") for m in messages) or "Splunk rejected the search"
+    except (ValueError, AttributeError):
+        return "Splunk rejected the search"
