@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Button } from '@/components/ui/button'
+import { RunButton } from '@/components/run/RunButton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -161,19 +161,12 @@ export function ThemeCreateForm({ onRun }: ThemeCreateFormProps) {
       </div>
 
       {/* CTA */}
-      <Button
-        type="button"
+      <RunButton
         onClick={() => onRun('dash:studio:theme', buildFinalArgs())}
         disabled={prompt.trim() === ''}
-        className={[
-          'bg-primary text-primary-foreground hover:bg-primary/80',
-          'text-[14px] font-semibold',
-          'focus-visible:ring-1 focus-visible:ring-ring',
-          'disabled:opacity-50 disabled:cursor-not-allowed',
-        ].join(' ')}
       >
         Generate Theme
-      </Button>
+      </RunButton>
     </div>
   )
 }

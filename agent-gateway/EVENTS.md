@@ -97,8 +97,8 @@ interface Validation { ok: boolean; errors: string[]; warnings: string[] }
 | `interrupted` | the gateway stopped mid-run; see `can_resume` |
 
 `run_finished` is the last event of a run, with one exception: saving a
-`not_saved` run later appends `save_result` and a second `run_finished` with the
-corrected outcome.
+`not_saved` run later appends `save_result` and another `run_finished`, with the
+corrected outcome when the save worked.
 
 ## Life of a build
 
@@ -122,7 +122,7 @@ All need `Authorization: Bearer <token>`; the stream also accepts `?token=`.
 
 | Endpoint | Body → response |
 |---|---|
-| `POST /ui/run` | `{command, arguments, splunk_user}` → `{run_id, session_id, status}`; 409 when a run is active, 503 with `{detail:{error:"not_ready", checks}}` when a required check fails |
+| `POST /ui/run` | `{command, arguments, splunk_user}` → `{run_id, session_id, status}`; 409 while another run is building (one that only waits to be saved does not block), 503 with `{detail:{error:"not_ready", checks}}` when a required check fails |
 | `GET /ui/stream/{run_id}?after=N` | SSE. Replays every event with `seq > N` (default 0), then follows. `Last-Event-ID` wins over `after`. Closes after `run_finished` |
 | `GET /ui/runs/active` | `{run: RunSummary \| null}`: the running, paused or saving run |
 | `GET /ui/runs?limit=20` | `{runs: RunSummary[]}`, newest first |
@@ -130,7 +130,7 @@ All need `Authorization: Bearer <token>`; the stream also accepts `?token=`.
 | `POST /ui/answer/{run_id}` | `{question_id, answers: {[question text]: string}}`; multi-select labels joined with `", "` → `{status:"answered"}`; 409 when that question is not waiting |
 | `POST /ui/cancel/{run_id}` | → `{status}`; returns once Claude has stopped |
 | `POST /ui/runs/{id}/resume` | → `{run_id, session_id, status}`: a new run that starts at `resume_stage` |
-| `GET /ui/runs/{id}/artifact` | `{view_name, app, xml, json, target, usage, prior, prompt, arguments, duration_ms}` |
+| `GET /ui/runs/{id}/artifact` | `{view_name, app, xml, json, target, usage, prior, prompt, arguments, duration_ms}`; `usage` is null when this run called no model |
 | `POST /ui/runs/{id}/save-claim` | `{client_id}` → `{granted: boolean}`; a claim lasts 60 s, the same `client_id` may renew |
 | `POST /ui/runs/{id}/save-result` | `{client_id, ok, view_saved, record_saved, url, error}` → `{status}` |
 | `GET /ui/ready` | see below |

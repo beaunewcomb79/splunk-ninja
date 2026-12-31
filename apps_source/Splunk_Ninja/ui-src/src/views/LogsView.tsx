@@ -1,146 +1,113 @@
 import { useEffect, useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { getRunHistory } from '@/lib/splunk'
-import type { RunHistoryRecord } from '@/lib/splunk'
+import { useNavigate } from 'react-router-dom'
 import { LogPanel } from '@/components/dashboard/LogPanel'
-import { useWorkflowStore } from '@/stores/workflowStore'
+import { formatCost, formatElapsed } from '@/lib/format'
+import { describeError, listRuns } from '@/lib/gateway'
+import type { RunSummary } from '@/lib/runEvents'
+import { useGatewayStore } from '@/stores/gatewayStore'
+import { useRunStore } from '@/stores/runStore'
 
-interface DaySummary {
-  totalRuns: number
-  errorRate: string
-  avgDurationS: string
+const ACTIVITY_DASHBOARD = '/en-US/app/Splunk_Ninja/gateway_activity'
+const REFRESH_MS = 30_000
+
+const OUTCOME: Record<NonNullable<RunSummary['outcome']>, { label: string; color: string }> = {
+  success: { label: 'Finished', color: 'text-[var(--color-step-complete)]' },
+  success_with_warnings: { label: 'Finished with warnings', color: 'text-amber-300' },
+  not_saved: { label: 'Not saved', color: 'text-red-300' },
+  failed: { label: 'Failed', color: 'text-red-300' },
+  cancelled: { label: 'Stopped', color: 'text-muted-foreground' },
+  interrupted: { label: 'Interrupted', color: 'text-red-300' },
 }
 
-function computeSummary(records: RunHistoryRecord[]): DaySummary {
-  const today = new Date().toISOString().slice(0, 10)
-  const todayRecords = records.filter((r) => r.started_at?.startsWith(today))
-  const total = todayRecords.length
-  if (total === 0) return { totalRuns: 0, errorRate: '0.0', avgDurationS: '--' }
-
-  const errors = todayRecords.filter((r) => r.status === 'error').length
-  const errorRate = ((errors / total) * 100).toFixed(1)
-
-  const durations = todayRecords
-    .filter((r) => r.duration_ms != null && r.duration_ms > 0)
-    .map((r) => r.duration_ms!)
-  const avgDurationS =
-    durations.length > 0
-      ? (durations.reduce((a, b) => a + b, 0) / durations.length / 1000).toFixed(1)
-      : '--'
-
-  return { totalRuns: total, errorRate, avgDurationS }
+const OPEN: Record<RunSummary['status'], string> = {
+  running: 'Running',
+  paused: 'Waiting for an answer',
+  saving: 'Not saved yet',
+  finished: 'Finished',
 }
 
 export function LogsView() {
-  const phase = useWorkflowStore((s) => s.phase)
-  const hasAgentLogs = useWorkflowStore((s) => Object.keys(s.agentLogs).length > 0)
-  const hasLogLines = useWorkflowStore((s) => s.logLines.length > 0)
-  const hasLogs = hasAgentLogs || hasLogLines
-
-  const [summary, setSummary] = useState<DaySummary>({
-    totalRuns: 0,
-    errorRate: '0.0',
-    avgDurationS: '--',
-  })
+  const stages = useRunStore((s) => (s.shownId ? s.runs[s.shownId].run.stages : null))
+  const connected = useGatewayStore((s) => s.status === 'connected')
+  const follow = useRunStore((s) => s.follow)
+  const navigate = useNavigate()
+  const [runs, setRuns] = useState<RunSummary[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    getRunHistory()
-      .then((records) => setSummary(computeSummary(records)))
-      .catch(() => {})
-  }, [])
+    if (!connected) return
+    const load = () => {
+      listRuns(20)
+        .then((list) => { setRuns(list); setError(null) })
+        .catch((err: unknown) => setError(describeError(err)))
+    }
+    load()
+    const timer = setInterval(load, REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [connected])
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      getRunHistory()
-        .then((records) => setSummary(computeSummary(records)))
-        .catch(() => {})
-    }, 30000)
-    return () => clearInterval(interval)
-  }, [])
-
-  const dashboardUrl = '/en-US/app/Splunk_Ninja/ninja-activity--modern-slate--v1'
+  function open(run: RunSummary) {
+    follow(run.run_id, run)
+    navigate('/dashboards')
+  }
 
   return (
     <div className="flex flex-col gap-[24px] pt-[8px]">
-      {/* Header */}
-      <div>
-        <h1 className="text-[18px] font-semibold text-foreground">Activity & Logs</h1>
-        <p className="text-[14px] text-muted-foreground mt-[4px]">
-          Agent activity log and workflow execution summary.
-        </p>
+      <div className="flex items-end justify-between gap-[24px]">
+        <div>
+          <h1 className="!text-[20px] !font-semibold text-foreground">Runs and activity</h1>
+          <p className="text-[14px] text-muted-foreground mt-[4px]">
+            The latest runs on this gateway. Open one to see every step it took.
+          </p>
+        </div>
+        <a href={ACTIVITY_DASHBOARD} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[14px] !text-[var(--color-link-blue)] hover:!underline">
+          Activity dashboard in Splunk
+        </a>
       </div>
 
-      {/* Agent Log — from current/last workflow */}
-      {hasLogs && (
-        <div>
-          <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">Agent Log</h2>
-          <LogPanel dimmed={phase === 'paused'} />
+      {error && <p role="alert" className="text-[14px] text-red-300">The runs could not be loaded. {error}</p>}
+      {runs?.length === 0 && <p className="text-[14px] text-muted-foreground">No runs yet.</p>}
+      {runs != null && runs.length > 0 && (
+        <div className="surface rounded-lg overflow-hidden">
+          <table className="w-full text-[14px]">
+            <thead>
+              <tr className="border-b border-white/10 text-left text-[13px] text-muted-foreground">
+                <th className="px-[16px] py-[8px] font-medium">Run</th>
+                <th className="px-[16px] py-[8px] font-medium">Result</th>
+                <th className="px-[16px] py-[8px] font-medium">Started</th>
+                <th className="px-[16px] py-[8px] font-medium text-right">Time</th>
+                <th className="px-[16px] py-[8px] font-medium text-right">Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => {
+                const result = run.outcome ? OUTCOME[run.outcome] : { label: OPEN[run.status], color: 'text-[var(--color-step-running)]' }
+                return (
+                  <tr key={run.run_id} className="border-b border-white/5 last:border-b-0 text-foreground tabular-nums">
+                    <td className="px-[16px] py-[9px]">
+                      <button type="button" onClick={() => open(run)} className="text-left hover:underline">
+                        {run.title || run.command}
+                      </button>
+                      <span className="block font-mono text-[12px] text-muted-foreground">{run.command}</span>
+                    </td>
+                    <td className={`px-[16px] py-[9px] ${result.color}`}>{result.label}</td>
+                    <td className="px-[16px] py-[9px] whitespace-nowrap">
+                      {new Date(run.started_at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                    </td>
+                    <td className="px-[16px] py-[9px] text-right">
+                      {/* An interrupted run is closed when the gateway comes back, so its end says nothing about its length. */}
+                      {run.finished_at == null || run.outcome === 'interrupted' ? '' : formatElapsed((run.finished_at - run.started_at) * 1000)}
+                    </td>
+                    <td className="px-[16px] py-[9px] text-right">{formatCost(run.usage?.cost_usd) ?? ''}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Summary Cards */}
-      <div>
-        <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">Today's Summary</h2>
-        <div className="grid grid-cols-3 gap-[16px]">
-          <Card className="glass-panel border-border">
-            <CardHeader className="pb-[8px]">
-              <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
-                Total Runs
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-[28px] font-semibold text-foreground">
-                {summary.totalRuns}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="glass-panel border-border">
-            <CardHeader className="pb-[8px]">
-              <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
-                Error Rate
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-[28px] font-semibold text-foreground">
-                {summary.errorRate}%
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="glass-panel border-border">
-            <CardHeader className="pb-[8px]">
-              <CardTitle className="text-[12px] font-medium text-muted-foreground uppercase tracking-wide">
-                Avg Duration
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-[28px] font-semibold text-foreground">
-                {summary.avgDurationS === '--' ? '--' : `${summary.avgDurationS}s`}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Dashboard Link */}
-      <a
-        href={dashboardUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex items-center gap-[12px] glass-panel border border-border rounded-md p-[20px] hover:border-[var(--color-link-blue)] transition-colors"
-      >
-        <div className="flex-1">
-          <p className="text-[14px] font-medium text-foreground">
-            Activity Dashboard
-          </p>
-          <p className="text-[12px] text-muted-foreground mt-[4px]">
-            Full Dashboard Studio view with run counts, error rates, duration
-            trends, and LLM token usage over time.
-          </p>
-        </div>
-        <span className="text-[var(--color-link-blue)] text-[14px]">Open in Splunk</span>
-      </a>
+      {stages != null && stages.length > 0 && <LogPanel stages={stages} />}
     </div>
   )
 }

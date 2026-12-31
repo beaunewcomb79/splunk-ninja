@@ -1,123 +1,126 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { CheckCircle2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { captureSelfie } from '@/lib/screenshots'
-import { fetchScreenshotBlobUrl } from '@/lib/screenshots'
-import { useWorkflowStore } from '@/stores/workflowStore'
+import { formatCost, formatElapsed } from '@/lib/format'
+import { isDashboardComplete, runCost, runElapsedMs } from '@/lib/runState'
+import { captureSelfie, fetchScreenshotBlobUrl } from '@/lib/screenshots'
+import { useRunStore, type FollowedRun } from '@/stores/runStore'
 
 /**
- * Renders a "Dashboard Complete" modal whenever the workflow store sets
- * `completionScreenshot`. Fires a selfie capture as soon as it mounts, then
- * fetches the resulting blob and displays it. OK button dismisses.
+ * Shown once the gateway reports that Splunk has the dashboard and its build
+ * record, and never before. Closing it leaves the finished run on screen.
  */
 export function DashboardCompleteModal() {
-  const completion = useWorkflowStore((s) => s.completionScreenshot)
-  const setCompletionScreenshot = useWorkflowStore((s) => s.setCompletionScreenshot)
-  const [imgUrl, setImgUrl] = useState<string | null>(null)
-  const [status, setStatus] = useState<'capturing' | 'loaded' | 'error'>('capturing')
-  const [errMsg, setErrMsg] = useState<string | null>(null)
+  const complete = useRunStore((s) => Object.values(s.runs).find((r) => !r.completeDismissed && isDashboardComplete(r.run)))
+  return complete ? <CompleteWindow key={complete.runId} followed={complete} /> : null
+}
 
-  useEffect(() => {
-    if (!completion) return
-    let cancelled = false
+function CompleteWindow({ followed: { runId, run } }: { followed: FollowedRun }) {
+  const { patchRun, leave } = useRunStore()
+  const navigate = useNavigate()
+  const target = run.started?.target
 
-    async function run() {
-      try {
-        await captureSelfie(completion!.hashId, completion!.splunkUrl)
-        if (cancelled) return
-        const blobUrl = await fetchScreenshotBlobUrl(completion!.hashId, 'selfie')
-        if (cancelled) return
-        if (blobUrl) {
-          setImgUrl(blobUrl)
-          setStatus('loaded')
-        } else {
-          setStatus('error')
-          setErrMsg('Screenshot saved but could not be loaded back.')
-        }
-      } catch (err) {
-        if (cancelled) return
-        setStatus('error')
-        setErrMsg(err instanceof Error ? err.message : String(err))
-      }
-    }
+  const viewName = run.artifact!.view_name
+  const url = run.saveResult?.url ?? `/en-US/app/${run.artifact!.app}/${viewName}`
+  const { warnings } = run.finished!
+  const facts = [
+    formatElapsed(runElapsedMs(run, 0)),
+    formatCost(runCost(run)),
+    run.artifact!.panels == null ? null : `${run.artifact!.panels} panels`,
+  ].filter(Boolean)
 
-    setImgUrl(null)
-    setStatus('capturing')
-    setErrMsg(null)
-    run()
-
-    return () => {
-      cancelled = true
-      if (imgUrl) URL.revokeObjectURL(imgUrl)
-    }
-    // imgUrl intentionally omitted — only run when completion changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [completion?.hashId])
-
-  if (!completion) return null
-
-  function close() {
-    if (imgUrl) URL.revokeObjectURL(imgUrl)
-    setCompletionScreenshot(null)
-  }
+  const close = () => patchRun(runId, { completeDismissed: true })
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-[24px]"
       role="dialog"
       aria-modal="true"
       aria-label="Dashboard Complete"
+      onClick={(e) => { if (e.target === e.currentTarget) close() }}
     >
-      <div className="absolute inset-0 bg-black/70" onClick={close} aria-hidden="true" />
-      <motion.div
-        initial={{ opacity: 0, y: 24, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.25, ease: 'easeOut' }}
-        className="relative z-10 w-full max-w-[760px] mx-[24px] my-[32px] glass-modal rounded-xl overflow-hidden"
-      >
-        <div className="flex items-center gap-[10px] px-[24px] py-[18px] border-b border-white/8">
-          <CheckCircle2 size={22} className="text-emerald-400" />
-          <h2 className="text-[18px] font-semibold text-foreground">
-            Dashboard Complete
-          </h2>
-          <span className="ml-auto text-[12px] text-muted-foreground truncate max-w-[280px]">
-            {completion.dashboardName}
-          </span>
+      <div className="surface relative w-full max-w-[760px] rounded-lg overflow-hidden">
+        <div className="flex items-start justify-between gap-[16px] px-[24px] py-[18px]">
+          <div className="min-w-0">
+            <h2 className="!text-[20px] !font-semibold text-foreground">Dashboard Complete</h2>
+            <p className="text-[14px] text-muted-foreground truncate">
+              {run.started?.title ?? viewName}
+              {facts.length > 0 && ` · ${facts.join(' · ')}`}
+            </p>
+          </div>
+          <button type="button" onClick={close} aria-label="Close" className="text-muted-foreground hover:text-foreground p-[4px]">
+            <X size={18} />
+          </button>
         </div>
 
-        <div className="px-[24px] py-[20px] flex flex-col items-center gap-[16px] min-h-[300px] justify-center">
-          {status === 'capturing' && (
-            <div className="flex flex-col items-center gap-[10px] text-muted-foreground text-[13px]">
-              <div className="h-[36px] w-[36px] rounded-full border-2 border-accent border-t-transparent animate-spin" aria-hidden="true" />
-              Capturing screenshot of the deployed dashboard…
-            </div>
-          )}
-          {status === 'loaded' && imgUrl && (
-            <img
-              src={imgUrl}
-              alt={`Screenshot of ${completion.dashboardName}`}
-              className="w-full max-h-[460px] object-contain rounded-md border border-white/10 bg-white"
-            />
-          )}
-          {status === 'error' && (
-            <div className="flex flex-col items-center gap-[8px] text-[13px]">
-              <p className="text-amber-300">Couldn't capture a selfie.</p>
-              {errMsg && <p className="text-muted-foreground text-[12px] max-w-[480px] text-center">{errMsg}</p>}
-            </div>
-          )}
-        </div>
+        {warnings.length > 0 && (
+          <div className="px-[24px] pb-[16px] text-[14px]">
+            <p className="text-amber-300">Finished with warnings</p>
+            <ul className="list-disc pl-[18px] text-foreground">
+              {warnings.map((w) => <li key={w}>{w}</li>)}
+            </ul>
+          </div>
+        )}
 
-        <div className="px-[24px] pb-[20px] flex justify-center">
-          <Button
-            type="button"
-            onClick={close}
-            className="bg-primary text-primary-foreground hover:bg-primary/80 text-[14px] font-semibold px-[32px]"
-          >
-            OK
+        {target && <Selfie key={viewName} hashId={`${target.hash}-b${target.build_seq}`} url={url} />}
+
+        <div className="px-[24px] py-[18px] flex justify-end gap-[10px]">
+          <Button type="button" variant="outline" size="lg" className="px-[16px]" onClick={() => { leave(runId); navigate('/dashboards') }}>
+            Back to dashboards
           </Button>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-[6px] h-9 px-[16px] rounded-lg bg-primary !text-primary-foreground text-[14px] font-medium hover:bg-primary/80 transition-colors"
+          >
+            Open dashboard
+            <ExternalLink size={14} aria-hidden="true" />
+          </a>
         </div>
-      </motion.div>
+      </div>
     </div>
+  )
+}
+
+/** A picture of the saved dashboard, taken in this browser. */
+function Selfie({ hashId, url }: { hashId: string; url: string }) {
+  const [image, setImage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    let blobUrl: string | null = null
+
+    captureSelfie(hashId, url)
+      .then(() => fetchScreenshotBlobUrl(hashId, 'selfie'))
+      .then((loaded) => {
+        blobUrl = loaded
+        if (cancelled) {
+          if (loaded) URL.revokeObjectURL(loaded)
+        } else if (loaded) {
+          setImage(loaded)
+        } else {
+          setError('The picture was taken but could not be loaded.')
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+      })
+
+    return () => {
+      cancelled = true
+      if (blobUrl) URL.revokeObjectURL(blobUrl)
+    }
+  }, [hashId, url])
+
+  if (image) {
+    return <img src={image} alt="The saved dashboard" className="w-full max-h-[440px] object-cover object-top bg-black" />
+  }
+  return (
+    <p className="px-[24px] py-[56px] text-center text-[14px] text-muted-foreground bg-black/30">
+      {error ? `No picture of the dashboard. ${error}` : 'Taking a picture of the dashboard...'}
+    </p>
   )
 }

@@ -6,22 +6,22 @@ const FEATURES = [
   {
     icon: Wand2,
     title: 'AI-Powered Creation',
-    desc: 'Describe what you want in plain English. The Ninja interview refines your vision, then agents build it — SPL queries, visualizations, layout, and theme.',
+    desc: 'Describe what you want in plain English. The Ninja interview refines your vision, then agents build it: SPL queries, visualizations, layout, and theme.',
   },
   {
     icon: LayoutGrid,
     title: 'Smart Command Forms',
-    desc: 'Each command gets a purpose-built form. Create, Deploy, Optimize, Validate, Theme — all with contextual dropdowns and intelligent defaults.',
+    desc: 'Each command gets a purpose-built form. Create, Deploy, Optimize, Validate and Theme all have contextual dropdowns and intelligent defaults.',
   },
   {
     icon: Palette,
     title: 'Live Theme Carousel',
-    desc: 'Browse themes with real-time mini dashboard previews. Pick a vibe, see it instantly — ocean glass, midnight purple, arctic frost, and more.',
+    desc: 'Browse themes with real-time mini dashboard previews. Pick a vibe and see it instantly: ocean glass, midnight purple, arctic frost, and more.',
   },
   {
     icon: Bot,
-    title: '6-Agent Pipeline',
-    desc: 'Builder → Optimizer → Viz Tuner → Theme Builder → Validator → Deploy. Watch each agent light up as it works, with live chat bubbles showing progress.',
+    title: 'Stage by Stage',
+    desc: 'See which stage is running, which model it uses, what it has found and tested, how long it took and what it cost.',
   },
   {
     icon: ShieldCheck,
@@ -49,7 +49,7 @@ export function OverviewView() {
         <p className="text-[16px] text-muted-foreground leading-relaxed max-w-[600px]">
           Your AI-powered dashboard factory. Describe what you need, answer a few questions,
           and watch a team of specialized agents build, optimize, theme, validate, and deploy
-          your Splunk dashboard — all from this UI.
+          your Splunk dashboard, all from this UI.
         </p>
 
         {/* CTA */}

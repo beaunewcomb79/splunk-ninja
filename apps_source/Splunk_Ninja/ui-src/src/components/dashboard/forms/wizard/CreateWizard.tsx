@@ -4,6 +4,8 @@ import { Separator } from '@/components/ui/separator'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useGatewayStore } from '@/stores/gatewayStore'
+import { useStartBlock } from '@/hooks/useReadiness'
+import { useRunStore } from '@/stores/runStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
 import type { CommandMeta } from '@/stores/workflowStore'
 import { AppCombobox } from './AppCombobox'
@@ -88,6 +90,9 @@ export function CreateWizard({
 
   const charCount = wizardData.prompt.length
   const meetsMinimum = charCount >= 20
+  const startBlock = useStartBlock()
+  const starting = useRunStore((s) => s.starting)
+  const canStart = meetsMinimum && startBlock == null && !starting
 
   function buildFinalArgs(): string {
     let args = wizardData.prompt.trim()
@@ -229,23 +234,22 @@ export function CreateWizard({
         <button
           type="button"
           onClick={onInterview ? () => onInterview(wizardData.prompt.trim(), buildFinalArgs()) : handleCreate}
-          disabled={!meetsMinimum}
+          disabled={!canStart}
           className={[
             'px-[72px] py-[20px] text-[22px] font-bold rounded-2xl',
             'bg-primary text-primary-foreground hover:bg-primary/80',
             'transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed',
             'focus-visible:ring-2 focus-visible:ring-ring',
-            'shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30',
-            'hover:scale-[1.03] active:scale-[0.97]',
           ].join(' ')}
         >
-          Create
+          {starting ? 'Starting...' : 'Create'}
         </button>
+        {startBlock && <p className="text-[14px] text-amber-300">{startBlock}</p>}
         {onInterview && (
           <button
             type="button"
             onClick={handleCreate}
-            disabled={!meetsMinimum}
+            disabled={!canStart}
             className="text-[13px] text-muted-foreground hover:text-foreground underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Skip Interview

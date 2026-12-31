@@ -1,24 +1,20 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, PlusCircle, Download, Zap, Upload } from 'lucide-react'
+import { PlusCircle, Download, Zap, Upload } from 'lucide-react'
 import { useGatewayStore } from '@/stores/gatewayStore'
 import { useWorkflowStore } from '@/stores/workflowStore'
+import { useRunStore } from '@/stores/runStore'
 import { useInterviewStore } from '@/stores/interviewStore'
 import { useThemeList } from '@/hooks/useThemeList'
-import { useWorkflowSSE } from '@/hooks/useWorkflowSSE'
-import { getSplunkUser, saveRunHistory } from '@/lib/splunk'
+import { useStartBlock } from '@/hooks/useReadiness'
+import { beginRun } from '@/lib/runActions'
 import { BuildsSection } from '@/components/dashboard/BuildsSection'
 import { ImportDashboardModal } from '@/components/dashboard/ImportDashboardModal'
 import { ImportSourceModal } from '@/components/dashboard/ImportSourceModal'
-import { DashboardCompleteModal } from '@/components/dashboard/DashboardCompleteModal'
 import { getCommandForm } from '@/components/dashboard/forms'
-import { LogPanel } from '@/components/dashboard/LogPanel'
-import { PipelineStages } from '@/components/pipeline/PipelineStages'
-import { QuestionForm } from '@/components/workflow/QuestionForm'
-import { AbortButton } from '@/components/workflow/AbortButton'
-import { AbortDialog } from '@/components/workflow/AbortDialog'
-import { ConstructionPreview } from '@/components/workflow/ConstructionPreview'
+import { RunView } from '@/components/run/RunView'
+import { StartErrorNote } from '@/components/run/StartErrorNote'
+import { UnfinishedRunNotice } from '@/components/run/UnfinishedRunNotice'
 import { NinjaInterviewOverlay } from '@/components/interview/NinjaInterviewOverlay'
 import type { CommandMeta } from '@/stores/workflowStore'
 
@@ -39,14 +35,10 @@ const formVariants = {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function DashboardsView() {
-  // Page state machine: 'grid' | 'form' | 'interviewing' | 'running'
-  const [pageState, setPageState] = useState<'grid' | 'form' | 'interviewing' | 'running'>('grid')
+  // What the page shows while no run is open. An open run hides all of it.
+  const [pageState, setPageState] = useState<'grid' | 'form' | 'interviewing'>('grid')
 
-  // Selected command managed in LOCAL state (per RESEARCH.md Pitfall 3 — do NOT use workflowStore.selectCommand)
   const [selectedCommand, setSelectedCommand] = useState<CommandMeta | null>(null)
-
-  // Abort dialog state
-  const [abortDialogOpen, setAbortDialogOpen] = useState(false)
 
   // Import Dashboard modal state (quick task 260423 — Import from Splunk App)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -56,34 +48,27 @@ export function DashboardsView() {
   // AbortController ref for in-flight interview fetch (INT-10)
   const abortControllerRef = useRef<AbortController | null>(null)
 
-  // Pre-cache themes so carousel is ready if Theme Builder asks a question
+  // Load themes early: the create form and theme questions both show their colors
   useThemeList()
 
   // ── Store access ───────────────────────────────────────────────────────────
   const { gatewayUrl, authToken, status: gwStatus } = useGatewayStore()
   const interviewStore = useInterviewStore()
 
+  const shown = useRunStore((s) => (s.shownId ? s.runs[s.shownId] : null))
+  const starting = useRunStore((s) => s.starting)
+  const startBlock = useStartBlock()
+  const createCmd = useWorkflowStore((s) => s.commands.find((c) => c.name === 'dash:studio:create'))
+
   const {
     commands,
     commandsLoaded,
-    phase,
-    sessionId,
-    currentQuestion,
-    errorMessage,
-    sessionStartedAt,
-    argumentInput,
     projectList,
     setCommands,
     setProjectList,
     setIndexList,
     setDashboardList,
-    startSession,
-    failSession,
-    setQuestion,
-    cancelSession,
-    setArguments,
-    updateStep,
-    reset,
+    setSelectedDashboard,
   } = useWorkflowStore()
 
   // ── Load commands from gateway on mount ────────────────────────────────────
@@ -167,83 +152,12 @@ export function DashboardsView() {
     }
   }, [pageState, refetchContext])
 
-  // Builds list now sourced from GET /ui/builds which merges Splunk view registry
-  // with KV Store metadata — no separate sync/backfill call needed on page load
-
-  // ── Connect SSE stream ────────────────────────────────────────────────────
-  useWorkflowSSE(gatewayUrl, sessionId, authToken, selectedCommand)
-
-  // ── Run handler — calls gateway /ui/run and transitions to running state ───
+  // The form stays as it is when a run does not start, and while the user looks at
+  // the run that was in the way, so nothing typed is lost.
   const handleRun = async (commandName: string, args: string) => {
-    try {
-      setArguments(args)
-      const splunkUser = await getSplunkUser()
-      const res = await fetch(`${gatewayUrl}/ui/run`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ command: commandName, arguments: args, splunk_user: splunkUser }),
-      })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: 'Failed to start workflow' }))
-        failSession((err as { detail?: string }).detail ?? 'Failed to start workflow')
-        return
-      }
-      const data = (await res.json()) as { session_id: string }
-      startSession(data.session_id)
-      // Immediately light up the first pipeline node for instant feedback
-      updateStep('Builder', 'running', undefined, 'Sending prompt to Builder...')
-      setPageState('running')
-    } catch (err) {
-      failSession(err instanceof Error ? err.message : 'Network error')
-    }
-  }
-
-  // ── Q&A answer handler ────────────────────────────────────────────────────
-  const handleAnswer = async (toolUseId: string, answers: Record<string, string>) => {
-    try {
-      // Gateway expects { answer: string } — join dict values into single answer string
-      const answer = Object.values(answers).join('; ')
-      await fetch(`${gatewayUrl}/ui/answer/${sessionId}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool_use_id: toolUseId, answer }),
-      })
-      setQuestion(null)
-    } catch {
-      // Keep question form visible on failure
-    }
-  }
-
-  // ── Abort handler ─────────────────────────────────────────────────────────
-  const handleAbort = () => {
-    // Close dialog + tear down UI state immediately — don't wait for gateway.
-    // Backend POST is fire-and-forget: if the server hangs or the network
-    // drops, the UI still returns to the form instead of appearing frozen.
-    setAbortDialogOpen(false)
-    const sid = sessionId
-    const started = sessionStartedAt
-    const cmdName = selectedCommand?.name ?? ''
-    const args = argumentInput
-    cancelSession()
-    setPageState('form')
-    saveRunHistory({
-      session_id: sid ?? '',
-      command: cmdName,
-      arguments: args,
-      status: 'cancelled',
-      started_at: new Date().toISOString(),
-      duration_ms: started ? Date.now() - started : null,
-      output_files: [],
-    }).catch(() => {})
-    if (sid) {
-      fetch(`${gatewayUrl}/ui/cancel/${sid}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${authToken}` },
-      }).catch(() => {})
-    }
+    if (!(await beginRun(commandName, args))) return
+    setSelectedCommand(null)
+    setPageState('grid')
   }
 
   // ── Interview start handler — calls POST /ui/interview and transitions state ─
@@ -297,7 +211,6 @@ export function DashboardsView() {
     const flags = flagMatch ? ' ' + flagMatch.join(' ') : ''
     const refinedArgs = refinedPrompt + flags
     interviewStore.reset()
-    // Dismiss interview overlay immediately — handleRun will set 'running' after fetch
     setPageState('form')
     void handleRun('dash:studio:create', refinedArgs)
   }
@@ -310,6 +223,7 @@ export function DashboardsView() {
     }
     const originalArgs = interviewStore.originalArgs
     interviewStore.reset()
+    setPageState('form')
     void handleRun('dash:studio:create', originalArgs)
   }
 
@@ -323,118 +237,96 @@ export function DashboardsView() {
     }
   }, [])
 
-  // ── Auto-return to grid on successful completion (QT-4hx-01) ─────────────
-  // When a workflow finishes successfully, tear down the running overlay and
-  // drop the user on the builds list. BuildsSection already re-fetches
-  // /ui/builds whenever buildListVersion bumps (which completeSession does),
-  // so the new build appears at the top automatically.
-  //
-  // IMPORTANT: only fire on the 'complete' phase — 'error' must stay on the
-  // running overlay so the user sees the error message, and 'idle' must not
-  // trigger a transition (it's the initial and post-reset state).
-  useEffect(() => {
-    if (phase === 'complete') {
-      reset()
-      setSelectedCommand(null)
-      setPageState('grid')
-    }
-  }, [phase, reset])
-
-  // ── Body scroll lock while mid-build QuestionForm modal is open (UI-03) ────
-  // Mirrors BuildDetailPopup.tsx:70-74. Locks body overflow so the
-  // portal-rendered question modal is the only scrollable context; restores
-  // the prior overflow value on unmount or when `currentQuestion` clears.
-  useEffect(() => {
-    if (!currentQuestion) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prev
-    }
-  }, [currentQuestion])
+  // Numbered names keep one test from replacing another.
+  const handleQuickTest = () => {
+    const n = parseInt(localStorage.getItem('ninja_test_counter') || '0', 10) + 1
+    localStorage.setItem('ninja_test_counter', String(n))
+    void handleRun(
+      'dash:studio:create',
+      `A single value panel of the count of events in _internal using tstats for the last 1 min. --project test --name test${n} --skip-planning --quick`,
+    )
+  }
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="relative flex flex-col gap-[12px]">
-      <AnimatePresence mode="wait">
-        {pageState === 'grid' && (
-          <motion.div
-            key="grid"
-            variants={gridVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-          >
-            <div className="flex items-center gap-[8px]">
-              <button
-                type="button"
-                onClick={() => {
-                  const createCmd = commands.find((c) => c.name === 'dash:studio:create')
-                  if (createCmd) {
-                    setSelectedCommand(createCmd)
-                    setPageState('form')
-                  }
-                }}
-                className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg bg-accent text-accent-foreground text-[14px] font-semibold hover:opacity-90 transition-opacity"
-              >
-                <PlusCircle size={18} />
-                Create Dashboard
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowImportModal(true)}
-                className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-border bg-transparent text-foreground text-[14px] font-semibold hover:bg-white/[0.06] transition-colors"
-              >
-                <Download size={18} />
-                Import Dashboard from Splunk App
-              </button>
-              <div className="relative">
+    <>
+      {shown && <RunView key={shown.runId} followed={shown} />}
+      <div className={shown ? 'hidden' : 'relative flex flex-col gap-[12px]'}>
+        {!shown && <StartErrorNote />}
+
+        <AnimatePresence mode="wait">
+          {pageState === 'grid' && (
+            <motion.div
+              key="grid"
+              variants={gridVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <div className="flex items-center gap-[8px]">
                 <button
                   type="button"
-                  onClick={() => setImportMenuOpen((o) => !o)}
+                  disabled={!createCmd || startBlock != null}
+                  onClick={() => {
+                    setSelectedCommand(createCmd!)
+                    setPageState('form')
+                  }}
+                  className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg bg-accent text-accent-foreground text-[14px] font-semibold hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <PlusCircle size={18} />
+                  Create Dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
                   className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-border bg-transparent text-foreground text-[14px] font-semibold hover:bg-white/[0.06] transition-colors"
                 >
-                  <Upload size={18} />
-                  Import Source
+                  <Download size={18} />
+                  Import Dashboard from Splunk App
                 </button>
-                {importMenuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setImportMenuOpen(false)}
-                      aria-hidden="true"
-                    />
-                    <div className="absolute z-40 top-[calc(100%+4px)] left-0 min-w-[140px] rounded-md border border-border bg-[#0B1520] shadow-lg overflow-hidden">
-                      {(['json', 'xml'] as const).map((fmt) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => { setImportMenuOpen(false); setImportSourceFormat(fmt) }}
-                          className="block w-full text-left px-[14px] py-[8px] text-[13px] text-foreground hover:bg-white/[0.08] transition-colors"
-                        >
-                          {fmt.toUpperCase()}
-                        </button>
-                      ))}
-                    </div>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setImportMenuOpen((o) => !o)}
+                    className="inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-border bg-transparent text-foreground text-[14px] font-semibold hover:bg-white/[0.06] transition-colors"
+                  >
+                    <Upload size={18} />
+                    Import Source
+                  </button>
+                  {importMenuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-30"
+                        onClick={() => setImportMenuOpen(false)}
+                        aria-hidden="true"
+                      />
+                      <div className="absolute z-40 top-[calc(100%+4px)] left-0 min-w-[140px] rounded-md border border-border bg-[#0B1520] shadow-lg overflow-hidden">
+                        {(['json', 'xml'] as const).map((fmt) => (
+                          <button
+                            key={fmt}
+                            type="button"
+                            onClick={() => { setImportMenuOpen(false); setImportSourceFormat(fmt) }}
+                            className="block w-full text-left px-[14px] py-[8px] text-[13px] text-foreground hover:bg-white/[0.08] transition-colors"
+                          >
+                            {fmt.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
                   </>
                 )}
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  const createCmd = commands.find((c) => c.name === 'dash:studio:create')
-                  if (!createCmd) return
-                  const n = parseInt(localStorage.getItem('ninja_test_counter') || '0', 10) + 1
-                  localStorage.setItem('ninja_test_counter', String(n))
-                  setSelectedCommand(createCmd)
-                  handleRun('dash:studio:create', `A single value panel of the count of events in _internal using tstats for the last 1 min. No theme. No optimization. Just validate. --project test --name test${n} --skip-planning`)
-                }}
-                className="ml-auto inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-yellow-600/40 bg-yellow-900/20 text-yellow-400 text-[14px] font-semibold hover:bg-yellow-900/40 transition-colors"
+                disabled={startBlock != null || starting}
+                onClick={handleQuickTest}
+                className="ml-auto inline-flex items-center gap-[8px] px-[20px] py-[10px] rounded-lg border border-yellow-600/40 bg-yellow-900/20 text-yellow-400 text-[14px] font-semibold hover:bg-yellow-900/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Zap size={18} />
-                Quick Test
+                {starting ? 'Starting...' : 'Quick Test'}
               </button>
             </div>
+            {startBlock && <p className="mt-[8px] text-[14px] text-amber-300">{startBlock}</p>}
+            {!shown && gwStatus === 'connected' && <UnfinishedRunNotice />}
           </motion.div>
         )}
 
@@ -453,9 +345,7 @@ export function DashboardsView() {
           />
         )}
 
-        <DashboardCompleteModal />
-
-        {(pageState === 'form' || pageState === 'interviewing' || pageState === 'running') && selectedCommand && (() => {
+        {(pageState === 'form' || pageState === 'interviewing') && selectedCommand && (() => {
           const FormComponent = getCommandForm(selectedCommand.name)
           return (
             <motion.div
@@ -464,31 +354,28 @@ export function DashboardsView() {
               initial="initial"
               animate="animate"
               exit="exit"
-              className={pageState === 'running' ? 'relative flex flex-col gap-[24px] min-h-[calc(100vh-96px)]' : undefined}
             >
-              {/* Form/interviewing branches: render the form (blurred when interviewing) */}
-              {pageState !== 'running' && (
-                <div className={pageState === 'interviewing' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
-                  <FormComponent
-                    key={selectedCommand.name}
-                    command={selectedCommand}
-                    onBack={() => {
-                      setSelectedCommand(null)
-                      setPageState('grid')
-                    }}
-                    onRun={handleRun}
-                    {...(selectedCommand.name === 'dash:studio:create' ? {
-                      onInterview: handleInterviewStart,
-                      // PROJ-02/03/04 — supply gateway info + refetchContext so
-                      // AppCombobox's POST /ui/projects flow can refresh the
-                      // project list and auto-select the new entry.
-                      gatewayUrl,
-                      authToken,
-                      refetchContext,
-                    } : {})}
-                  />
-                </div>
-              )}
+              <div className={pageState === 'interviewing' ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}>
+                <FormComponent
+                  key={selectedCommand.name}
+                  command={selectedCommand}
+                  onBack={() => {
+                    useRunStore.getState().patch({ startError: null })
+                    setSelectedCommand(null)
+                    setPageState('grid')
+                  }}
+                  onRun={handleRun}
+                  {...(selectedCommand.name === 'dash:studio:create' ? {
+                    onInterview: handleInterviewStart,
+                    // PROJ-02/03/04 — supply gateway info + refetchContext so
+                    // AppCombobox's POST /ui/projects flow can refresh the
+                    // project list and auto-select the new entry.
+                    gatewayUrl,
+                    authToken,
+                    refetchContext,
+                  } : {})}
+                />
+              </div>
 
               {/* Interview overlay — floats on top of the blurred form */}
               {pageState === 'interviewing' && (
@@ -516,126 +403,26 @@ export function DashboardsView() {
                   </motion.div>
                 </motion.div>
               )}
-
-              {/* Running branch: pipeline + question on top (normal flow), blurred ConstructionPreview below */}
-              {pageState === 'running' && (
-                <>
-                  <motion.div
-                    key="running-content"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28, ease: 'easeOut' as const }}
-                    className="flex flex-col gap-[24px]"
-                  >
-                    {/* Close/Back — only when workflow finished */}
-                    {(phase === 'complete' || phase === 'error' || phase === 'idle') && (
-                      <button
-                        type="button"
-                        onClick={() => { reset(); setPageState('form') }}
-                        className="flex items-center gap-[4px] text-[14px] text-muted-foreground hover:text-foreground transition-colors duration-200 w-fit"
-                      >
-                        <ArrowLeft size={16} />
-                        Back to form
-                      </button>
-                    )}
-
-                    {/* Pipeline Stages */}
-                    <PipelineStages />
-
-                    {/* Agent Log — detailed per-agent activity under pipeline */}
-                    <LogPanel dimmed={phase === 'paused'} />
-
-                    {/* Abort button */}
-                    {(phase === 'running' || phase === 'paused') && (
-                      <div className="flex justify-end">
-                        <AbortButton onClick={() => setAbortDialogOpen(true)} />
-                      </div>
-                    )}
-
-                    {/* Error display */}
-                    {phase === 'error' && errorMessage && (
-                      <div className="bg-destructive/10 border border-destructive/40 rounded-md p-[16px]">
-                        <p className="text-[14px] text-destructive">{errorMessage}</p>
-                      </div>
-                    )}
-                  </motion.div>
-
-                  {/* Decorative blurred skeleton — lives BELOW the pipeline+question in document flow */}
-                  <div className="blur-sm brightness-50 pointer-events-none select-none mt-[24px]">
-                    <ConstructionPreview />
-                  </div>
-
-                  {/* Abort dialog */}
-                  <AbortDialog
-                    open={abortDialogOpen}
-                    onConfirm={handleAbort}
-                    onCancel={() => setAbortDialogOpen(false)}
-                  />
-
-                  {/* UI-03 / PITFALLS.md §Pitfall 10: mid-build QuestionForm rendered
-                      via portal so it's viewport-centered, top-z-index, backdrop-blurred,
-                      and NEVER clipped by ancestor overflow-hidden or by motion.div's
-                      transform-created containing block. Portal target is #ninja-root so
-                      Splunk Ninja theme CSS vars (--color-*, --radius-*, glass-*) cascade
-                      into the portal subtree. Fallback to document.body is defensive —
-                      #ninja-root always exists in the deployed Splunk Web host shell.
-
-                      Escape is intentionally NOT wired as a dismiss — the agent owns the
-                      question lifecycle. The backdrop click is also a no-op for the same
-                      reason. Users answer via the form (or Abort the whole session via
-                      the AbortButton that remains visible behind the backdrop). */}
-                  {currentQuestion && createPortal(
-                    <div
-                      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto"
-                      role="dialog"
-                      aria-modal="true"
-                      aria-label="Agent question"
-                    >
-                      {/* Backdrop — no click-to-dismiss */}
-                      <div
-                        className="absolute inset-0 bg-black/60"
-                        aria-hidden="true"
-                      />
-
-                      {/* Panel */}
-                      <motion.div
-                        initial={{ opacity: 0, y: 24, scale: 0.97 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={{ duration: 0.28, ease: 'easeOut' as const }}
-                        className="relative z-10 w-full max-w-[640px] mx-[24px] my-[24px] glass-modal rounded-xl p-[24px] overflow-hidden"
-                      >
-                        <QuestionForm question={currentQuestion} onAnswer={handleAnswer} />
-                      </motion.div>
-                    </div>,
-                    document.getElementById('ninja-root') ?? document.body
-                  )}
-                </>
-              )}
             </motion.div>
           )
         })()}
       </AnimatePresence>
 
-      {/* Builds section — visible only in grid state (BLD-07) */}
-      {pageState === 'grid' && gwStatus === 'connected' && gatewayUrl && (
+      {/* Mounted again after a run, so a new build is in the list. */}
+      {!shown && pageState === 'grid' && gwStatus === 'connected' && gatewayUrl && (
         <BuildsSection
           onAction={(commandName, dashboardPath) => {
             const cmd = commands.find((c) => c.name === commandName)
             if (cmd) {
               setSelectedCommand(cmd)
-              setArguments(dashboardPath)
+              setSelectedDashboard(dashboardPath)
               setPageState('form')
             }
           }}
-          onDirectRun={(commandName, args) => {
-            const cmd = commands.find((c) => c.name === commandName)
-            if (cmd) {
-              setSelectedCommand(cmd)
-              void handleRun(commandName, args)
-            }
-          }}
+          onDirectRun={(commandName, args) => { void handleRun(commandName, args) }}
         />
       )}
     </div>
+    </>
   )
 }

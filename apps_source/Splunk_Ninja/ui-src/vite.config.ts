@@ -3,8 +3,14 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 
+// `npm run dev` runs outside Splunk. dev/mock-gateway.mjs answers in its place.
+const MOCK = 'http://127.0.0.1:18443'
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: { '/en-US': MOCK, '/static/app': MOCK },
+  },
   base: process.env.NODE_ENV === 'development' ? '/' : '/static/app/Splunk_Ninja/',
   build: {
     outDir: '../appserver/static',

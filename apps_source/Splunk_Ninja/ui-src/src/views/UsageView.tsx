@@ -1,160 +1,88 @@
 import { useEffect, useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { getBuildRecords, type BuildRecord } from '@/lib/splunk'
-
-interface UsageStats {
-  totalBuilds: number
-  totalInputTokens: number
-  totalOutputTokens: number
-  totalCostUsd: number
-  avgDurationS: string
-  modelBreakdown: Record<string, { count: number; cost: number }>
-}
-
-function computeUsageStats(builds: BuildRecord[]): UsageStats {
-  const totalBuilds = builds.length
-  const totalInputTokens = builds.reduce((sum, b) => sum + (b.input_tokens ?? 0), 0)
-  const totalOutputTokens = builds.reduce((sum, b) => sum + (b.output_tokens ?? 0), 0)
-  const totalCostUsd = builds.reduce((sum, b) => sum + (b.cost_usd ?? 0), 0)
-  const durations = builds.filter((b) => b.duration_ms).map((b) => b.duration_ms!)
-  const avgDurationS = durations.length > 0
-    ? (durations.reduce((a, b) => a + b, 0) / durations.length / 1000).toFixed(1)
-    : '--'
-
-  const modelBreakdown: Record<string, { count: number; cost: number }> = {}
-  for (const b of builds) {
-    const model = b.model || 'unknown'
-    if (!modelBreakdown[model]) modelBreakdown[model] = { count: 0, cost: 0 }
-    modelBreakdown[model].count++
-    modelBreakdown[model].cost += b.cost_usd ?? 0
-  }
-
-  return { totalBuilds, totalInputTokens, totalOutputTokens, totalCostUsd, avgDurationS, modelBreakdown }
-}
-
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
-  return String(n)
-}
+import { formatCost, formatElapsed, formatTokens } from '@/lib/format'
+import { getBuildRecords } from '@/lib/splunk'
+import { computeUsageStats, type RecordedTotal, type UsageStats } from '@/lib/usageStats'
 
 export function UsageView() {
-  const [stats, setStats] = useState<UsageStats>({
-    totalBuilds: 0,
-    totalInputTokens: 0,
-    totalOutputTokens: 0,
-    totalCostUsd: 0,
-    avgDurationS: '--',
-    modelBreakdown: {},
-  })
+  const [stats, setStats] = useState<UsageStats | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   // Read from KV Store so totals show without a gateway connection. Deleted
   // builds are included because their tokens were still spent.
   useEffect(() => {
-    void getBuildRecords({ includeDeleted: true })
+    getBuildRecords({ includeDeleted: true })
       .then((builds) => setStats(computeUsageStats(builds)))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }, [])
-
-  const models = Object.entries(stats.modelBreakdown).sort((a, b) => b[1].cost - a[1].cost)
 
   return (
     <div className="flex flex-col gap-[24px] pt-[8px]">
-      {/* Header */}
       <div>
-        <h1 className="text-[18px] font-semibold text-foreground">Token Usage</h1>
+        <h1 className="!text-[20px] !font-semibold text-foreground">Usage</h1>
         <p className="text-[14px] text-muted-foreground mt-[4px]">
-          Cumulative token consumption and cost across all dashboard builds.
+          What every saved build used, deleted ones included.
         </p>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-[12px]">
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[4px]">
-            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
-              Builds
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[24px] font-semibold text-foreground">{stats.totalBuilds}</p>
-          </CardContent>
-        </Card>
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[4px]">
-            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
-              Input Tokens
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[24px] font-semibold text-foreground">
-              {formatTokens(stats.totalInputTokens)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[4px]">
-            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
-              Output Tokens
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[24px] font-semibold text-foreground">
-              {formatTokens(stats.totalOutputTokens)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[4px]">
-            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
-              Total Cost
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[24px] font-semibold text-foreground">
-              ${stats.totalCostUsd.toFixed(2)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="glass-panel border-border">
-          <CardHeader className="pb-[4px]">
-            <CardTitle className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
-              Avg Duration
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-[24px] font-semibold text-foreground">
-              {stats.avgDurationS === '--' ? '--' : `${stats.avgDurationS}s`}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      {error && <p role="alert" className="text-[14px] text-red-300">Usage could not be loaded. {error}</p>}
 
-      {/* Model Breakdown */}
-      {models.length > 0 && (
-        <div>
-          <h2 className="text-[14px] font-semibold text-foreground mb-[8px]">By Model</h2>
-          <div className="glass-panel rounded-lg overflow-hidden">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-white/8">
-                  <th className="text-left px-[12px] py-[8px] text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Model</th>
-                  <th className="text-left px-[12px] py-[8px] text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Builds</th>
-                  <th className="text-left px-[12px] py-[8px] text-[11px] font-medium text-muted-foreground uppercase tracking-wider">Cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {models.map(([model, data]) => (
-                  <tr key={model} className="border-b border-white/5 last:border-b-0">
-                    <td className="px-[12px] py-[10px] text-foreground font-mono text-[12px]">{model}</td>
-                    <td className="px-[12px] py-[10px] text-foreground">{data.count}</td>
-                    <td className="px-[12px] py-[10px] text-foreground">${data.cost.toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {stats && (
+        <>
+          <dl className="surface rounded-lg grid grid-cols-2 lg:grid-cols-5 lg:divide-x divide-white/10">
+            <Total label="Builds" value={String(stats.builds)} />
+            <Total label="Input tokens, cached included" value={formatTokens(stats.input.total)} note={missingNote(stats.input)} />
+            <Total label="Output tokens" value={formatTokens(stats.output.total)} note={missingNote(stats.output)} />
+            <Total label="Cost" value={formatCost(stats.cost.total)} note={missingNote(stats.cost)} />
+            <Total label="Average build time" value={formatElapsed(stats.averageDurationMs)} />
+          </dl>
+
+          {stats.models.length > 0 && (
+            <div>
+              <h2 className="!text-[16px] !font-semibold text-foreground">By model</h2>
+              <p className="text-[13px] text-muted-foreground mt-[2px] mb-[10px]">
+                Each build counts under the model that did most of its work.
+              </p>
+              <div className="surface rounded-lg overflow-hidden">
+                <table className="w-full text-[14px]">
+                  <thead>
+                    <tr className="border-b border-white/10 text-left text-[13px] text-muted-foreground">
+                      <th className="px-[16px] py-[8px] font-medium">Model</th>
+                      <th className="px-[16px] py-[8px] font-medium text-right">Builds</th>
+                      <th className="px-[16px] py-[8px] font-medium text-right">Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.models.map((m) => (
+                      <tr key={m.model} className="border-b border-white/5 last:border-b-0 text-foreground tabular-nums">
+                        <td className="px-[16px] py-[9px] font-mono text-[13px]">{m.model}</td>
+                        <td className="px-[16px] py-[9px] text-right">{m.builds}</td>
+                        <td className="px-[16px] py-[9px] text-right">{formatCost(m.cost.total) ?? 'not recorded'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
       )}
+    </div>
+  )
+}
+
+function missingNote({ total, missing }: RecordedTotal): string | null {
+  if (total == null || missing === 0) return null
+  return `Not recorded for ${missing} ${missing === 1 ? 'build' : 'builds'}`
+}
+
+function Total({ label, value, note }: { label: string; value: string | null; note?: string | null }) {
+  return (
+    <div className="px-[16px] py-[14px]">
+      <dt className="text-[13px] !font-normal text-muted-foreground">{label}</dt>
+      <dd className={`font-semibold tabular-nums mt-[2px] ${value ? 'text-[24px] text-foreground' : 'text-[16px] leading-[36px] text-muted-foreground'}`}>
+        {value ?? 'Not recorded'}
+      </dd>
+      {note && <dd className="text-[12px] text-muted-foreground">{note}</dd>}
     </div>
   )
 }

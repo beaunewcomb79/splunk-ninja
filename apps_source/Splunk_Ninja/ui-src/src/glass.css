@@ -39,3 +39,9 @@
     z-index: -1;
     background: linear-gradient(180deg, #0F1A24 0%, #0A0A0F 100%);
 }
+
+/* Solid panel, for screens where text has to stay easy to read. */
+.surface {
+    background: #101b25;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+}
